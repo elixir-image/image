@@ -502,10 +502,22 @@ defmodule Image do
     default value is `3`.
 
   * `:format` defines the format of the image. The
-    default is `{:u, 8}`.
+    default is `{:u, 8}`, except when a named color is
+    converted into another color space (see `:colorspace`),
+    where the default is the format libvips uses for that
+    color space: `{:f, 32}` for `:lab`, `:lch`, `:oklab`,
+    `:oklch`, `:xyz`, `:yxy`, `:cmc` and `:scrgb`, `{:s, 16}`
+    for `:labs`, `{:u, 16}` for `:rgb16` and `:grey16`, and
+    `{:u, 8}` for the others. A `:format` given explicitly is
+    always used.
 
-  * `:interpretation` defines the interpretation of
-    the image. The default is `:srgb`.
+  * `:colorspace` defines the color space of the image.
+    The default is `:srgb`. A named color (an atom, a string
+    or a `Color` struct) is converted into this color space,
+    so `Image.new(1, 1, color: :red, colorspace: :lab)` holds
+    the Lab value of red. A list of numbers is taken to be
+    already encoded for the color space and is used as given.
+    A `:labq` image cannot hold an alpha band.
 
   ### Returns
 
@@ -557,16 +569,40 @@ defmodule Image do
     with {:ok, options} <- Options.New.validate_options(options),
          {:ok, black} <- Operation.black(1, 1, bands: options.bands),
          {:ok, colored} <- Image.Math.add(black, options.color),
-         {:ok, pixel} <- Operation.cast(colored, options.format),
+         {:ok, converted} <- convert_new_pixel(colored, options.convert_to),
+         {:ok, pixel} <- cast_new_pixel(converted, options.format),
          {:ok, image} <- Operation.embed(pixel, 0, 0, width, height, extend: :VIPS_EXTEND_COPY) do
       Operation.copy(image,
-        interpretation: options.interpretation,
+        interpretation: options.colorspace,
         xres: options.x_res,
         yres: options.y_res,
         xoffset: options.x_offset,
         yoffset: options.y_offset
       )
     end
+  end
+
+  # A named color arrives as sRGB values. When another color space is
+  # requested, libvips converts the pixel into it, which also sets the
+  # band count and format that color space uses.
+  defp convert_new_pixel(pixel, nil) do
+    {:ok, pixel}
+  end
+
+  defp convert_new_pixel(pixel, colorspace) do
+    with {:ok, pixel} <- Operation.cast(pixel, :VIPS_FORMAT_UCHAR),
+         {:ok, pixel} <- Operation.copy(pixel, interpretation: :VIPS_INTERPRETATION_sRGB) do
+      Operation.colourspace(pixel, colorspace)
+    end
+  end
+
+  # A `nil` format keeps the format of a converted named color.
+  defp cast_new_pixel(pixel, nil) do
+    {:ok, pixel}
+  end
+
+  defp cast_new_pixel(pixel, format) do
+    Operation.cast(pixel, format)
   end
 
   @doc """
@@ -602,10 +638,22 @@ defmodule Image do
     `Color.new/2` from the Color library.
 
   * `:format` defines the format of the image. The
-    default is `{:u, 8}`.
+    default is `{:u, 8}`, except when a named color is
+    converted into another color space (see `:colorspace`),
+    where the default is the format libvips uses for that
+    color space: `{:f, 32}` for `:lab`, `:lch`, `:oklab`,
+    `:oklch`, `:xyz`, `:yxy`, `:cmc` and `:scrgb`, `{:s, 16}`
+    for `:labs`, `{:u, 16}` for `:rgb16` and `:grey16`, and
+    `{:u, 8}` for the others. A `:format` given explicitly is
+    always used.
 
-  * `:interpretation` defines the interpretation of
-    the image. The default is `:srgb`.
+  * `:colorspace` defines the color space of the image.
+    The default is `:srgb`. A named color (an atom, a string
+    or a `Color` struct) is converted into this color space,
+    so `Image.new(1, 1, color: :red, colorspace: :lab)` holds
+    the Lab value of red. A list of numbers is taken to be
+    already encoded for the color space and is used as given.
+    A `:labq` image cannot hold an alpha band.
 
   ### Returns
 
@@ -732,10 +780,22 @@ defmodule Image do
     `Color.new/2` from the Color library.
 
   * `:format` defines the format of the image. The
-    default is `{:u, 8}`.
+    default is `{:u, 8}`, except when a named color is
+    converted into another color space (see `:colorspace`),
+    where the default is the format libvips uses for that
+    color space: `{:f, 32}` for `:lab`, `:lch`, `:oklab`,
+    `:oklch`, `:xyz`, `:yxy`, `:cmc` and `:scrgb`, `{:s, 16}`
+    for `:labs`, `{:u, 16}` for `:rgb16` and `:grey16`, and
+    `{:u, 8}` for the others. A `:format` given explicitly is
+    always used.
 
-  * `:interpretation` defines the interpretation of
-    the image. The default is `:srgb`.
+  * `:colorspace` defines the color space of the image.
+    The default is `:srgb`. A named color (an atom, a string
+    or a `Color` struct) is converted into this color space,
+    so `Image.new(1, 1, color: :red, colorspace: :lab)` holds
+    the Lab value of red. A list of numbers is taken to be
+    already encoded for the color space and is used as given.
+    A `:labq` image cannot hold an alpha band.
 
   ### Returns
 
@@ -9979,7 +10039,7 @@ defmodule Image do
          {:ok, histogram} <- Image.ColorHistogram.from_image(image),
          {:ok, clusters} <-
            Image.ColorHistogram.fit(histogram, num_clusters, fit_options, :k_means),
-         {:ok, target} <- Image.new(1, 1, color: :black, interpretation: colorspace(image)) do
+         {:ok, target} <- Image.new(1, 1, color: [0, 0, 0], colorspace: colorspace(image)) do
       clusters_to_pixels(clusters, target)
     end
   end
@@ -12622,14 +12682,14 @@ defmodule Image do
              Image.new(width, height,
                color: Image.Pixel.strip_alpha(pixel, image),
                format: shadow_format,
-               interpretation: shadow_interpretation
+               colorspace: shadow_interpretation
              ),
            {:ok, shadow} <- add_alpha(shadow_color, blurred),
            {:ok, base} <-
              Image.new(width, height,
                color: transparent,
                format: shadow_format,
-               interpretation: shadow_interpretation
+               colorspace: shadow_interpretation
              ),
            {:ok, base_with_shadow} <-
              Operation.composite2(base, shadow, :VIPS_BLEND_MODE_OVER, x: dx, y: dy),
@@ -15241,7 +15301,7 @@ defmodule Image do
            new(image,
              color: options.difference_color,
              format: band_format(image),
-             interpretation: colorspace(image)
+             colorspace: colorspace(image)
            ),
          {:ok, color_difference} <-
            Image.Math.multiply(color_image, options.difference_boost),

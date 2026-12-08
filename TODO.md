@@ -4,8 +4,6 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Open
 
-* [ ] **`Image.new/3` ignores `:interpretation` for a named color** — the color is resolved to sRGB 0..255 and the interpretation only relabels it, so `Image.new(2, 2, color: :red, interpretation: :lab)` is white and `:hsv` black. Converting it means choosing each space's natural format when `:format` is not given, since the `{:u, 8}` default cannot hold Lab or OKLab values.
-
 * [ ] **Rule 2 match-bangs** — about 19 `{:ok, _} = ...` and `:ok = ...` matches in library code (8 in `Image.Draw`, others in `lib/image.ex`, `Image.ColorHistogram`, `Image.LQIP.CSS` and five more modules) raise `MatchError` when the call fails. Each needs a `case` or a `with` step, or a note that it cannot fail.
 
 ## In progress
@@ -21,6 +19,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 * [ ] **Maker notes in the privacy scan** — camera makers' proprietary EXIF blocks can hold body serial numbers and owner names (Canon's `OwnerName` and `InternalSerialNumber`, for example), and `Image.Privacy.scan/1` does not read them. Needs a parser per maker, starting with Canon, Nikon, Sony and Apple, and sample photos to test against. `Image.remove_metadata(image, :exif)` and `strip_metadata: true` already remove them. Detail in [plans/privacy-scan.md](plans/privacy-scan.md).
 
 ## Done
+
+* [x] **`Image.new/3` converts a named color into its color space** — the option is renamed `:colorspace`; a named color is converted by libvips and keeps libvips' format unless `:format` is given. 2026-12-08, 1.0.0.
 
 * [x] **Every libvips colourspace in `Image.Pixel`** — OKLab, OKLCh, XYZ, Yxy, CMC and LabQ encoders matching libvips' scales, verified by round-trips through libvips; compare masks know their ranges. 2026-12-08, 1.0.0.
 

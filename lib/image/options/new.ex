@@ -8,7 +8,7 @@ defmodule Image.Options.New do
   @type t :: [
           {:bands, pos_integer()}
           | {:format, Image.BandFormat.t()}
-          | {:interpretation, Image.Interpretation.t()}
+          | {:colorspace, Image.Interpretation.t()}
           | {:color, float() | Image.pixel()}
           | {:x_res, number()}
           | {:y_res, number()}
@@ -20,10 +20,23 @@ defmodule Image.Options.New do
 
   @numeric_options [:x_res, :y_res, :x_offset, :y_offset, :bands]
 
+  # Interpretations a named color is converted into with libvips
+  # `colourspace`. sRGB (and its generic RGB alias) needs no
+  # conversion, and multiband, histogram, fourier and matrix are not
+  # color spaces, so a named color is left as sRGB values for those.
+  @not_converted [
+    :VIPS_INTERPRETATION_sRGB,
+    :VIPS_INTERPRETATION_RGB,
+    :VIPS_INTERPRETATION_MULTIBAND,
+    :VIPS_INTERPRETATION_HISTOGRAM,
+    :VIPS_INTERPRETATION_FOURIER,
+    :VIPS_INTERPRETATION_MATRIX
+  ]
+
   defp default_options do
     [
       format: {:u, 8},
-      interpretation: :srgb,
+      colorspace: :srgb,
       color: 0,
       x_res: 0,
       y_res: 0,
@@ -42,7 +55,12 @@ defmodule Image.Options.New do
   ### Returns
 
   * `{:ok, validated_options}` where `validated_options` is
-    a map of the options with their defaults applied, or
+    a map of the options with their defaults applied. When a
+    named color is given with a color space other than sRGB,
+    `:convert_to` holds the libvips interpretation to convert
+    the color into, and `:format` is `nil` unless it was given
+    explicitly, meaning the converted format is kept. Otherwise
+    `:convert_to` is `nil`, or
 
   * `{:error, reason}`.
 
@@ -56,6 +74,7 @@ defmodule Image.Options.New do
   @spec validate_options(options :: t()) ::
           {:ok, map()} | {:error, Image.error()}
   def validate_options(options) do
+    explicit_format? = Keyword.has_key?(options, :format)
     options = Keyword.merge(default_options(), options)
 
     options =
@@ -72,7 +91,7 @@ defmodule Image.Options.New do
         options
         |> Map.new()
         |> set_default_bands()
-        |> wrap(:ok)
+        |> set_conversion(explicit_format?)
 
       other ->
         other
@@ -99,10 +118,10 @@ defmodule Image.Options.New do
     end
   end
 
-  defp validate_option({:interpretation, interpretation}, options) do
-    case Interpretation.validate_interpretation(interpretation) do
-      {:ok, interpretation} ->
-        {:cont, Keyword.put(options, :interpretation, interpretation)}
+  defp validate_option({:colorspace, colorspace}, options) do
+    case Interpretation.validate_interpretation(colorspace) do
+      {:ok, colorspace} ->
+        {:cont, Keyword.put(options, :colorspace, colorspace)}
 
       {:error, reason} ->
         {:halt, {:error, reason}}
@@ -127,25 +146,33 @@ defmodule Image.Options.New do
     if Enum.all?(color, &is_number/1) do
       {:cont, Keyword.put(options, :color, color)}
     else
-      case Pixel.to_srgb(color) do
-        {:ok, pixel} -> {:cont, Keyword.put(options, :color, pixel)}
-        {:error, reason} -> {:halt, {:error, reason}}
-      end
+      named_color(color, options)
     end
   end
 
   defp validate_option({:color, color}, options) do
-    case Pixel.to_srgb(color) do
-      {:ok, pixel} ->
-        {:cont, Keyword.put(options, :color, pixel)}
-
-      {:error, reason} ->
-        {:halt, {:error, reason}}
-    end
+    named_color(color, options)
   end
 
   defp validate_option({option, value}, _options) do
     {:halt, {:error, invalid_option(option, value)}}
+  end
+
+  # A color that is not pre-encoded is resolved to sRGB values, and
+  # marked so that it can be converted into the requested color space.
+  defp named_color(color, options) do
+    case Pixel.to_srgb(color) do
+      {:ok, pixel} ->
+        options =
+          options
+          |> Keyword.put(:color, pixel)
+          |> Keyword.put(:named_color, true)
+
+        {:cont, options}
+
+      {:error, reason} ->
+        {:halt, {:error, reason}}
+    end
   end
 
   defp set_default_bands(%{bands: _bands} = options) do
@@ -160,12 +187,42 @@ defmodule Image.Options.New do
     Map.put(options, :bands, length(color))
   end
 
-  defp invalid_option(option, value) do
-    message = "Invalid option or option value: #{option}: #{inspect(value)}"
-    %Image.Error{reason: :invalid_option, value: value, message: message}
+  defp set_conversion(%{named_color: true, colorspace: colorspace} = options, explicit_format?)
+       when colorspace not in @not_converted do
+    options = Map.delete(options, :named_color)
+
+    cond do
+      colorspace == :VIPS_INTERPRETATION_LABQ and options.bands > 3 ->
+        {:error, labq_alpha(options.color)}
+
+      explicit_format? ->
+        {:ok, Map.put(options, :convert_to, colorspace)}
+
+      true ->
+        {:ok, Map.merge(options, %{convert_to: colorspace, format: nil})}
+    end
   end
 
-  defp wrap(term, atom) do
-    {atom, term}
+  defp set_conversion(options, _explicit_format?) do
+    options =
+      options
+      |> Map.delete(:named_color)
+      |> Map.put(:convert_to, nil)
+
+    {:ok, options}
+  end
+
+  defp labq_alpha(color) do
+    %Image.Error{
+      reason: :has_alpha_band,
+      operation: :new,
+      value: color,
+      message: "A LabQ image cannot hold an alpha band, but the color #{inspect(color)} has one"
+    }
+  end
+
+  defp invalid_option(option, value) do
+    message = "Invalid option or option value: #{option}: #{inspect(value)}"
+    %Image.Error{reason: :invalid_option, operation: :new, value: {option, value}, message: message}
   end
 end

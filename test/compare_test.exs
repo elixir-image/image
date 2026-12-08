@@ -206,8 +206,8 @@ defmodule Image.CompareTest do
     test "detects a difference that is purely chromatic" do
       # Identical lightness, opposite chroma, so the difference lives
       # entirely in Lab's `a` and `b` bands.
-      a = Image.new!(20, 20, color: [50.0, 60.0, 40.0], interpretation: :lab, format: {:f, 32})
-      b = Image.new!(20, 20, color: [50.0, -60.0, -40.0], interpretation: :lab, format: {:f, 32})
+      a = Image.new!(20, 20, color: [50.0, 60.0, 40.0], colorspace: :lab, format: {:f, 32})
+      b = Image.new!(20, 20, color: [50.0, -60.0, -40.0], colorspace: :lab, format: {:f, 32})
 
       assert {:ok, metric, _composed} = Image.compare(a, b, metric: :ae)
       assert_in_delta metric, 1.0, 0.0001

@@ -367,8 +367,8 @@ defmodule Image.Options.Geometry.Test do
       assert {:ok, %Vimage{}} = Image.new(20, 20, format: {:u, 8})
     end
 
-    test "with a valid :interpretation" do
-      assert {:ok, %Vimage{}} = Image.new(20, 20, interpretation: :srgb)
+    test "with a valid :colorspace" do
+      assert {:ok, %Vimage{}} = Image.new(20, 20, colorspace: :srgb)
     end
 
     test "with valid resolution and offset options" do
@@ -393,14 +393,106 @@ defmodule Image.Options.Geometry.Test do
       assert {:error, %Image.Error{}} = Image.new(20, 20, format: :bogus_format)
     end
 
-    test "with an invalid :interpretation" do
-      assert {:error, %Image.Error{}} = Image.new(20, 20, interpretation: :bogus)
+    test "with an invalid :colorspace" do
+      assert {:error, %Image.Error{}} = Image.new(20, 20, colorspace: :bogus)
     end
 
     test "with a negative :x_res" do
       assert {:error, %Image.Error{message: message}} = Image.new(20, 20, x_res: -1)
       assert message =~ "Invalid option"
     end
+
+    test "with the removed :interpretation option" do
+      assert {:error, %Image.Error{reason: :invalid_option, operation: :new} = error} =
+               Image.new(20, 20, interpretation: :lab)
+
+      assert error.value == {:interpretation, :lab}
+    end
+
+    # A named color is converted into the requested color space, in the
+    # format libvips uses for it, and converts back to the same color.
+    for {colorspace, format} <- [
+          srgb: {:u, 8},
+          lab: {:f, 32},
+          lch: {:f, 32},
+          labs: {:s, 16},
+          cmc: {:f, 32},
+          xyz: {:f, 32},
+          yxy: {:f, 32},
+          hsv: {:u, 8},
+          oklab: {:f, 32},
+          oklch: {:f, 32},
+          scrgb: {:f, 32},
+          rgb16: {:u, 16}
+        ] do
+      test "converts a named color into #{inspect(colorspace)}" do
+        assert {:ok, image} = Image.new(3, 3, color: :red, colorspace: unquote(colorspace))
+        assert Image.colorspace(image) == unquote(colorspace)
+        assert Image.band_format(image) == unquote(Macro.escape(format))
+        assert Image.bands(image) == 3
+        assert rounded_srgb_pixel(image) == [255, 0, 0]
+      end
+    end
+
+    test "converts a named color into :cmyk through the ICC profile" do
+      assert {:ok, image} = Image.new(3, 3, color: :red, colorspace: :cmyk)
+      assert Image.colorspace(image) == :cmyk
+      assert Image.bands(image) == 4
+      assert [red, green, blue] = rounded_srgb_pixel(image)
+      assert red > 200 and green < 60 and blue < 60
+    end
+
+    test "converts a named color into :labq" do
+      assert {:ok, image} = Image.new(3, 3, color: :red, colorspace: :labq)
+      assert Image.colorspace(image) == :labq
+      assert [red, green, blue] = rounded_srgb_pixel(image)
+      assert red > 250 and green < 5 and blue < 20
+    end
+
+    test "converts a named color into the grey color spaces" do
+      assert {:ok, bw} = Image.new(3, 3, color: :red, colorspace: :bw)
+      assert {Image.bands(bw), Image.band_format(bw)} == {1, {:u, 8}}
+
+      assert {:ok, grey16} = Image.new(3, 3, color: :red, colorspace: :grey16)
+      assert {Image.bands(grey16), Image.band_format(grey16)} == {1, {:u, 16}}
+    end
+
+    test "keeps the alpha of a named color it converts" do
+      assert {:ok, image} = Image.new(2, 2, color: "#ff000080", colorspace: :lab)
+      assert {:ok, [l, a, b, alpha]} = Image.get_pixel(image, 0, 0)
+      assert_in_delta l, 53.24, 0.1
+      assert_in_delta a, 80.09, 0.1
+      assert_in_delta b, 67.2, 0.1
+      assert alpha == 128.0
+    end
+
+    test "returns an error for a named color with alpha in :labq" do
+      assert {:error, %Image.Error{reason: :has_alpha_band, operation: :new}} =
+               Image.new(2, 2, color: "#ff000080", colorspace: :labq)
+    end
+
+    test "uses an explicit :format for a converted named color" do
+      assert {:ok, image} = Image.new(2, 2, color: :red, colorspace: :lab, format: {:u, 8})
+      assert Image.band_format(image) == {:u, 8}
+      assert {:ok, [53, 80, 67]} = Image.get_pixel(image, 0, 0)
+    end
+
+    test "uses a numeric :color as already encoded for the color space" do
+      assert {:ok, image} = Image.new(2, 2, color: [50, 20, 10], colorspace: :lab)
+      assert Image.band_format(image) == {:u, 8}
+      assert {:ok, [50, 20, 10]} = Image.get_pixel(image, 0, 0)
+    end
+
+    test "does not convert a named color for a non-color interpretation" do
+      assert {:ok, image} = Image.new(2, 2, color: :red, colorspace: :multiband)
+      assert {:ok, [255, 0, 0]} = Image.get_pixel(image, 0, 0)
+    end
+  end
+
+  defp rounded_srgb_pixel(image) do
+    {:ok, srgb} = Image.to_colorspace(image, :srgb)
+    {:ok, pixel} = Image.get_pixel(srgb, 1, 1)
+    Enum.map(pixel, &round/1)
   end
 
   describe "Image.join/2 options" do

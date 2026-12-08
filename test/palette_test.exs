@@ -141,7 +141,7 @@ defmodule Image.Palette.Test do
     end
 
     test "16-bit and greyscale images are binned at 8 bits per sRGB channel" do
-      sixteen = Image.new!(2, 2, color: [65_535, 0, 0], interpretation: :rgb16)
+      sixteen = Image.new!(2, 2, color: [65_535, 0, 0], colorspace: :rgb16)
       grey = Image.new!(2, 2, color: 255)
 
       assert {:ok, %{bins: [{31_744, _oklab, 4}]}} = Image.ColorHistogram.from_image(sixteen)

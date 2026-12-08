@@ -16,6 +16,8 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 
 * `Image.Scholar` (including `unique_colors/1` and `unique_color_count/1`) and the Nx-only `Image.Color` are removed, and the `:scholar` dependency with them. `Image.Palette.extract/2` no longer takes `:max_pixels`.
 
+* `Image.new/3`'s `:interpretation` option is renamed `:colorspace`, matching `Image.colorspace/1` and `Image.to_colorspace/2`. `:interpretation` now returns an `:invalid_option` error.
+
 ### Added
 
 * `Image.Pixel` converts colors for images in OKLab, OKLCh, XYZ, Yxy, CMC and LabQ, so background, fill and drawing colors work in every libvips color space. `Image.compare/3` scales their difference masks by each space's own range.
@@ -29,6 +31,8 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 * `Image.warp_perspective/4`, `Image.straighten_perspective/3`, `Image.transform_matrix/3` and `Image.distort/3` no longer need `Nx` and are always available. The perspective transform is solved in Elixir.
 
 ### Fixed
+
+* `Image.new/3` converts a named color into the requested `:colorspace` (red in Lab is red, not white), in the format libvips uses for that space unless `:format` is given.
 
 * `Image.colorspace/1` no longer raises for an image in OKLab or OKLCh: `:oklab` and `:oklch` are known interpretations, so `Image.to_colorspace/2` accepts them too.
 
