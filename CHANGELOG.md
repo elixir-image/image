@@ -46,6 +46,8 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 * Using Image as a path or git dependency on OTP 26 no longer fails with `Unknown dependency json_polyfill`. On OTP 26, add `json_polyfill` to the application's own dependencies, as the README describes.
 
+* `Image.ColorHistogram.from_image/1`, `Image.k_means/2`, `Image.Palette.extract/2` and the gain map transforms return an `Image.Error` for a libvips failure, such as a truncated image, rather than a bare string.
+
 * `Image.from_req_stream/2` receives only Req's messages for its response, leaving the caller's other messages in the mailbox, instead of raising on one. A non-200 status or failed request now returns `:http_error` or `:request_failed` instead of a loader error.
 
 * `Image.exif/1`, `Image.Exif.extract_exif/1` and `Image.Privacy.scan/1` no longer raise on a malformed EXIF value, such as a date stored as a number or an enum holding an invalid code point.

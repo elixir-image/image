@@ -65,4 +65,30 @@ defmodule Image.VipsProxyTest do
            "Call these through Image.Vips.Image or Image.Vips.MutableImage:\n" <>
              Enum.join(offenders, "\n")
   end
+
+  test "library code calls libvips operations only through the proxies" do
+    direct =
+      ~r/alias Vix\.Vips\.(?:Mutable)?Operation\b|(?<![\w.])Vix\.Vips\.(?:Mutable)?Operation\.[a-z_]+[!?]?\(/
+
+    offenders =
+      for path <- Path.wildcard("lib/**/*.ex"),
+          not String.starts_with?(path, "lib/image/vips/"),
+          {line, number} <- path |> File.read!() |> code_lines() |> Enum.with_index(1),
+          not String.starts_with?(String.trim_leading(line), "#"),
+          Regex.match?(direct, line) do
+        "#{path}:#{number}: #{String.trim(line)}"
+      end
+
+    assert offenders == [],
+           "Call these through Image.Vips.Operation or Image.Vips.MutableOperation:\n" <>
+             Enum.join(offenders, "\n")
+  end
+
+  # The source's lines with every heredoc (the docs, whose examples may
+  # call Vix directly) blanked, so line numbers still match the file.
+  defp code_lines(source) do
+    ~r/"""\n.*?"""/s
+    |> Regex.replace(source, fn heredoc -> String.replace(heredoc, ~r/[^\n]/, "") end)
+    |> String.split("\n")
+  end
 end

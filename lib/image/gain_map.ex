@@ -36,7 +36,7 @@ defmodule Image.GainMap do
   alias Image.Vips.MutableImage, as: VipsMutableImage
 
   alias Image.Vips.Image, as: VipsImage
-  alias Vix.Vips.Operation
+  alias Image.Vips.Operation
 
   @typedoc """
   The parameters of a gain map, as returned by `info/1`.
@@ -156,7 +156,7 @@ defmodule Image.GainMap do
       {:ok, {gain_map, _flags}} ->
         {:ok, gain_map}
 
-      {:error, reason} ->
+      {:error, %Image.Error{reason: reason}} ->
         {:error,
          Image.Error.exception(
            reason: :invalid_gain_map,

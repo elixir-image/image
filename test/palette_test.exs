@@ -157,4 +157,31 @@ defmodule Image.Palette.Test do
       assert Enum.any?(histogram.bins, fn {bin, _oklab, _count} -> bin == pixel_index end)
     end
   end
+
+  describe "a truncated image" do
+    # libvips reports a truncated JPEG opened with fail_on: :truncated
+    # only when the pixels are read, so the error comes from the
+    # histogram operations rather than from open.
+    setup do
+      Temp.track!()
+      data = File.read!(image_path("Hong-Kong-2015-07-1998.jpg"))
+      path = Temp.path!(suffix: ".jpg")
+      File.write!(path, binary_part(data, 0, div(byte_size(data) * 9, 10)))
+      {:ok, path: path}
+    end
+
+    test "returns an Image.Error from each function that reads its pixels", %{path: path} do
+      for function <- [
+            &Image.ColorHistogram.from_image/1,
+            &Image.k_means/1,
+            &Image.Palette.extract/1
+          ] do
+        image = Image.open!(path, access: :sequential, fail_on: :truncated)
+
+        assert {:error, %Image.Error{reason: reason, operation: operation}} = function.(image)
+        assert is_atom(operation) and not is_nil(operation)
+        assert reason =~ "premature end of JPEG image"
+      end
+    end
+  end
 end

@@ -14,6 +14,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
+* [x] **Every libvips operation goes through `Image.Vips.Operation`** — `Image.ColorHistogram` and `Image.GainMap` no longer call `Vix.Vips.Operation` directly; the proxy test scans for it. 2026-12-08, 1.0.0.
+
 * [x] **`from_req_stream` leaves the caller's mailbox alone** — selective receive on the response's ref; non-200 and failed requests return `:http_error` and `:request_failed`. 2026-12-08, 1.0.0.
 
 * [x] **`VIPS_BLOCK_UNTRUSTED` documented as it works** — the start-up `System.put_env/2` never reached libvips and is removed; the README says to export the variable or call `Vix.Vips.block_untrusted_set/1`. 2026-12-08, 1.0.0.

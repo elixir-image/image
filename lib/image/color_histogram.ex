@@ -25,7 +25,7 @@ defmodule Image.ColorHistogram do
   alias Vix.Vips.Image, as: Vimage
 
   alias Image.Vips.Image, as: VipsImage
-  alias Vix.Vips.Operation
+  alias Image.Vips.Operation
 
   @bits 5
   @shift 8 - @bits
