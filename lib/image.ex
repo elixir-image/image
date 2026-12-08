@@ -297,11 +297,6 @@ defmodule Image do
   # 'hevs': scalable sequence
   @heic_types ["heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "avif"]
 
-  @kino_bands 3
-  @kino_format :VIPS_FORMAT_UCHAR
-
-  @default_req_timeout 5000
-
   @headline_distance_from_top 0.03
   @text_distance_from_bottom 0.03
 
@@ -346,8 +341,6 @@ defmodule Image do
   @luma_b 0.114
 
   @valid_fade_edges [:top, :bottom, :left, :right]
-
-  @default_shape :hwb
 
   # The iTerm2 Image Preview protocol is:
   # ESC ] 1337 ; File = [arguments] : base-64 encoded file contents ^G
@@ -1426,6 +1419,9 @@ defmodule Image do
   end
 
   if match?({:module, _module}, Code.ensure_compiled(Kino)) do
+    @kino_bands 3
+    @kino_format :VIPS_FORMAT_UCHAR
+
     @doc """
     Returns an image from a [Kino](https://hex.pm/packages/kino) image
     input.
@@ -1980,6 +1976,8 @@ defmodule Image do
   end
 
   if Code.ensure_loaded?(Req) do
+    @default_req_timeout 5000
+
     @doc """
     Opens an image as a stream from a URL that will be retrieved
     by [Req](https://github.com/wojtekmach/req) request.
@@ -13781,6 +13779,8 @@ defmodule Image do
   end
 
   if match?({:module, _module}, Code.ensure_compiled(Nx)) do
+    @default_shape :hwb
+
     @doc """
     Converts an image into an [Nx](https://hex.pm/packages/nx)
     tensor.
