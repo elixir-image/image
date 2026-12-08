@@ -269,7 +269,7 @@ defmodule Image.SocialCoverageTest do
 
     test "returns an error when the image is not an image" do
       for image <- [nil, "", "image.jpg", 42, %{}] do
-        assert {:error, %Image.Error{reason: :invalid_image, operation: :resize}} =
+        assert {:error, %Image.Error{reason: :invalid_argument, operation: :resize}} =
                  Image.Social.resize(image, :tiktok, usage: :profile)
       end
     end

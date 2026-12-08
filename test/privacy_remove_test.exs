@@ -246,7 +246,15 @@ defmodule Image.PrivacyRemoveTest do
     end
 
     test "a value that is not an image is an error" do
-      assert {:error, %Image.Error{reason: :invalid_image}} = Image.Privacy.remove("x.jpg", [])
+      assert {:error, %Image.Error{reason: :invalid_argument, value: "x.jpg"}} =
+               Image.Privacy.remove("x.jpg", [])
+    end
+
+    test "findings that are not a list are an error" do
+      image = Image.new!(4, 4)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, value: :gps}} =
+               Image.Privacy.remove(image, :gps)
     end
   end
 

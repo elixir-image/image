@@ -34,7 +34,7 @@ defmodule Image.Ico do
   def encode(image, _options) do
     {:error,
      %Image.Error{
-       reason: :invalid_image,
+       reason: :invalid_argument,
        operation: :to_ico,
        value: image,
        message: "Expected an image, got #{inspect(image)}"

@@ -101,7 +101,7 @@ defmodule Image.IcoTest do
     end
 
     test "rejects something that is not an image" do
-      assert {:error, %Image.Error{reason: :invalid_image}} = Image.to_ico("not an image")
+      assert {:error, %Image.Error{reason: :invalid_argument}} = Image.to_ico("not an image")
     end
   end
 

@@ -40,16 +40,16 @@ defmodule Image.GroupA.Test do
     end
 
     test "returns an error for non-positive exponents", %{cat: image} do
-      assert {:error, %Image.Error{reason: :invalid_exponent, value: +0.0}} =
+      assert {:error, %Image.Error{reason: :invalid_argument, value: +0.0}} =
                Image.gamma(image, 0.0)
 
-      assert {:error, %Image.Error{reason: :invalid_exponent, value: -0.5}} =
+      assert {:error, %Image.Error{reason: :invalid_argument, value: -0.5}} =
                Image.gamma(image, -0.5)
     end
 
     test "returns an error for an exponent of the wrong type", %{cat: image} do
       for exponent <- [nil, "", :"", :bad, [1], %{}] do
-        assert {:error, %Image.Error{reason: :invalid_exponent, value: ^exponent}} =
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^exponent}} =
                  Image.gamma(image, exponent),
                "#{inspect(exponent)} was not rejected"
       end
@@ -98,16 +98,16 @@ defmodule Image.GroupA.Test do
     end
 
     test "returns an error for out-of-range strengths", %{cat: image} do
-      assert {:error, %Image.Error{reason: :invalid_strength, value: 1.5}} =
+      assert {:error, %Image.Error{reason: :invalid_argument, value: 1.5}} =
                Image.sepia(image, 1.5)
 
-      assert {:error, %Image.Error{reason: :invalid_strength, value: -0.1}} =
+      assert {:error, %Image.Error{reason: :invalid_argument, value: -0.1}} =
                Image.sepia(image, -0.1)
     end
 
     test "returns an error for a strength of the wrong type", %{cat: image} do
       for strength <- [nil, "", :"", :bad, [1], %{}] do
-        assert {:error, %Image.Error{reason: :invalid_strength, value: ^strength}} =
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^strength}} =
                  Image.sepia(image, strength),
                "#{inspect(strength)} was not rejected"
       end
@@ -138,16 +138,16 @@ defmodule Image.GroupA.Test do
     end
 
     test "returns an error for out-of-range levels", %{hk: image} do
-      assert {:error, %Image.Error{reason: :invalid_levels, value: 1}} =
+      assert {:error, %Image.Error{reason: :invalid_argument, value: 1}} =
                Image.posterize(image, 1)
 
-      assert {:error, %Image.Error{reason: :invalid_levels, value: 257}} =
+      assert {:error, %Image.Error{reason: :invalid_argument, value: 257}} =
                Image.posterize(image, 257)
     end
 
     test "returns an error for levels of the wrong type", %{hk: image} do
       for levels <- [nil, "", :"", :bad, [1], %{}] ++ [2.5] do
-        assert {:error, %Image.Error{reason: :invalid_levels, value: ^levels}} =
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^levels}} =
                  Image.posterize(image, levels),
                "#{inspect(levels)} was not rejected"
       end
@@ -181,16 +181,16 @@ defmodule Image.GroupA.Test do
     end
 
     test "returns an error for factors outside [0, 1]", %{cat: image} do
-      assert {:error, %Image.Error{reason: :invalid_factor, value: 1.5}} =
+      assert {:error, %Image.Error{reason: :invalid_argument, value: 1.5}} =
                Image.multiply_alpha(image, 1.5)
 
-      assert {:error, %Image.Error{reason: :invalid_factor, value: -0.5}} =
+      assert {:error, %Image.Error{reason: :invalid_argument, value: -0.5}} =
                Image.multiply_alpha(image, -0.5)
     end
 
     test "returns an error for any non-numeric factor", %{cat: image} do
       for factor <- [nil, "", :"", :opaque, "0.5", [0.5], %{}, {0.5}] do
-        assert {:error, %Image.Error{reason: :invalid_factor, value: ^factor}} =
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^factor}} =
                  Image.multiply_alpha(image, factor),
                "#{inspect(factor)} was not rejected"
       end
@@ -236,16 +236,16 @@ defmodule Image.GroupA.Test do
     end
 
     test "returns an error for out-of-range orientations", %{hk: image} do
-      assert {:error, %Image.Error{reason: :invalid_orientation, value: 0}} =
+      assert {:error, %Image.Error{reason: :invalid_argument, value: 0}} =
                Image.set_orientation(image, 0)
 
-      assert {:error, %Image.Error{reason: :invalid_orientation, value: 9}} =
+      assert {:error, %Image.Error{reason: :invalid_argument, value: 9}} =
                Image.set_orientation(image, 9)
     end
 
     test "returns an error for an orientation of the wrong type", %{hk: image} do
       for orientation <- [nil, "", :"", :bad, [1], %{}] do
-        assert {:error, %Image.Error{reason: :invalid_orientation, value: ^orientation}} =
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^orientation}} =
                  Image.set_orientation(image, orientation),
                "#{inspect(orientation)} was not rejected"
       end

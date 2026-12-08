@@ -120,9 +120,13 @@ defmodule Image.Blurhash do
 
   * `{:ok, image}`, or
 
-  * `{:error, %Image.Error{}}` when `blurhash` is not a valid
-    blurhash string, including an empty or truncated one, or when
-    `width` or `height` is not a positive integer.
+  * `{:error, %Image.Error{reason: :invalid_blurhash}}` when
+    `blurhash` is not a valid blurhash string, including an empty or
+    truncated one, or
+
+  * `{:error, %Image.Error{reason: :invalid_argument}}` when
+    `blurhash` is not a string or `width` or `height` is not a
+    positive integer.
 
   ### Examples
 
@@ -163,21 +167,21 @@ defmodule Image.Blurhash do
   end
 
   def decode(blurhash, _width, _height) when not is_binary(blurhash) do
-    invalid_argument(:invalid_blurhash, "blurhash", blurhash, "a blurhash string")
+    invalid_argument("blurhash", blurhash, "a blurhash string")
   end
 
   def decode(_blurhash, width, _height) when not (is_integer(width) and width > 0) do
-    invalid_argument(:invalid_width, "width", width, "a positive integer")
+    invalid_argument("width", width, "a positive integer")
   end
 
   def decode(_blurhash, _width, height) do
-    invalid_argument(:invalid_height, "height", height, "a positive integer")
+    invalid_argument("height", height, "a positive integer")
   end
 
-  defp invalid_argument(reason, name, value, expected) do
+  defp invalid_argument(name, value, expected) do
     {:error,
      %Image.Error{
-       reason: reason,
+       reason: :invalid_argument,
        operation: :blurhash_decode,
        value: value,
        message: "Invalid #{name} #{inspect(value)}. Must be #{expected}"

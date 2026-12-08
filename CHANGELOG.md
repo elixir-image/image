@@ -16,6 +16,8 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 * `Image.Scholar` (including `unique_colors/1` and `unique_color_count/1`) and the Nx-only `Image.Color` are removed, and the `:scholar` dependency with them. `Image.Palette.extract/2` no longer takes `:max_pixels`.
 
+* A positional argument of the wrong type or out of range returns reason `:invalid_argument` with the argument in `:value`, replacing per-argument reasons such as `:invalid_scale`, `:invalid_factor`, `:invalid_image` and `:invalid_affine_matrix`.
+
 * `Image.Exif.extract_exif/1` and `Image.Xmp.extract_xmp/1` return `{:ok, map}` or `{:error, %Image.Error{}}` (reasons `:invalid_exif` and `:invalid_xmp`), like `Image.Iptc.extract_iptc/1`; they returned a bare map or a bare atom.
 
 * `Image.new/3`'s `:interpretation` option is renamed `:colorspace`, matching `Image.colorspace/1` and `Image.to_colorspace/2`. `:interpretation` now returns an `:invalid_option` error.

@@ -306,7 +306,7 @@ defmodule Image.PrivacyTest do
     end
 
     test "a value that is not an image, a path or a binary is an error" do
-      assert {:error, %Image.Error{reason: :invalid_image, value: 42}} = Image.Privacy.scan(42)
+      assert {:error, %Image.Error{reason: :invalid_argument, value: 42}} = Image.Privacy.scan(42)
     end
 
     test "a file that is not an image is an error" do

@@ -1399,7 +1399,7 @@ defmodule Image do
   end
 
   def from_svg(svg, _options) do
-    invalid_argument(:from_svg, :invalid_svg, "svg", svg, "a binary containing SVG markup")
+    invalid_argument(:from_svg, "svg", svg, "a binary containing SVG markup")
   end
 
   @doc """
@@ -1522,7 +1522,7 @@ defmodule Image do
   end
 
   def from_binary(binary, _options) do
-    invalid_argument(:from_binary, :invalid_binary, "binary", binary, "a binary")
+    invalid_argument(:from_binary, "binary", binary, "a binary")
   end
 
   @doc """
@@ -4733,7 +4733,7 @@ defmodule Image do
   end
 
   def meme(%Vimage{} = _image, headline, _options) do
-    invalid_argument(:meme, :invalid_headline, "headline", headline, "a binary")
+    invalid_argument(:meme, "headline", headline, "a binary")
   end
 
   @doc """
@@ -5545,7 +5545,6 @@ defmodule Image do
   def resize(%Vimage{} = _image, scale, _options) do
     invalid_argument(
       :resize,
-      :invalid_scale,
       "scale",
       scale,
       "a number greater than or equal to 0"
@@ -5676,7 +5675,7 @@ defmodule Image do
   end
 
   def pixelate(%Vimage{} = _image, scale) do
-    invalid_argument(:pixelate, :invalid_scale, "scale", scale, "a number greater than 0")
+    invalid_argument(:pixelate, "scale", scale, "a number greater than 0")
   end
 
   @doc """
@@ -5888,7 +5887,6 @@ defmodule Image do
   def thumbnail(image_or_path, _length, _options) do
     invalid_argument(
       :thumbnail,
-      :invalid_image,
       "image",
       image_or_path,
       "an image or the path to an image file"
@@ -5898,7 +5896,6 @@ defmodule Image do
   defp invalid_thumbnail_length(length) do
     invalid_argument(
       :thumbnail,
-      :invalid_length,
       "length",
       length,
       "a positive integer or a \"<width>x<height>\" string"
@@ -7521,7 +7518,6 @@ defmodule Image do
   def dilate(_image, radius) do
     invalid_argument(
       :dilate,
-      :invalid_radius,
       "radius",
       radius,
       "an integer in #{inspect(@rank_radius_range)}"
@@ -7640,7 +7636,6 @@ defmodule Image do
   def erode(_image, radius) do
     invalid_argument(
       :erode,
-      :invalid_radius,
       "radius",
       radius,
       "an integer in #{inspect(@rank_radius_range)}"
@@ -7831,7 +7826,7 @@ defmodule Image do
   end
 
   def rotate(%Vimage{} = _image, angle, _options) do
-    invalid_argument(:rotate, :invalid_angle, "angle", angle, "a number of degrees")
+    invalid_argument(:rotate, "angle", angle, "a number of degrees")
   end
 
   defp rotation_matrix(angle) do
@@ -8090,7 +8085,6 @@ defmodule Image do
   def set_orientation(%Vimage{} = _image, orientation) do
     invalid_argument(
       :set_orientation,
-      :invalid_orientation,
       "orientation",
       orientation,
       "an integer in 1..8"
@@ -11219,7 +11213,6 @@ defmodule Image do
   def brightness(%Vimage{} = _image, brightness) do
     invalid_argument(
       :brightness,
-      :invalid_brightness,
       "brightness",
       brightness,
       "a number greater than or equal to 0"
@@ -12374,7 +12367,6 @@ defmodule Image do
   def saturation(%Vimage{} = _image, saturation) do
     invalid_argument(
       :saturation,
-      :invalid_saturation,
       "saturation",
       saturation,
       "a number greater than or equal to 0"
@@ -12474,7 +12466,7 @@ defmodule Image do
   end
 
   def gamma(%Vimage{} = _image, exponent) do
-    invalid_argument(:gamma, :invalid_exponent, "exponent", exponent, "a number greater than 0.0")
+    invalid_argument(:gamma, "exponent", exponent, "a number greater than 0.0")
   end
 
   @doc """
@@ -12560,7 +12552,7 @@ defmodule Image do
   end
 
   def sepia(%Vimage{} = _image, strength) do
-    invalid_argument(:sepia, :invalid_strength, "strength", strength, "a number in 0.0..1.0")
+    invalid_argument(:sepia, "strength", strength, "a number in 0.0..1.0")
   end
 
   @doc """
@@ -13214,7 +13206,7 @@ defmodule Image do
   end
 
   def posterize(%Vimage{} = _image, levels) do
-    invalid_argument(:posterize, :invalid_levels, "levels", levels, "an integer in 2..256")
+    invalid_argument(:posterize, "levels", levels, "an integer in 2..256")
   end
 
   @doc """
@@ -13294,7 +13286,7 @@ defmodule Image do
       iex> {:ok, _half} = Image.multiply_alpha(image, 0.5)
 
       iex> image = Image.open!("./test/support/images/cat.png")
-      iex> {:error, %Image.Error{reason: :invalid_factor}} = Image.multiply_alpha(image, 1.5)
+      iex> {:error, %Image.Error{reason: :invalid_argument}} = Image.multiply_alpha(image, 1.5)
 
   """
   @doc since: "0.73.0"
@@ -13319,7 +13311,7 @@ defmodule Image do
   end
 
   def multiply_alpha(%Vimage{} = _image, factor) do
-    invalid_argument(:multiply_alpha, :invalid_factor, "factor", factor, "a number in 0.0..1.0")
+    invalid_argument(:multiply_alpha, "factor", factor, "a number in 0.0..1.0")
   end
 
   @doc """
@@ -13428,7 +13420,6 @@ defmodule Image do
   def vibrance(%Vimage{} = _image, vibrance, _options) do
     invalid_argument(
       :vibrance,
-      :invalid_vibrance,
       "vibrance",
       vibrance,
       "a number greater than or equal to 0"
@@ -13860,7 +13851,7 @@ defmodule Image do
   def affine(%Vimage{}, matrix, _options) do
     {:error,
      %Image.Error{
-       reason: :invalid_affine_matrix,
+       reason: :invalid_argument,
        operation: :affine,
        value: matrix,
        message: "Invalid affine matrix. Expected a four-element list of numbers [a, b, c, d]."
@@ -14084,7 +14075,6 @@ defmodule Image do
   def translate(%Vimage{} = _image, dx, dy, _options) do
     invalid_argument(
       :translate,
-      :invalid_displacement,
       "displacement",
       {dx, dy},
       "a pair of numbers"
@@ -14202,7 +14192,7 @@ defmodule Image do
   end
 
   def shear(%Vimage{} = _image, sx, sy, _options) do
-    invalid_argument(:shear, :invalid_shear, "shear factors", {sx, sy}, "a pair of numbers")
+    invalid_argument(:shear, "shear factors", {sx, sy}, "a pair of numbers")
   end
 
   @doc """
@@ -15859,7 +15849,7 @@ defmodule Image do
   end
 
   def dhash(%Vimage{} = _image, hash_size_bits) do
-    invalid_argument(:dhash, :invalid_hash_size, "hash size", hash_size_bits, "a positive integer")
+    invalid_argument(:dhash, "hash size", hash_size_bits, "a positive integer")
   end
 
   defp dhash_pixels(image, convolution, hash_size) do
@@ -16244,12 +16234,12 @@ defmodule Image do
     if Enum.all?(bands, &is_struct(&1, Vimage)) do
       Operation.bandjoin(bands)
     else
-      invalid_argument(:join_bands, :invalid_bands, "bands", bands, "a list of images")
+      invalid_argument(:join_bands, "bands", bands, "a list of images")
     end
   end
 
   def join_bands(bands) do
-    invalid_argument(:join_bands, :invalid_bands, "bands", bands, "a non-empty list of images")
+    invalid_argument(:join_bands, "bands", bands, "a non-empty list of images")
   end
 
   @doc """
@@ -17403,10 +17393,10 @@ defmodule Image do
      }}
   end
 
-  defp invalid_argument(operation, reason, name, value, expected) do
+  defp invalid_argument(operation, name, value, expected) do
     {:error,
      %Image.Error{
-       reason: reason,
+       reason: :invalid_argument,
        operation: operation,
        value: value,
        message: "Invalid #{name} #{inspect(value)}. Must be #{expected}"

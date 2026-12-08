@@ -400,7 +400,7 @@ defmodule Image.Social do
 
   defp do_resize(other, _platform, _options) do
     {:error,
-     social_error(:invalid_image, :resize, other, "Expected an image, got #{inspect(other)}")}
+     social_error(:invalid_argument, :resize, other, "Expected an image, got #{inspect(other)}")}
   end
 
   defp resolve_usage(platform, :default) do

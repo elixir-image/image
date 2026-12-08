@@ -44,7 +44,7 @@ defmodule Image.BlurhashTest do
 
     test "returns an Image.Error rather than raising for a blurhash that is not a string" do
       for blurhash <- [nil, :"", 42, ~c"LEHV6nWB2yk8pyo0adR*.7kCMdnj"] do
-        assert {:error, %Image.Error{reason: :invalid_blurhash, value: ^blurhash}} =
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^blurhash}} =
                  Image.Blurhash.decode(blurhash, 8, 8)
       end
     end
@@ -53,12 +53,12 @@ defmodule Image.BlurhashTest do
       blurhash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj"
 
       for width <- [0, -1, 1.5, nil, :wide] do
-        assert {:error, %Image.Error{reason: :invalid_width, value: ^width}} =
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^width}} =
                  Image.Blurhash.decode(blurhash, width, 8)
       end
 
       for height <- [0, -1, 1.5, nil, :tall] do
-        assert {:error, %Image.Error{reason: :invalid_height, value: ^height}} =
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^height}} =
                  Image.Blurhash.decode(blurhash, 8, height)
       end
     end

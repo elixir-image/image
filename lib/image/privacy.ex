@@ -165,8 +165,8 @@ defmodule Image.Privacy do
     empty list, or
 
   * `{:error, %Image.Error{}}` if the file cannot be read or opened as
-    an image, with reason `:invalid_image` if `image` is not an image,
-    a path or a binary.
+    an image, with reason `:invalid_argument` if `image` is not an
+    image, a path or a binary.
 
   ### Examples
 
@@ -206,7 +206,7 @@ defmodule Image.Privacy do
   def scan(other) do
     {:error,
      Image.Error.exception(
-       reason: :invalid_image,
+       reason: :invalid_argument,
        operation: :scan,
        value: other,
        message: "Expected an image, got #{inspect(other)}"
@@ -228,6 +228,9 @@ defmodule Image.Privacy do
 
   * `{:ok, image}` with the data removed. The removal takes effect
     when the image is saved, or
+
+  * `{:error, %Image.Error{reason: :invalid_argument}}` if `image`
+    is not an image or `findings` is not a list, or
 
   * `{:error, %Image.Error{reason: :invalid_finding}}` if a list
     element is not a finding, or
@@ -293,13 +296,23 @@ defmodule Image.Privacy do
     end
   end
 
-  def remove(image, findings) do
+  def remove(%Vimage{}, findings) do
     {:error,
      Image.Error.exception(
-       reason: :invalid_image,
+       reason: :invalid_argument,
        operation: :remove,
-       value: {image, findings},
-       message: "Expected an image and a list of findings"
+       value: findings,
+       message: "Expected a list of findings, got #{inspect(findings)}"
+     )}
+  end
+
+  def remove(image, _findings) do
+    {:error,
+     Image.Error.exception(
+       reason: :invalid_argument,
+       operation: :remove,
+       value: image,
+       message: "Expected an image, got #{inspect(image)}"
      )}
   end
 

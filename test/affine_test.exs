@@ -69,10 +69,10 @@ defmodule Image.Affine.Test do
     test "rejects a matrix that is not four numbers" do
       image = white_dot(20, 20, 2, 3)
 
-      assert {:error, %Image.Error{reason: :invalid_affine_matrix, value: [1, 0, 0]}} =
+      assert {:error, %Image.Error{reason: :invalid_argument, value: [1, 0, 0]}} =
                Image.affine(image, [1, 0, 0])
 
-      assert {:error, %Image.Error{reason: :invalid_affine_matrix, value: [1, 0, 0, :x]}} =
+      assert {:error, %Image.Error{reason: :invalid_argument, value: [1, 0, 0, :x]}} =
                Image.affine(image, [1, 0, 0, :x])
     end
 

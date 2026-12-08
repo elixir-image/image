@@ -169,15 +169,15 @@ defmodule Image.Resize.Test do
     test "returns an error for a stream, with a length or dimensions" do
       stream = File.stream!(image_path("Kip_small.jpg"), 2048)
 
-      assert {:error, %Image.Error{reason: :invalid_image, value: ^stream}} =
+      assert {:error, %Image.Error{reason: :invalid_argument, value: ^stream}} =
                Image.thumbnail(stream, 50)
 
-      assert {:error, %Image.Error{reason: :invalid_image}} = Image.thumbnail(stream, "50x50")
+      assert {:error, %Image.Error{reason: :invalid_argument}} = Image.thumbnail(stream, "50x50")
     end
 
     test "returns an error for a term that is not an image or a path" do
       for term <- [nil, 3, %{}, :""] do
-        assert {:error, %Image.Error{reason: :invalid_image, value: ^term}} =
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^term}} =
                  Image.thumbnail(term, 50)
       end
     end
@@ -186,7 +186,7 @@ defmodule Image.Resize.Test do
       path = image_path("Kip_small.jpg")
 
       for image_or_path <- [image, path], length <- [0, -1, 1.5, nil, :""] do
-        assert {:error, %Image.Error{reason: :invalid_length, value: ^length}} =
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^length}} =
                  Image.thumbnail(image_or_path, length)
       end
     end
