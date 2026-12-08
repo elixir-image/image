@@ -23,7 +23,6 @@ defmodule Image.Vips.Image do
     :header_field_names,
     :header_value,
     :header_value_as_string,
-    :headers,
     :mutate,
     :new_from_binary,
     :new_from_buffer,

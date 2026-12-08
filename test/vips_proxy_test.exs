@@ -8,7 +8,7 @@ defmodule Image.VipsProxyTest do
   use ExUnit.Case, async: true
 
   @fallible_image ~w(build_image copy_memory get_pixel header_field_names header_value
-    header_value_as_string headers mutate new_from_binary new_from_buffer new_from_enum
+    header_value_as_string mutate new_from_binary new_from_buffer new_from_enum
     new_from_file new_from_image new_from_list new_matrix_from_array new_temp_file to_list
     write_to_binary write_to_buffer write_to_file write_to_tensor)
 
