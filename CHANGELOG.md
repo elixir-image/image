@@ -32,6 +32,8 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 ### Fixed
 
+* `Image.if_then_else/4` with two colors and a one-band mask returns an sRGB image in those colors again (green, not grey), with alpha when either color has one. Numbers such as `255` and `0` still give a one-band image.
+
 * `Image.Draw.image/5` and `Image.Draw.mask/5` return the libvips error instead of raising `MatchError` when drawing fails, as do the other `Image.Draw` functions on a mutable image.
 
 * `Image.new/3` converts a named color into the requested `:colorspace` (red in Lab is red, not white), in the format libvips uses for that space unless `:format` is given.

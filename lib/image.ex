@@ -2434,13 +2434,12 @@ defmodule Image do
 
   * `if_image_or_color` is either an `t:Vix.Vips.Image.t/0` or
     a `t:Image.Pixel.t/0`. If a color is provided then
-    an image is constructed with the same shape as `condition_image`
-    filled with the provided color.
+    an image the size of `condition_image` is constructed and
+    filled with the color, encoded as described in the notes.
 
   * `else_image_or_color` is either an `t:Vix.Vips.Image.t/0` or
-    a `t:Image.Pixel.t/0`. If a color is provided then
-    an image is constructed with the same shape as `condition_image`
-    filled with the provided color.
+    a `t:Image.Pixel.t/0`, treated in the same way as
+    `if_image_or_color`.
 
   * `options` is a keyword list of options.
 
@@ -2456,6 +2455,15 @@ defmodule Image do
   * `{:error, reason}`.
 
   ### Notes
+
+  A color given with an image for the other branch is encoded for
+  that image's interpretation and bands. When both branches are
+  colors, they are encoded for `condition_image`, except when it
+  has one or two bands (a mask) and either color is more than a
+  number: then the colors are resolved in sRGB, with an alpha band
+  if either has one, so `Image.if_then_else(mask, :green, :white)`
+  is green and white. Numbers, as in `Image.if_then_else(mask, 255, 0)`,
+  are always encoded for `condition_image`.
 
   Any image can have either 1 band or `n` bands, where `n`
   is the same for all the non-1-band images. Single band
@@ -2505,6 +2513,25 @@ defmodule Image do
     Operation.ifthenelse(condition_image, if_image, else_image, blend: blend)
   end
 
+  # Two colours and a mask (a condition of one or two bands): a color
+  # that is not a number is resolved in sRGB, as `new/2` did before
+  # colors were encoded for an image's interpretation, so `:green`
+  # stays green rather than becoming the grey of a one-band mask.
+  # Numbers, as in `if_then_else(mask, 255, 0)`, are still encoded
+  # for the condition image.
+  def if_then_else(%Vimage{} = condition_image, if_color, else_color, options)
+      when is_pixel(if_color) and is_pixel(else_color) do
+    {width, height, _bands} = shape(condition_image)
+
+    with {:ok, target} <- color_target(condition_image, [if_color, else_color]),
+         {:ok, if_pixel} <- Pixel.to_pixel(target, if_color),
+         {:ok, else_pixel} <- Pixel.to_pixel(target, else_color),
+         {:ok, if_image} <- new(width, height, color: if_pixel, bands: bands(target)),
+         {:ok, else_image} <- new(width, height, color: else_pixel, bands: bands(target)) do
+      if_then_else(condition_image, if_image, else_image, options)
+    end
+  end
+
   def if_then_else(%Vimage{} = condition_image, if_color, else_image_or_color, options)
       when is_pixel(if_color) do
     # Encode the colour against the other branch if it is an image
@@ -2536,6 +2563,67 @@ defmodule Image do
     end
   end
 
+  # The image whose interpretation and bands the two colors of
+  # `if_then_else/4` are encoded for: the condition image, unless it is
+  # a mask and a color is more than a number, when it is a 1x1 sRGB
+  # image with an alpha band if either color has one.
+  defp color_target(condition_image, colors) do
+    if bands(condition_image) >= 3 or Enum.all?(colors, &numeric_color?/1) do
+      {:ok, condition_image}
+    else
+      srgb_color_target(colors)
+    end
+  end
+
+  defp srgb_color_target(colors) do
+    with {:ok, alpha?} <- any_color_alpha?(colors) do
+      bands =
+        if alpha? do
+          4
+        else
+          3
+        end
+
+      new(1, 1, bands: bands)
+    end
+  end
+
+  defp any_color_alpha?(colors) do
+    Enum.reduce_while(colors, {:ok, false}, &color_alpha?/2)
+  end
+
+  defp color_alpha?(color, {:ok, alpha?}) do
+    if numeric_color?(color) do
+      {:cont, {:ok, alpha?}}
+    else
+      srgb_alpha(Pixel.to_srgb(color), alpha?)
+    end
+  end
+
+  defp srgb_alpha({:ok, [_r, _g, _b, _alpha]}, _alpha?) do
+    {:cont, {:ok, true}}
+  end
+
+  defp srgb_alpha({:ok, _pixel}, alpha?) do
+    {:cont, {:ok, alpha?}}
+  end
+
+  defp srgb_alpha({:error, _reason} = error, _alpha?) do
+    {:halt, error}
+  end
+
+  defp numeric_color?(color) when is_number(color) do
+    true
+  end
+
+  defp numeric_color?(color) when is_list(color) do
+    Enum.all?(color, &is_number/1)
+  end
+
+  defp numeric_color?(_color) do
+    false
+  end
+
   @doc """
   Scans the condition image cond and uses it to select
   pixels from either the `if_image` or the `else_image`.
@@ -2550,14 +2638,12 @@ defmodule Image do
     formed by the relation operations such as `Image.Math.greater_than/2`.
 
   * `if_image_or_color` is either an `t:Vix.Vips.Image.t/0` or
-    a `t:Image.Pixel.t/0`. If a color is provided then
-    an image is constructed with the same shape as `condition_image`
-    filled with the provided color.
+    a `t:Image.Pixel.t/0`. A color is encoded as described in
+    `if_then_else/4`.
 
   * `else_image_or_color` is either an `t:Vix.Vips.Image.t/0` or
-    a `t:Image.Pixel.t/0`. If a color is provided then
-    an image is constructed with the same shape as `condition_image`
-    filled with the provided color.
+    a `t:Image.Pixel.t/0`, treated in the same way as
+    `if_image_or_color`.
 
   ### Returns
 

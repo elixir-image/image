@@ -444,6 +444,47 @@ defmodule Image.CompositionCoverageTest do
       assert {:error, _reason} = Image.if_then_else(mask, :bogus_color, :blue)
     end
 
+    test "two colors with a one-band mask give an sRGB image in those colors" do
+      {:ok, mask} = Image.chroma_mask(scene(), color: :green)
+      assert Image.bands(mask) == 1
+
+      assert {:ok, selected} = Image.if_then_else(mask, :green, :white)
+      assert Image.shape(selected) == {40, 40, 3}
+      assert Image.colorspace(selected) == :srgb
+      assert Image.get_pixel!(selected, 20, 20) == [0, 128, 0]
+      assert Image.get_pixel!(selected, 0, 0) == [255, 255, 255]
+    end
+
+    test "two colors keep an alpha band when either color has one" do
+      {:ok, mask} = Image.chroma_mask(scene(), color: :green)
+
+      assert {:ok, selected} = Image.if_then_else(mask, "#ff000080", 0)
+      assert Image.bands(selected) == 4
+      assert Image.get_pixel!(selected, 20, 20) == [255, 0, 0, 128]
+      assert Image.get_pixel!(selected, 0, 0) == [0, 0, 0, 255]
+    end
+
+    test "two numbers with a one-band mask give a one-band image" do
+      {:ok, mask} = Image.chroma_mask(scene(), color: :green)
+
+      assert {:ok, selected} = Image.if_then_else(mask, 255, 0)
+      assert Image.bands(selected) == 1
+      assert Image.get_pixel!(selected, 20, 20) == [255]
+      assert Image.get_pixel!(selected, 0, 0) == [0]
+    end
+
+    test "two colors with a three-band condition are encoded for the condition" do
+      condition = Image.new!(4, 4, color: :white)
+
+      assert {:ok, selected} = Image.if_then_else(condition, :green, :white)
+      assert Image.get_pixel!(selected, 0, 0) == [0, 128, 0]
+    end
+
+    test "returns an error for an unknown else color with a mask" do
+      {:ok, mask} = Image.chroma_mask(scene(), color: :green)
+      assert {:error, %Image.Error{}} = Image.if_then_else(mask, :red, :bogus_color)
+    end
+
     test "if_then_else!/4 returns an image" do
       {:ok, mask} = Image.chroma_mask(scene(), color: :green)
       assert %Vimage{} = Image.if_then_else!(mask, :red, :blue)

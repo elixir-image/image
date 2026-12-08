@@ -18,6 +18,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
+* [x] **`Image.if_then_else/4` with two colors and a mask** — colors were encoded for the one-band mask and came out grey since v0.64.0; they are resolved in sRGB again. 2026-12-08, 1.0.0.
+
 * [x] **Rule 2 match-bangs** — the seven in `Image.Draw` and the one in `Image.Lqip.Css` became `with` steps; the infallible ones in `put_concurrency/1`, `Image.ColorHistogram` and `Image.Palette` are annotated. 2026-12-08, 1.0.0.
 
 * [x] **`Image.new/3` converts a named color into its color space** — the option is renamed `:colorspace`; a named color is converted by libvips and keeps libvips' format unless `:format` is given. 2026-12-08, 1.0.0.
