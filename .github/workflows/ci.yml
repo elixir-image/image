@@ -9,6 +9,10 @@ on:
     branches: [ "main" ]  # adapt branch for project
   pull_request:
     branches: [ "main" ]  # adapt branch for project
+  # Weekly, so a dependency release that breaks the library is caught by
+  # the latest-dependencies row below between pushes.
+  schedule:
+    - cron: "0 6 * * 1"
 
 # Sets the ENV `MIX_ENV` to `test` for running tests
 env:
@@ -30,7 +34,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    name: Test on OTP ${{matrix.otp}} / Elixir ${{matrix.elixir}}
+    name: Test on OTP ${{matrix.otp}} / Elixir ${{matrix.elixir}}${{ matrix.latest_deps && ' / latest dependencies' || '' }}
     # The S3 streaming tests (test/stream_image_s3_test.exs, tagged :s3) run
     # against Adobe S3Mock. config/test.exs expects an S3 endpoint on
     # 127.0.0.1:9000, so the container's HTTP port 9090 is published there,
@@ -86,6 +90,14 @@ jobs:
           - elixir: "1.20.5-otp-29"
             otp: "29.1.3"
             lint: true
+
+          # The lint toolchain again, but with mix.lock discarded and every
+          # dependency resolved afresh, which is what a new consumer gets.
+          # The rows above prove the committed lock; this one proves the
+          # newest versions the requirements in mix.exs allow.
+          - elixir: "1.20.5-otp-29"
+            otp: "29.1.3"
+            latest_deps: true
     steps:
     # Step: Setup Elixir + Erlang image as the base.
     - name: Set up Elixir
@@ -101,8 +113,11 @@ jobs:
     # Step: Cache deps and the compiled build. The key carries both the
     # Elixir and the OTP patch, because BEAM files are version-tagged and
     # a key without the OTP version hands one row another row's artifacts.
+    # Not for the latest-dependencies row, which must build from what it
+    # resolves, and must not save that build under the lock's key.
     - name: Restore dependency cache
       uses: actions/cache@v6
+      if: ${{ !matrix.latest_deps }}
       with:
         path: |
           deps
@@ -156,6 +171,14 @@ jobs:
     # the cached version.
     - name: Install dependencies
       run: mix deps.get
+      if: ${{ !matrix.latest_deps }}
+
+    - name: Resolve dependencies afresh
+      if: ${{ matrix.latest_deps }}
+      run: |
+        mix deps.unlock --all
+        mix deps.get
+        git diff --stat mix.lock
 
     # Step: Compile the project treating any warnings as errors.
     # Customize this step if a different behavior is desired.
