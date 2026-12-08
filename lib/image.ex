@@ -50,13 +50,15 @@ defmodule Image do
         }
 
   @typedoc """
-  A 512 bit binary hash of an image.
+  A difference hash of an image, as returned by `Image.dhash/2`.
+
+  The hash is 64 bits long by default. It is a binary when its
+  length is a multiple of 8 bits and a bitstring otherwise.
 
   Useful for comparing the similarity of
-  two images. See `Image.dhash/1` and
-  `Image.hamming_distance/2`.
+  two images. See `Image.hamming_distance/3`.
   """
-  @type image_hash :: binary()
+  @type image_hash :: bitstring()
 
   @typedoc """
   The valid sources of image data when opening an
@@ -730,9 +732,9 @@ defmodule Image do
 
   ### Returns
 
-  * `{:ok, image}`, or
+  * `image`, or
 
-  * `{:error, reason}`.
+  * raises an exception.
 
   ### Notes
 
@@ -742,10 +744,14 @@ defmodule Image do
   ### Examples
 
         # 100x100 pixel image of dark blue slate color
-        iex> {:ok, _image} = Image.new(100, 100, color: :dark_slate_blue)
+        iex> image = Image.new!(100, 100, color: :dark_slate_blue)
+        iex> Image.shape(image)
+        {100, 100, 3}
 
         # 100x100 pixel green image, fully transparent
-        iex> {:ok, _image} = Image.new(100, 100, color: [0, 255, 0, 1], bands: 4)
+        iex> image = Image.new!(100, 100, color: [0, 255, 0, 1], bands: 4)
+        iex> Image.shape(image)
+        {100, 100, 4}
 
   """
   @doc subject: "Load and save"
@@ -4621,13 +4627,13 @@ defmodule Image do
 
   ### Returns
 
-  * `{:ok, joined_image}`, or
+  * `joined_image`, or
 
-  * `{:error, reason}`.
+  * raises an exception.
 
   ### Notes
 
-  `Image.join/2`Lay out the list of images in a grid.
+  `Image.join!/2` lays out the list of images in a grid.
   The grid is `:across` images across and however high
   is necessary to use up all of `image_list`.  Images are
   set down left-to-right and top-to-bottom.
@@ -4642,8 +4648,12 @@ defmodule Image do
 
   Images are positioned within their `:horizontal_spacing` by
   `:vertical_spacing` box at `:vertical_align` of `:bottom`,
-  `:middle` or `:top``and by `:horizontal_align` of `:left`,
-  `:center` or `:righ`. The defaults are `:bottom`, `:left.
+  `:middle` or `:top` and by `:horizontal_align` of `:left`,
+  `:center` or `:right`. The defaults are `:bottom`, `:left`.
+
+  The gain map of an UltraHDR image is removed, so the result is
+  written as an SDR image. See the
+  [HDR and gain maps](hdr_and_gain_maps.md) guide.
 
   ### Example
 
@@ -10175,11 +10185,11 @@ defmodule Image do
 
   ### Returns
 
-  * `{:ok, int_distance}` where `int_distance` is `0`
-    when the colors are identical and `100` when they are completely
-    different.
+  * `distance` where `distance` is a float that is `0.0`
+    when the colors are identical and `100.0` when they are
+    completely different, or
 
-  * `{:error, reason}`.
+  * raises an exception.
 
   ### Examples
 
@@ -14515,14 +14525,11 @@ defmodule Image do
 
     * `tensor` is any three dimensional `t:Nx.Tensor.t/0`.
 
-    * `options` is a keyword list of options. For valid
-      options see `Nx.from_binary/2`.
-
     ### Returns
 
     * `image`, or
 
-    * `{:error, reason}`.
+    * raises an exception.
 
     ### Notes
 
@@ -14545,7 +14552,9 @@ defmodule Image do
 
         iex> {:ok, image} = Vix.Vips.Operation.black(3, 3)
         iex> {:ok, tensor} = Image.to_nx(image)
-        iex> _image_2 = Image.from_nx(tensor)
+        iex> image_2 = Image.from_nx!(tensor)
+        iex> Image.shape(image_2)
+        {3, 3, 1}
 
     """
     @doc subject: "Matrix", since: "0.47.0"
@@ -14833,7 +14842,7 @@ defmodule Image do
 
   * `straightened_image`, or
 
-  * `{:error, reason}`.
+  * raises an exception.
 
   ### Notes
 
@@ -15290,7 +15299,7 @@ defmodule Image do
 
       ### Returns
 
-      * `{:ok, evision_image}`.
+      * `{:ok, evision_image}`, or
 
       * `{:error, reason}`.
 
@@ -15316,20 +15325,26 @@ defmodule Image do
       @doc subject: "Matrix", since: "0.9.0"
 
       @spec to_evision(image :: Vimage.t(), convert_to_bgr :: boolean()) ::
-              {:ok, Evision.Mat.t()} | {:error, error() | String.t()}
+              {:ok, Evision.Mat.t()} | {:error, error()}
 
       def to_evision(%Vimage{} = image, convert_to_bgr \\ true) do
         with {:ok, tensor} <- to_nx(image),
              {width, height, bands} <- validate_transferable_image(image),
-             %Evision.Mat{} = mat <- Evision.Mat.from_nx(tensor, {height, width, bands}),
-             %Evision.Mat{} = mat <- Evision.Mat.last_dim_as_channel(mat) do
-          mat =
-            if convert_to_bgr,
-              do: Evision.cvtColor(mat, Evision.Constant.cv_COLOR_RGB2BGR()),
-              else: mat
-
-          {:ok, mat}
+             from_nx = Evision.Mat.from_nx(tensor, {height, width, bands}),
+             {:ok, mat} <- evision_result(from_nx, :to_evision),
+             {:ok, mat} <- evision_result(Evision.Mat.last_dim_as_channel(mat), :to_evision) do
+          maybe_convert_to_bgr(mat, convert_to_bgr)
         end
+      end
+
+      defp maybe_convert_to_bgr(mat, convert_to_bgr) when convert_to_bgr in [false, nil] do
+        {:ok, mat}
+      end
+
+      defp maybe_convert_to_bgr(mat, _convert_to_bgr) do
+        mat
+        |> Evision.cvtColor(Evision.Constant.cv_COLOR_RGB2BGR())
+        |> evision_result(:to_evision)
       end
 
       @doc """
@@ -15341,7 +15356,9 @@ defmodule Image do
 
       ### Returns
 
-      * `{:ok, image}`.
+      * `{:ok, image}`, or
+
+      * `{:error, reason}`.
 
       ### Notes
 
@@ -15365,23 +15382,37 @@ defmodule Image do
       @doc subject: "Matrix", since: "0.9.0"
 
       @spec from_evision(evision_image :: Evision.Mat.t()) ::
-              {:ok, Vimage.t()} | {:error, error() | String.t()}
+              {:ok, Vimage.t()} | {:error, error()}
 
       def from_evision(%Evision.Mat{} = evision_image) do
-        with %Evision.Mat{} = mat <-
-               Evision.cvtColor(evision_image, Evision.Constant.cv_COLOR_BGR2RGB()) do
-          tensor = Evision.Mat.to_nx(mat)
+        rgb = Evision.cvtColor(evision_image, Evision.Constant.cv_COLOR_BGR2RGB())
 
-          case Nx.shape(tensor) do
-            {height, width, bands} when bands in 1..5 ->
-              tensor
-              |> Nx.reshape({height, width, bands}, names: [:height, :width, :bands])
-              |> from_nx()
-
-            shape ->
-              shape_error(:from_evision, shape)
-          end
+        with {:ok, mat} <- evision_result(rgb, :from_evision),
+             {:ok, tensor} <- evision_result(Evision.Mat.to_nx(mat), :from_evision) do
+          tensor_to_image(tensor)
         end
+      end
+
+      defp tensor_to_image(tensor) do
+        case Nx.shape(tensor) do
+          {height, width, bands} when bands in 1..5 ->
+            tensor
+            |> Nx.reshape({height, width, bands}, names: [:height, :width, :bands])
+            |> from_nx()
+
+          shape ->
+            shape_error(:from_evision, shape)
+        end
+      end
+
+      # eVision returns a bare message when it fails. It is wrapped as
+      # libvips messages are, so callers always receive an Image.Error.
+      defp evision_result({:error, message}, operation) do
+        {:error, Image.Error.wrap(message, operation: operation)}
+      end
+
+      defp evision_result(result, _operation) do
+        {:ok, result}
       end
     end
 
@@ -15396,7 +15427,9 @@ defmodule Image do
 
       ### Returns
 
-      * a Kino image struct.
+      * a `Kino.Image` struct, or
+
+      * `{:error, reason}`.
 
       ### Example
 
@@ -15408,7 +15441,7 @@ defmodule Image do
       """
       @doc subject: "Kino", since: "0.51.0"
 
-      @spec to_kino(image :: Vimage.t()) :: struct() | {:error, error()}
+      @spec to_kino(image :: Vimage.t()) :: Kino.Image.t() | {:error, error()}
 
       def to_kino(%Vimage{} = image) do
         with {:ok, srgb_image} <- Image.to_colorspace(image, :srgb),
@@ -15826,11 +15859,10 @@ defmodule Image do
   end
 
   @doc """
-  Returns a 64-bit (for a hash size of the default 64) difference hash as a
-  binary.
+  Returns a difference hash of an image, 64 bits long by default.
 
   Image hashes can be used to compare the similarity
-  of images. See `Image.hamming_distance/2`.
+  of images. See `Image.hamming_distance/3`.
 
   A `dhash` is a "difference hash" for a given image. This
   is a perceptual hash based on Neal Krawetz's dHash algorithm in
@@ -15845,13 +15877,15 @@ defmodule Image do
   * `image` is any `t:Vix.Vips.Image.t/0`.
 
   * `hash_size_bits` is the size in bits of the returned hash.
-    The default is `64`. The returned binary is only
-    guaranteed to be the provided size if `sqrt(hash_size_bits)` is
-    an integer.
+    The default is `64`. The hash is computed on a square grid,
+    so its size is `hash_size_bits` only when `sqrt(hash_size_bits)`
+    is an integer; otherwise it is the square of the nearest integer
+    to `sqrt(hash_size_bits)`.
 
   ### Returns
 
-  * `{:ok, 64-bit binary}`, or
+  * `{:ok, hash}` where `hash` is a binary when its size is a
+    multiple of 8 bits and a bitstring otherwise, or
 
   * `{:error, reason}`.
 
@@ -15931,27 +15965,37 @@ defmodule Image do
 
   * `image_2` is any `t:Vix.Vips.Image.t/0`.
 
+  * `hash_size` is the size in bits of the hash computed
+    for each image. See `Image.dhash/2`. The default is `64`.
+
   Alternatively, both arguments may be image hashes
-  returned by `Image.dhash/1`. Both arguments must
-  be of the same type.
+  returned by `Image.dhash/2`, in which case they must
+  be the same size and `hash_size` is ignored.
 
   ### Returns
 
-  * `{:ok, hamming_distance}` where hamming distance is
-    a positive integer, or
+  * `{:ok, hamming_distance}` where `hamming_distance` is
+    a non-negative integer, or
 
   * `{:error, reason}`.
 
-  ### Example
+  ### Examples
 
       iex> image = Image.open!("./test/support/images/Kip_small.jpg")
       iex> Image.hamming_distance(image, image)
       {:ok, 0}
 
+      iex> Image.hamming_distance(<<0b1011::4>>, <<0b0001::4>>)
+      {:ok, 2}
+
   """
   @doc subject: "Operation", since: "0.6.0"
 
-  @spec hamming_distance(image_1 :: Vimage.t(), image_2 :: Vimage.t(), hash_size :: pos_integer()) ::
+  @spec hamming_distance(
+          image_1 :: Vimage.t() | image_hash(),
+          image_2 :: Vimage.t() | image_hash(),
+          hash_size :: pos_integer()
+        ) ::
           {:ok, non_neg_integer()} | {:error, error()}
 
   def hamming_distance(image_1, image_2, hash_size \\ 64)
@@ -15964,19 +16008,36 @@ defmodule Image do
     end
   end
 
-  @spec hamming_distance(image_hash(), image_hash()) ::
-          {:ok, non_neg_integer()} | {:error, error()}
-
-  def hamming_distance(hash_1, hash_2, hash_size)
-      when is_binary(hash_1) and is_binary(hash_2) and is_integer(hash_size) and hash_size > 0 do
-    hash_1
-    |> :crypto.exor(hash_2)
-    |> count_ones()
-    |> wrap(:ok)
+  def hamming_distance(%Vimage{}, %Vimage{}, hash_size) do
+    invalid_argument(:hamming_distance, "hash size", hash_size, "a positive integer")
   end
 
-  defp count_ones(binary) when is_binary(binary) do
-    for(<<bit::1 <- binary>>, do: bit) |> Enum.sum()
+  def hamming_distance(hash_1, hash_2, _hash_size)
+      when is_bitstring(hash_1) and is_bitstring(hash_2) and
+             bit_size(hash_1) == bit_size(hash_2) do
+    {:ok, count_differing_bits(hash_1, hash_2, 0)}
+  end
+
+  def hamming_distance(hash_1, hash_2, _hash_size)
+      when is_bitstring(hash_1) and is_bitstring(hash_2) do
+    invalid_argument(:hamming_distance, "hashes", {hash_1, hash_2}, "the same size")
+  end
+
+  def hamming_distance(image_or_hash_1, image_or_hash_2, _hash_size) do
+    invalid_argument(
+      :hamming_distance,
+      "arguments",
+      {image_or_hash_1, image_or_hash_2},
+      "two images or two image hashes"
+    )
+  end
+
+  defp count_differing_bits(<<>>, <<>>, count) do
+    count
+  end
+
+  defp count_differing_bits(<<bit_1::1, rest_1::bitstring>>, <<bit_2::1, rest_2::bitstring>>, count) do
+    count_differing_bits(rest_1, rest_2, count + Bitwise.bxor(bit_1, bit_2))
   end
 
   # Prebuilt binaries may not have this function because
@@ -16323,8 +16384,10 @@ defmodule Image do
 
   ### Returns
 
-  * `{:ok, and_image}` where `and_image` a single band image that is the
-    result of boolean "and"ing the bands of `image` together.
+  * `{:ok, and_image}` where `and_image` is a single band image that is the
+    result of boolean "and"ing the bands of `image` together, or
+
+  * `{:error, reason}`.
 
   ### Example
 
@@ -16355,7 +16418,7 @@ defmodule Image do
 
   ### Returns
 
-  * `and_image` where `and_image` a single band image that is the
+  * `and_image` where `and_image` is a single band image that is the
     result of boolean "and"ing the bands of `image` together, or
 
   * raises an exception.
@@ -16389,8 +16452,10 @@ defmodule Image do
 
   ### Returns
 
-  * `{:ok, or_image}` where `or_image` a single band image that is the
-    result of boolean "or"ing the bands of `image` together.
+  * `{:ok, or_image}` where `or_image` is a single band image that is the
+    result of boolean "or"ing the bands of `image` together, or
+
+  * `{:error, reason}`.
 
   ### Example
 
@@ -16421,7 +16486,7 @@ defmodule Image do
 
   ### Returns
 
-  * `or_image` where `or_image` a single band image that is the
+  * `or_image` where `or_image` is a single band image that is the
     result of boolean "or"ing the bands of `image` together, or
 
   * raises an exception.
@@ -16455,8 +16520,10 @@ defmodule Image do
 
   ### Returns
 
-  * `{:ok, xor_image}` where `xor_image` a single band image that is the
-    result of boolean "exclusive or"ing the bands of `image` together.
+  * `{:ok, xor_image}` where `xor_image` is a single band image that is the
+    result of boolean "exclusive or"ing the bands of `image` together, or
+
+  * `{:error, reason}`.
 
   ### Example
 
@@ -16486,7 +16553,7 @@ defmodule Image do
 
   ### Returns
 
-  * `xor_image` where `xor_image` a single band image that is the
+  * `xor_image` where `xor_image` is a single band image that is the
     result of boolean "exclusive or"ing the bands of `image` together, or
 
   * raises an exception.
@@ -17018,9 +17085,12 @@ defmodule Image do
 
   ### Returns
 
-  * The `image` parameter as provided with the
+  * The `image` parameter as provided, unchanged, with the
     side effect of emitting an image preview on
-    an iTerm terminal.
+    an iTerm terminal, or
+
+  * `{:error, reason}` if the terminal is not iTerm2 or the
+    preview cannot be rendered.
 
   ### Notes
 
@@ -17064,12 +17134,15 @@ defmodule Image do
       bin_size = byte_size(binary)
       head = prelude <> "]1337;File=size=#{bin_size};inline=1:"
       IO.write(head <> encoded_image <> epilog)
-      resized
+      image
     end
   end
 
   def preview({:ok, %Vimage{} = image}) do
-    {:ok, preview(image)}
+    case preview(image) do
+      %Vimage{} = image -> {:ok, image}
+      {:error, _reason} = error -> error
+    end
   end
 
   @doc """
@@ -17304,10 +17377,6 @@ defmodule Image do
   end
 
   ### Helpers
-
-  defp wrap(item, atom) do
-    {atom, item}
-  end
 
   # defp build_option_string(options, other_options) do
   #   "[" <> options <> "," <> join_options(other_options) <> "]"

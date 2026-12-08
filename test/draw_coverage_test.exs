@@ -3,6 +3,7 @@ defmodule Image.DrawCoverage.Test do
 
   alias Image.Draw
   alias Vix.Vips.Image, as: Vimage
+  alias Vix.Vips.MutableImage
 
   defp white_image do
     Image.new!(20, 20, color: :white)
@@ -268,6 +269,22 @@ defmodule Image.DrawCoverage.Test do
                end)
 
       assert Image.get_pixel!(mutated, 3, 3) == [255, 0, 0]
+    end
+
+    test "drawing on a mutable image returns the mutable image" do
+      sub_image = Image.new!(2, 2, color: :green)
+
+      assert {:ok, %Vimage{}} =
+               Image.mutate(white_image(), fn mutable ->
+                 assert {:ok, %MutableImage{}} = Draw.point(mutable, 1, 1)
+                 assert {:ok, %MutableImage{}} = Draw.rect(mutable, 3, 3, 4, 4)
+                 assert {:ok, %MutableImage{}} = Draw.circle(mutable, 14, 14, 3)
+                 assert {:ok, %MutableImage{}} = Draw.image(mutable, sub_image, 1, 1)
+                 assert {:ok, %MutableImage{}} = Draw.smudge(mutable, 2, 2, 5, 5)
+                 assert {:ok, {%MutableImage{}, _box}} = Draw.flood(mutable, 0, 0)
+                 assert %MutableImage{} = Draw.flood!(mutable, 0, 0)
+                 :ok
+               end)
     end
 
     test "flood on a mutable image returns the bounding box" do

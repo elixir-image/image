@@ -46,6 +46,12 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 ### Fixed
 
+* `Image.hamming_distance/3` works for any `Image.dhash/2` hash size, including hashes that are not a whole number of bytes, and returns an error for mismatched arguments instead of raising.
+
+* `Image.preview/1` returns the image it was given rather than the resized preview, and an error rather than `{:ok, {:error, reason}}`. `Image.to_evision/2` and `Image.from_evision/1` return an `Image.Error` for an eVision failure.
+
+* The `Image.Draw` specs return the image type passed in (`Vix.Vips.MutableImage` as well as `Vix.Vips.Image`), and `Image.Draw.flood!/4` accepts a mutable image.
+
 * Using Image as a path or git dependency on OTP 26 no longer fails with `Unknown dependency json_polyfill`. On OTP 26, add `json_polyfill` to the application's own dependencies, as the README describes.
 
 * `Image.ColorHistogram.from_image/1`, `Image.k_means/2`, `Image.Palette.extract/2` and the gain map transforms return an `Image.Error` for a libvips failure, such as a truncated image, rather than a bare string.

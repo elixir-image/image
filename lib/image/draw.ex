@@ -98,7 +98,7 @@ defmodule Image.Draw do
           non_neg_integer(),
           Options.Draw.point()
         ) ::
-          {:ok, Vimage.t()} | {:error, Image.error()}
+          {:ok, Vimage.t() | MutableImage.t()} | {:error, Image.error()}
 
   def point(image, left, top, options \\ [])
 
@@ -260,7 +260,7 @@ defmodule Image.Draw do
           pos_integer(),
           Options.Draw.rect()
         ) ::
-          {:ok, Vimage.t()} | {:error, Image.error()}
+          {:ok, Vimage.t() | MutableImage.t()} | {:error, Image.error()}
 
   def rect(image, left, top, width, height, options \\ [])
 
@@ -466,7 +466,7 @@ defmodule Image.Draw do
           non_neg_integer(),
           Options.Draw.circle()
         ) ::
-          {:ok, Vimage.t()} | {:error, Image.error()}
+          {:ok, Vimage.t() | MutableImage.t()} | {:error, Image.error()}
 
   def circle(%image_type{} = image, cx, cy, radius, options \\ [])
       when is_image(image_type) and is_circle(cx, cy, radius) do
@@ -808,7 +808,7 @@ defmodule Image.Draw do
           non_neg_integer(),
           Options.Draw.image()
         ) ::
-          {:ok, Vimage.t()} | {:error, Image.error()}
+          {:ok, Vimage.t() | MutableImage.t()} | {:error, Image.error()}
 
   def image(image, sub_image, top, left, options \\ [])
 
@@ -956,14 +956,13 @@ defmodule Image.Draw do
 
   ### Returns
 
-  * `{:ok, {image, height, width, top, left}` where `image`
-    is the same type as that passed as an argument to the
-    function. `height` and `width` represent the dimensions
-    of the flood fill in pixels. `top` and `left` are the
-    0-based offsets from the top and left location respectively
-    of the flood area.
+  * `{:ok, {image, box}}` where `image` is the same type as
+    that passed as an argument to the function and `box` is a
+    map with the keys `:left`, `:top`, `:width` and `:height`
+    giving the 0-based offsets and the dimensions in pixels of
+    the flooded area, or
 
-  * or `{:error, reason}`.
+  * `{:error, reason}`.
 
   ### Examples
 
@@ -983,7 +982,7 @@ defmodule Image.Draw do
           non_neg_integer(),
           Options.Draw.flood()
         ) ::
-          {:ok, {Vimage.t(), box()}} | {:error, Image.error()}
+          {:ok, {Vimage.t() | MutableImage.t(), box()}} | {:error, Image.error()}
 
   def flood(%image_type{} = image, left, top, options \\ [])
       when is_image(image_type) and is_point(left, top) do
@@ -1072,9 +1071,9 @@ defmodule Image.Draw do
           non_neg_integer(),
           Options.Draw.flood()
         ) ::
-          Vimage.t() | no_return()
+          Vimage.t() | MutableImage.t() | no_return()
 
-  def flood!(%Vimage{} = image, left, top, options \\ []) do
+  def flood!(image, left, top, options \\ []) do
     case flood(image, left, top, options) do
       {:ok, {image, _location}} -> image
       {:error, reason} -> raise Image.Error, reason
@@ -1213,7 +1212,7 @@ defmodule Image.Draw do
           pos_integer(),
           Options.Draw.smudge()
         ) ::
-          {:ok, Vimage.t()} | {:error, Image.error()}
+          {:ok, Vimage.t() | MutableImage.t()} | {:error, Image.error()}
 
   def smudge(image, left, top, width, height, options \\ [])
 

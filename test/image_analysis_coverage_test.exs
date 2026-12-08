@@ -99,6 +99,39 @@ defmodule Image.AnalysisCoverageTest do
       assert {:ok, 16} =
                Image.hamming_distance(<<0::64>>, <<255, 255, 0, 0, 0, 0, 0, 0>>, 64)
     end
+
+    test "dhash/2 returns a bitstring when the size is not a multiple of 8", %{image: image} do
+      assert {:ok, hash} = Image.dhash(image, 36)
+      assert bit_size(hash) == 36
+      refute is_binary(hash)
+    end
+
+    test "hamming_distance/3 of images works for any hash size", %{image: image} do
+      other = Image.open!(image_path("Singapore-2016-09-5887.jpg"))
+
+      assert {:ok, 0} = Image.hamming_distance(image, image, 36)
+      assert {:ok, distance} = Image.hamming_distance(image, other, 36)
+      assert distance in 1..36
+    end
+
+    test "hamming_distance/3 accepts bitstring hashes" do
+      assert {:ok, 2} = Image.hamming_distance(<<0b1011::4>>, <<0b0001::4>>)
+    end
+
+    test "hamming_distance/3 returns an error for hashes of different sizes" do
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :hamming_distance}} =
+               Image.hamming_distance(<<0::64>>, <<0::36>>)
+    end
+
+    test "hamming_distance/3 returns an error for an image and a hash", %{image: image} do
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :hamming_distance}} =
+               Image.hamming_distance(image, <<0::64>>)
+    end
+
+    test "hamming_distance/3 returns an error for an invalid hash size", %{image: image} do
+      assert {:error, %Image.Error{reason: :invalid_argument, value: 0}} =
+               Image.hamming_distance(image, image, 0)
+    end
   end
 
   describe "Image.histogram/1" do
@@ -301,8 +334,35 @@ defmodule Image.AnalysisCoverageTest do
       assert message =~ "Unsupported terminal"
     end
 
-    test "preview/1 accepts an :ok tuple", %{image: image} do
-      assert {:ok, {:error, %Image.Error{}}} = Image.preview({:ok, image})
+    test "preview/1 of an :ok tuple returns the error unwrapped", %{image: image} do
+      assert {:error, %Image.Error{reason: :unsupported_terminal}} = Image.preview({:ok, image})
+    end
+
+    test "preview/1 returns the image as given, not the resized preview" do
+      original_width = System.get_env("IMAGE_PREVIEW_MAX_WIDTH")
+      System.put_env("LC_TERMINAL", "iTerm2")
+      System.put_env("IMAGE_PREVIEW_MAX_WIDTH", "4")
+
+      on_exit(fn ->
+        if original_width do
+          System.put_env("IMAGE_PREVIEW_MAX_WIDTH", original_width)
+        else
+          System.delete_env("IMAGE_PREVIEW_MAX_WIDTH")
+        end
+      end)
+
+      image = Image.new!(8, 8, color: :red)
+
+      output =
+        ExUnit.CaptureIO.capture_io(fn ->
+          assert %Vimage{} = previewed = Image.preview(image)
+          assert Image.shape(previewed) == {8, 8, 3}
+
+          assert {:ok, %Vimage{} = previewed} = Image.preview({:ok, image})
+          assert Image.shape(previewed) == {8, 8, 3}
+        end)
+
+      assert output =~ "1337;File="
     end
 
     test "p/1 delegates to preview/1", %{image: image} do
