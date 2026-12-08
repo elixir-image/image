@@ -14,6 +14,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
+* [x] **Dependency floors tested** — floors raised to versions that pass (req 0.5.11, plug 1.15, nx 0.12.1, phoenix_html 2.14), a CI row runs them on Elixir 1.17 / OTP 26, `rustler` removed. 2026-12-08, 1.0.0.
+
 * [x] **Every libvips operation goes through `Image.Vips.Operation`** — `Image.ColorHistogram` and `Image.GainMap` no longer call `Vix.Vips.Operation` directly; the proxy test scans for it. 2026-12-08, 1.0.0.
 
 * [x] **`from_req_stream` leaves the caller's mailbox alone** — selective receive on the response's ref; non-200 and failed requests return `:http_error` and `:request_failed`. 2026-12-08, 1.0.0.

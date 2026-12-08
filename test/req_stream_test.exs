@@ -1,39 +1,56 @@
-if Code.ensure_loaded?(Req) and Code.ensure_loaded?(Plug.Conn) do
+if Code.ensure_loaded?(Req) do
   defmodule Image.ReqStreamTest do
     use ExUnit.Case, async: true
 
     import Image.TestSupport
 
-    # Req's plug adapter delivers an `into: :self` response through the
-    # mailbox exactly as Finch does: one {ref, event} message per chunk.
+    # The images are served by a local :inets HTTP server, so Req streams
+    # them through Finch with `into: :self`, as it does for a consumer:
+    # one {ref, event} message per chunk.
 
     setup do
-      jpeg = File.read!(image_path("Kip_small.jpg"))
-      {:ok, jpeg: jpeg}
+      directory = Path.dirname(image_path("Kip_small.jpg"))
+
+      {:ok, server} =
+        :inets.start(:httpd,
+          port: 0,
+          bind_address: {127, 0, 0, 1},
+          server_name: ~c"image_test",
+          server_root: String.to_charlist(directory),
+          document_root: String.to_charlist(directory),
+          modules: [:mod_get],
+          mime_types: [{~c"jpg", ~c"image/jpeg"}]
+        )
+
+      on_exit(fn -> :inets.stop(:httpd, server) end)
+
+      port = Keyword.fetch!(:httpd.info(server), :port)
+      {:ok, base_url: "http://127.0.0.1:#{port}"}
     end
 
-    test "opens an image streamed by Req", %{jpeg: jpeg} do
-      request = Req.new(plug: chunked(jpeg, 200))
+    test "opens an image streamed by Req", %{base_url: base_url} do
+      assert {:ok, %Vix.Vips.Image{} = image} =
+               Image.from_req_stream(base_url <> "/Hong-Kong-2015-07-1998.jpg")
 
-      assert {:ok, %Vix.Vips.Image{} = image} = Image.from_req_stream(request)
-      assert Image.width(image) == Image.width(Image.open!(image_path("Kip_small.jpg")))
+      expected = Image.open!(image_path("Hong-Kong-2015-07-1998.jpg"))
+      assert Image.shape(image) == Image.shape(expected)
     end
 
-    test "leaves the caller's other messages in its mailbox, in order", %{jpeg: jpeg} do
+    test "leaves the caller's other messages in its mailbox, in order", %{base_url: base_url} do
       send(self(), :first)
       send(self(), {make_ref(), {:data, "not from Req"}})
       send(self(), :last)
 
-      request = Req.new(plug: chunked(jpeg, 200))
-
-      assert {:ok, %Vix.Vips.Image{}} = Image.from_req_stream(request)
+      assert {:ok, %Vix.Vips.Image{}} = Image.from_req_stream(base_url <> "/Kip_small.jpg")
 
       assert {:messages, [:first, {_ref, {:data, "not from Req"}}, :last]} =
                Process.info(self(), :messages)
     end
 
-    test "a non-200 response returns an error and leaves no messages behind", %{jpeg: jpeg} do
-      request = Req.new(plug: chunked(jpeg, 404), retry: false)
+    test "a non-200 response returns an error and leaves no messages behind", %{
+      base_url: base_url
+    } do
+      request = Req.new(url: base_url <> "/no_such_image.jpg", retry: false)
 
       assert {:error, %Image.Error{reason: :http_error, value: 404, operation: :from_req_stream}} =
                Image.from_req_stream(request)
@@ -42,38 +59,16 @@ if Code.ensure_loaded?(Req) and Code.ensure_loaded?(Plug.Conn) do
     end
 
     test "a failed request returns an error" do
-      request =
-        Req.new(
-          plug: fn conn -> Req.Test.transport_error(conn, :econnrefused) end,
-          retry: false
-        )
+      # Nothing listens on port 1. Req reports the refusal as a
+      # Req.TransportError, and Req 0.5 as a Finch.TransportError.
+      request = Req.new(url: "http://127.0.0.1:1/image.jpg", retry: false)
 
       assert {:error,
               %Image.Error{
                 reason: :request_failed,
-                value: %Req.TransportError{reason: :econnrefused},
+                value: %{__exception__: true, reason: :econnrefused},
                 operation: :from_req_stream
               }} = Image.from_req_stream(request)
-    end
-
-    defp chunked(body, status) do
-      fn conn ->
-        conn = Plug.Conn.send_chunked(conn, status)
-
-        for <<chunk::binary-size(1024) <- body>>, reduce: conn do
-          conn ->
-            {:ok, conn} = Plug.Conn.chunk(conn, chunk)
-            conn
-        end
-        |> send_rest(body)
-      end
-    end
-
-    defp send_rest(conn, body) do
-      rest_size = rem(byte_size(body), 1024)
-      rest = binary_part(body, byte_size(body) - rest_size, rest_size)
-      {:ok, conn} = Plug.Conn.chunk(conn, rest)
-      conn
     end
   end
 end

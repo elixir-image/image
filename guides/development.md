@@ -72,6 +72,14 @@ MIX_ENV=test MIX_BUILD_ROOT=_build_no_optional mix test --no-compile --no-deps-c
 
 A warning in the first command, such as a call to an optional module that is not guarded at compile time, is a defect a consumer would see too.
 
+### Testing at the minimum dependency versions
+
+CI also runs the suite on the oldest toolchain with every dependency at the lowest version `mix.exs` allows. `.github/scripts/pin_minimum_dependencies.exs` rewrites the requirements to those versions, and stops if one no longer satisfies its requirement, so a floor raised in `mix.exs` needs its pin raised too. To run it locally, work in a copy of the repository, since the script rewrites `mix.exs`:
+
+```bash
+elixir .github/scripts/pin_minimum_dependencies.exs && mix deps.unlock --all && mix deps.get && mix test
+```
+
 ### The S3 streaming tests
 
 `test/stream_image_s3_test.exs` streams images to and from an S3-compatible server. Its tests are tagged `:s3`, and `test/test_helper.exs` excludes them unless they are asked for:

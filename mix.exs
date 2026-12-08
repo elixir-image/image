@@ -65,6 +65,9 @@ defmodule Image.MixProject do
     ]
   end
 
+  # The lowest version each requirement allows is tested by the
+  # minimum-dependencies CI row: change a floor here together with its pin
+  # in .github/scripts/pin_minimum_dependencies.exs.
   defp deps do
     [
       # libvips bindings
@@ -88,14 +91,18 @@ defmodule Image.MixProject do
       {:evision, "~> 1.1", optional: true},
       # {:evision, github: "cocoa-xu/evision"},
 
-      # For SVG text generation (HTML safety)
-      {:phoenix_html, "~> 4.0 or ~> 3.2 or ~> 2.1"},
+      # For SVG text generation (HTML safety). Releases before 2.14 do
+      # not load on the supported Elixir versions.
+      {:phoenix_html, "~> 4.0 or ~> 3.2 or ~> 2.14"},
 
       # For streaming writes
-      {:plug, "~> 1.13", optional: true},
+      # color, a required dependency, needs Plug 1.15 or later.
+      {:plug, "~> 1.15", optional: true},
 
-      # For streaming images via Req
-      {:req, "~> 0.4", optional: true},
+      # For streaming images via Req. Image.from_req_stream/2 needs
+      # Req.Response.Async (0.5.0), and before 0.5.11 a refused connection
+      # raises inside Req instead of returning an error.
+      {:req, "~> 0.5.11 or ~> 0.6", optional: true},
 
       # Kino for rendering in Livebook
       {:kino, "~> 0.13", optional: true},
@@ -104,8 +111,8 @@ defmodule Image.MixProject do
       # Image classification and image generation moved to the
       # `:image_vision` package along with the `:bumblebee`
       # dependency.
-      {:nx, "~> 0.12 or ~> 1.0", optional: true},
-      {:rustler, "> 0.0.0", optional: true},
+      # eVision needs Nx 0.12.1 or later.
+      {:nx, "~> 0.12.1 or ~> 0.13 or ~> 1.0", optional: true},
 
       # For testing and benchmarking
       {:temp, "~> 0.4", only: [:test, :dev], runtime: false},
