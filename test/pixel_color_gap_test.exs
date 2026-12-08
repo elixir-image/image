@@ -90,32 +90,6 @@ defmodule Image.PixelColorGapTest do
     end
   end
 
-  describe "Image.Color.srgb_tensor_to_oklab/1 tensor type dispatch" do
-    test "signed integer tensors are scaled by 1/255" do
-      rgb = Nx.tensor([[255, 0, 0]], type: :s32)
-      oklab = Image.Color.srgb_tensor_to_oklab(rgb)
-
-      assert Nx.shape(oklab) == {1, 3}
-      assert_in_delta Nx.to_number(oklab[0][0]), 0.6279, 0.001
-    end
-
-    test "float tensors are assumed to be in the unit range" do
-      rgb = Nx.tensor([[1.0, 0.0, 0.0]], type: :f32)
-      oklab = Image.Color.srgb_tensor_to_oklab(rgb)
-
-      assert Nx.shape(oklab) == {1, 3}
-      assert_in_delta Nx.to_number(oklab[0][0]), 0.6279, 0.001
-    end
-
-    test "bf16 tensors are assumed to be in the unit range" do
-      rgb = Nx.tensor([[1.0, 0.0, 0.0]], type: :bf16)
-      oklab = Image.Color.srgb_tensor_to_oklab(rgb)
-
-      assert Nx.shape(oklab) == {1, 3}
-      assert_in_delta Nx.to_number(oklab[0][0]), 0.6279, 0.01
-    end
-  end
-
   describe "Image.BackgroundColor.resolve/2" do
     test "resolving :average for an alpha image in an unsupported interpretation errors" do
       alpha_image = Image.new!(2, 2, color: [10, 20, 30, 255])

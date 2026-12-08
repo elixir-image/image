@@ -260,6 +260,13 @@ defmodule Image do
   # significantly slow calculation.
   @dominant_bins 16
 
+  # The default number of clusters for `k_means/2` and colors for
+  # `reduce_colors/2`, and the chromatic weight both use, which is
+  # `Color.Palette.KMeans.fit/3`'s default.
+  @default_clusters 16
+  @default_ab_weight 2.0
+  @k_means_fit_options [:seed, :ab_weight, :max_iterations, :tolerance]
+
   # How many of the most common colors
   # to return in dominant_color/2
   @dominant_top_n 1
@@ -9826,379 +9833,349 @@ defmodule Image do
     {:error, %Image.Error{message: message, reason: message}}
   end
 
-  # The Scholar-backed k-means and reduce-colors functions also
-  # rely on `Image.to_nx!/1` (defined inside the `Nx` fence below)
-  # and on `Nx.to_list/1`, so we require Nx to be loaded as well.
-  if Code.ensure_loaded?(Scholar.Cluster.KMeans) and Code.ensure_loaded?(Nx) do
-    @default_clusters 16
+  @doc """
+  Applies [K-means](https://en.wikipedia.org/wiki/K-means_clustering)
+  clustering to the colors of an image and returns the color of each
+  cluster.
 
-    @doc """
-    Applies [K-means](https://en.wikipedia.org/wiki/K-means_clustering) clustering
-    to an image using the [scholar](https://hex.pm/packages/scholar)
-    library. The returned result is a list of colors resulting from
-    partioning the colors in an image.
+  The pixels are first binned into a color histogram by
+  `Image.ColorHistogram.from_image/1`, and the bins are clustered in
+  the Oklab color space by `Color.Palette.KMeans.fit/3`, each weighted
+  by its pixel count. Clusters therefore reflect how much of the image
+  each color covers, not just which colors occur.
 
-    This function is only available if [Scholar](https://hex.pm/packages/scholar)
-    is configured.
+  ### Arguments
 
-    ### Arguments
+  * `image` is any `t:Vix.Vips.Image.t/0`.
 
-    * `image` is any `t:Vix.Vips.Image.t/0`.
+  * `options` is a keyword list of options.
 
-    * `options` is a keyword list of options.
+  ### Options
 
-    ### Options
+  * `:num_clusters` is the largest number of clusters into which the
+    colors of the image are partitioned. The default is
+    `#{@default_clusters}`. An image with fewer distinct colors
+    returns fewer clusters.
 
-    * See `Scholar.Cluster.KMeans.fit/2` for the
-      available options.
+  * `:seed` is an integer that seeds the choice of the initial
+    centroids. The default is `0`. The same image and options always
+    return the same clusters.
 
-    ### Returns
+  * `:ab_weight`, `:max_iterations` and `:tolerance` are passed to
+    `Color.Palette.KMeans.fit/3`.
 
-    * `{:ok, list_of_colors}`, or
+  ### Returns
 
-    * `{:error, reason}`.
+  * `{:ok, list_of_colors}` where each color is a pixel in the
+    interpretation of `image`, heaviest cluster first, or
 
-    ### Notes
+  * `{:error, reason}`.
 
-    * The current implementation is performed in the
-      sRGB colorspace. This may not produce the most
-      perceptually appropriate clusters. This limitation
-      will be removed in a future release.
+  ### Notes
 
-    * The option `:num_clusters` determines the
-      number of clusters into which image colors are
-      partioned. The default is `num_clusters: #{@default_clusters}`.
+  * Pixels whose alpha is below 128 are not clustered.
 
-    * The default options mean that the results are
-      not deterministic. Different calls to `Image.k_means/2`
-      can return different - but equally valid - results. Use
-      the `:key` option to return deterministic results.
+  * The colors of a 16-bit image are clustered at 8 bits per channel.
 
-    * Performance is very correlated with image size.
-      Where possible, resize the image to be under a 1_000_000
-      pixels or even less before invoking `Image.k_means/2`.
+  ### Example
 
-    * Performance is primarily determined by the vector
-      performance of the system and specifically by the
-      GPU configuration and EXLAs support of that GPU.
-      In most cases it is recommended that the following
-      be added to `config.exs`:
+      iex> image = Image.open!("./test/support/images/Kamchatka-2019-8754.jpg")
+      iex> {:ok, colors} = Image.k_means(image, num_clusters: 4)
+      iex> length(colors)
+      4
+      iex> Enum.all?(colors, fn color -> length(color) == 3 end)
+      true
 
-    ```elixir
-    config :nx,
-      default_backend: EXLA.Backend
-
-    config :nx, :default_defn_options,
-      compiler: EXLA
-    ```
-
-    ### Example
-
-        iex> key = Nx.Random.key(40)
-        iex> image = Image.open!("./test/support/images/Hong-Kong-2015-07-1998.jpg")
-        iex> Image.k_means(image, key: key)
-        {:ok,
-         [
-           [35, 112, 151],
-           [36, 70, 89],
-           [38, 36, 33],
-           [39, 187, 56],
-           [96, 93, 108],
-           [97, 148, 178],
-           [107, 70, 39],
-           [144, 119, 151],
-           [153, 117, 89],
-           [171, 179, 200],
-           [173, 168, 134],
-           [180, 113, 35],
-           [217, 131, 137],
-           [225, 223, 223],
-           [226, 163, 80],
-           [232, 198, 155]
-         ]}
-
-    """
-    @doc subject: "Clusters", since: "0.49.0"
-
-    @spec k_means(image :: Vimage.t(), options :: Keyword.t()) ::
-            {:ok, list(Pixel.t())} | {:error, error()}
-
-    def k_means(%Vimage{} = image, options \\ []) do
-      options = Keyword.put_new(options, :num_clusters, @default_clusters)
-      original_colorspace = Image.colorspace(image)
-
-      with {:ok, srgb_image} <- Image.to_colorspace(image, :srgb),
-           {:ok, target_image} <-
-             Image.new(1, 1, color: :black, interpretation: original_colorspace),
-           {:ok, model} <- Image.Scholar.k_means(srgb_image, options) do
-        k_means =
-          model.clusters
-          |> Nx.to_list()
-          |> Enum.map(fn rgb -> Enum.map(rgb, &round/1) end)
-          |> Enum.sort()
-          |> Enum.map(fn rgb -> Pixel.to_pixel!(target_image, rgb) end)
-
-        {:ok, k_means}
-      end
+  """
+  @doc subject: "Clusters", since: "0.49.0"
+  @spec k_means(image :: Vimage.t(), options :: Keyword.t()) ::
+          {:ok, list(Pixel.t())} | {:error, error()}
+  def k_means(%Vimage{} = image, options \\ []) do
+    with {:ok, num_clusters, fit_options} <-
+           k_means_options(options, :num_clusters, :k_means),
+         {:ok, histogram} <- Image.ColorHistogram.from_image(image),
+         {:ok, clusters} <-
+           Image.ColorHistogram.fit(histogram, num_clusters, fit_options, :k_means),
+         {:ok, target} <- Image.new(1, 1, color: :black, interpretation: colorspace(image)) do
+      clusters_to_pixels(clusters, target)
     end
+  end
 
-    @doc """
-    Applies [K-means](https://en.wikipedia.org/wiki/K-means_clustering) clustering
-    to an image using the [scholar](https://hex.pm/packages/scholar)
-    library. The returned result is a list of colors resulting from
-    partioning the colors in an image.
+  # The cluster count option is checked here, and unknown options
+  # rejected, so errors carry the option as the caller named it.
+  # `Color.Palette.KMeans.fit/3` checks the values of the others.
+  defp k_means_options(options, count_key, operation) do
+    {count, fit_options} = Keyword.pop(options, count_key, @default_clusters)
 
-    This function is only available if [Scholar](https://hex.pm/packages/scholar)
-    is configured.
-
-    ### Arguments
-
-    * `image` is any `t:Vix.Vips.Image.t/0`.
-
-    * `options` is a keyword list of options.
-
-    ### Options
-
-    * See `Scholar.Cluster.KMeans.fit/2` for the
-      available options.
-
-    ### Returns
-
-    * `{:ok, list_of_colors}`, or
-
-    * `{:error, reason}`.
-
-    ### Notes
-
-    * The current implementation is targetted towards
-      sRGB images Results for images in other colorspaces
-      is undefined. It is planned this limitation be
-      removed in a future release.
-
-    * The option `:num_clusters` determines the
-      number of clusters into which image colors are
-      partioned. The default is `num_clusters: #{@default_clusters}`.
-
-    * The default options mean that the results are
-      not deterministic. Different calls to `Image.k_means/2`
-      can return different - but equally valid - results. Use
-      the `:key` option to return deterministic results.
-
-    * Performance is very correlated with image size.
-      Where possible, resize the image to be under a 1_000_000
-      pixels or even less before invoking `Image.k_means/2`.
-
-    * Performance is primarily determined by the vector
-      performance of the system and specifically by the
-      GPU configuration and EXLAs support of that GPU.
-      In most cases it is recommended that the following
-      be added to `config.exs`:
-
-    ```elixir
-    config :nx,
-      default_backend: EXLA.Backend
-
-    config :nx, :default_defn_options,
-      compiler: EXLA
-    ```
-
-    ### Example
-
-        iex> key = Nx.Random.key(40)
-        iex> image = Image.open!("./test/support/images/Hong-Kong-2015-07-1998.jpg")
-        iex> Image.k_means!(image, key: key)
-        [
-          [35, 112, 151],
-          [36, 70, 89],
-          [38, 36, 33],
-          [39, 187, 56],
-          [96, 93, 108],
-          [97, 148, 178],
-          [107, 70, 39],
-          [144, 119, 151],
-          [153, 117, 89],
-          [171, 179, 200],
-          [173, 168, 134],
-          [180, 113, 35],
-          [217, 131, 137],
-          [225, 223, 223],
-          [226, 163, 80],
-          [232, 198, 155]
-        ]
-
-    """
-    @doc subject: "Clusters", since: "0.49.0"
-
-    @spec k_means!(image :: Vimage.t(), options :: Keyword.t()) ::
-            list(Pixel.t()) | no_return()
-
-    def k_means!(%Vimage{} = image, options \\ []) do
-      case k_means(image, options) do
-        {:ok, k_means} -> k_means
-        {:error, reason} -> raise Image.Error, reason
-      end
+    if is_integer(count) and count >= 1 do
+      validate_fit_options(fit_options, count, operation)
+    else
+      {:error,
+       %Image.Error{
+         reason: :invalid_option,
+         operation: operation,
+         value: {count_key, count},
+         message: "#{inspect(count_key)} must be a positive integer. Found #{inspect(count)}"
+       }}
     end
+  end
 
-    @doc """
-    Reduces the number of colors in an image.
+  defp validate_fit_options(fit_options, count, operation) do
+    case Keyword.validate(fit_options, @k_means_fit_options) do
+      {:ok, fit_options} ->
+        {:ok, count, fit_options}
 
-    Applies K-means clustering to the pixels of the image
-    and then re-colors each pixel with the color of the
-    cluster it was assigned to.
-
-    ### Arguments
-
-    * `image` is any `t:Vix.Vips.Image.t/0`.
-
-    * `options` is a keyword list of options.
-
-    ### Options
-
-    * `:colors` is the number of distinct colors to be
-      used in the returned image. The default is `#{@default_clusters}`.
-      An image cannot have more distinct colors than it started
-      with, so `:colors` is clamped to the number of unique colors
-      in the image.
-
-    * See also `Scholar.Cluster.KMeans.fit/2` for the
-      available options.
-
-    ### Note
-
-    * Note the performance considerations described in
-      `Image.k_means/2` since they also apply to this function.
-
-    * Clustering is performed in the `:srgb` colorspace and the
-      result is converted back to the colorspace of `image`. The
-      colors of a 16-bit image are therefore drawn from an 8-bit
-      palette.
-
-    * If the intent is to reduce colors in order to
-      reduce the size of an image file it is strongly advised to
-      use the appropriate arguments when calling `Image.write/2`.
-
-    ### Returns
-
-    * `{:ok, reduced_colors_image}`, or
-
-    * `{:error, reason}`.
-
-    ### Example
-
-        iex> red = Image.new!(2, 2, color: [255, 0, 0])
-        iex> blue = Image.new!(2, 2, color: [0, 0, 255])
-        iex> image = Image.join!([red, blue], across: 2)
-        iex> {:ok, reduced} = Image.reduce_colors(image, colors: 2)
-        iex> Image.shape(reduced)
-        {4, 2, 3}
-
-    """
-    @doc subject: "Clusters", since: "0.50.0"
-
-    @spec reduce_colors(image :: Vimage.t(), options :: Keyword.t()) ::
-            {:ok, Vimage.t()} | {:error, error()}
-
-    def reduce_colors(%Vimage{} = image, options \\ []) do
-      case do_reduce_colors(image, options) do
-        {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :reduce_colors)}
-        other -> other
-      end
+      {:error, unknown} ->
+        {:error,
+         %Image.Error{
+           reason: :invalid_option,
+           operation: operation,
+           value: unknown,
+           message: "Unknown options #{inspect(unknown)}"
+         }}
     end
+  end
 
-    defp do_reduce_colors(image, options) do
-      options =
-        options
-        |> Keyword.put(:num_clusters, Keyword.get(options, :colors, @default_clusters))
-        |> Keyword.delete(:colors)
+  defp clusters_to_pixels(clusters, target) do
+    result = Enum.reduce_while(clusters, {:ok, []}, &add_cluster_pixel(&1, &2, target))
+    reverse_pixels(result)
+  end
 
-      colorspace = Image.colorspace(image)
+  defp add_cluster_pixel(%{centroid: centroid}, {:ok, pixels}, target) do
+    rgb = Image.ColorHistogram.to_srgb(centroid)
 
-      with {:ok, srgb} <- to_colorspace(image, :srgb),
-           {:ok, tensor} <- to_nx(srgb),
-           {width, height, bands} = Image.shape(srgb),
-           nx_reshaped = Nx.reshape(tensor, {height * width, bands}),
-           {:ok, unique_count} <- Image.Scholar.unique_color_count(tensor),
-           {:ok, model} <- Image.Scholar.fit(nx_reshaped, options, unique_count),
-           # The clusters are floats, so the recolored image is rounded
-           # back into the band format of the image being clustered.
-           {:ok, reduced} <-
-             model.clusters
-             |> Nx.take(model.labels)
-             |> Nx.round()
-             |> Nx.as_type(Image.band_format(srgb))
-             |> Nx.reshape({height, width, bands})
-             |> Image.from_nx() do
-        # Clustering happens in :srgb, so the result is returned to the
-        # colorspace the caller passed in.
-        to_colorspace(reduced, colorspace)
-      end
+    case Pixel.to_pixel(target, rgb) do
+      {:ok, pixel} -> {:cont, {:ok, [pixel | pixels]}}
+      {:error, reason} -> {:halt, {:error, reason}}
     end
+  end
 
-    @doc """
-    Reduces the number of colors in an image or
-    raises an exception.
+  defp reverse_pixels({:ok, pixels}) do
+    {:ok, Enum.reverse(pixels)}
+  end
 
-    Applies K-means clustering to the pixels of the image
-    and then re-colors each pixel with the color of the
-    cluster it was assigned to.
+  defp reverse_pixels(error) do
+    error
+  end
 
-    ### Arguments
+  @doc """
+  Applies [K-means](https://en.wikipedia.org/wiki/K-means_clustering)
+  clustering to the colors of an image and returns the color of each
+  cluster, or raises an exception.
 
-    * `image` is any `t:Vix.Vips.Image.t/0`.
+  ### Arguments
 
-    * `options` is a keyword list of options.
+  * `image` is any `t:Vix.Vips.Image.t/0`.
 
-    ### Options
+  * `options` is a keyword list of options. See `Image.k_means/2`.
 
-    * `:colors` is the number of distinct colors to be
-      used in the returned image. The default is `#{@default_clusters}`.
-      An image cannot have more distinct colors than it started
-      with, so `:colors` is clamped to the number of unique colors
-      in the image.
+  ### Returns
 
-    * See also `Scholar.Cluster.KMeans.fit/2` for the
-      available options.
+  * `list_of_colors`, heaviest cluster first, or
 
-    ### Note
+  * raises an exception.
 
-    * Note the performance considerations described in
-      `Image.k_means/2` since they also apply to this function.
+  ### Example
 
-    * Clustering is performed in the `:srgb` colorspace and the
-      result is converted back to the colorspace of `image`. The
-      colors of a 16-bit image are therefore drawn from an 8-bit
-      palette.
+      iex> image = Image.open!("./test/support/images/Kamchatka-2019-8754.jpg")
+      iex> image |> Image.k_means!(num_clusters: 4) |> length()
+      4
 
-    * If the intent is to reduce colors in order to
-      reduce the size of an image file it is strongly advised to
-      use the appropriate arguments when calling `Image.write/2`.
+  """
+  @doc subject: "Clusters", since: "0.49.0"
+  @spec k_means!(image :: Vimage.t(), options :: Keyword.t()) ::
+          list(Pixel.t()) | no_return()
+  def k_means!(%Vimage{} = image, options \\ []) do
+    case k_means(image, options) do
+      {:ok, k_means} -> k_means
+      {:error, reason} -> raise Image.Error, reason
+    end
+  end
 
-    ### Returns
+  @doc """
+  Reduces the number of colors in an image.
 
-    * `reduced_colors_image`, or
+  Clusters the colors of the image as `Image.k_means/2` does and then
+  re-colors each pixel with the color of the cluster its color bin was
+  assigned to.
 
-    * raises an exception.
+  ### Arguments
 
-    ### Example
+  * `image` is any `t:Vix.Vips.Image.t/0`.
 
-        iex> red = Image.new!(2, 2, color: [255, 0, 0])
-        iex> blue = Image.new!(2, 2, color: [0, 0, 255])
-        iex> image = Image.join!([red, blue], across: 2)
-        iex> reduced = Image.reduce_colors!(image, colors: 2)
-        iex> Image.shape(reduced)
-        {4, 2, 3}
+  * `options` is a keyword list of options.
 
-    """
-    @doc subject: "Clusters", since: "0.51.0"
+  ### Options
 
-    @spec reduce_colors!(image :: Vimage.t(), options :: Keyword.t()) ::
-            Vimage.t() | no_return()
+  * `:colors` is the largest number of distinct colors in the
+    returned image. The default is `#{@default_clusters}`. An image
+    with fewer distinct colors returns fewer.
 
-    def reduce_colors!(%Vimage{} = image, options \\ []) do
-      case reduce_colors(image, options) do
-        {:ok, image} -> image
-        {:error, reason} -> raise Image.Error, reason
+  * `:seed`, `:ab_weight`, `:max_iterations` and `:tolerance` are as
+    for `Image.k_means/2`.
+
+  ### Notes
+
+  * Each pixel is re-colored according to its color bin: the top five
+    bits of each sRGB channel, the same bins the clustering uses.
+
+  * Clustering is performed in the `:srgb` colorspace and the
+    result is converted back to the colorspace of `image`. The
+    colors of a 16-bit image are therefore drawn from an 8-bit
+    palette. An alpha band is kept unchanged.
+
+  * If the intent is to reduce colors in order to
+    reduce the size of an image file it is strongly advised to
+    use the appropriate arguments when calling `Image.write/2`.
+
+  ### Returns
+
+  * `{:ok, reduced_colors_image}`, or
+
+  * `{:error, reason}`.
+
+  ### Example
+
+      iex> red = Image.new!(2, 2, color: [255, 0, 0])
+      iex> blue = Image.new!(2, 2, color: [0, 0, 255])
+      iex> image = Image.join!([red, blue], across: 2)
+      iex> {:ok, reduced} = Image.reduce_colors(image, colors: 2)
+      iex> Image.shape(reduced)
+      {4, 2, 3}
+
+  """
+  @doc subject: "Clusters", since: "0.50.0"
+  @spec reduce_colors(image :: Vimage.t(), options :: Keyword.t()) ::
+          {:ok, Vimage.t()} | {:error, error()}
+  def reduce_colors(%Vimage{} = image, options \\ []) do
+    case do_reduce_colors(image, options) do
+      {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :reduce_colors)}
+      other -> other
+    end
+  end
+
+  defp do_reduce_colors(image, options) do
+    with {:ok, colors, fit_options} <- k_means_options(options, :colors, :reduce_colors),
+         ab_weight = Keyword.get(fit_options, :ab_weight, @default_ab_weight),
+         {:ok, srgb} <- to_colorspace(image, :srgb),
+         {:ok, histogram} <- Image.ColorHistogram.from_image(srgb),
+         {:ok, clusters} <-
+           Image.ColorHistogram.fit(histogram, colors, fit_options, :reduce_colors),
+         {:ok, lut} <- color_lut(histogram, clusters, ab_weight, has_alpha?(srgb)),
+         {:ok, index} <- Image.ColorHistogram.index_image(srgb),
+         {:ok, recolored} <- Operation.maplut(index, lut),
+         {:ok, recolored} <- restore_alpha(recolored, srgb) do
+      # Clustering happens in :srgb, so the result is returned to the
+      # colorspace the caller passed in.
+      to_colorspace(recolored, colorspace(image))
+    end
+  end
+
+  # A one-row, three-band lookup table with one entry per color bin: the
+  # sRGB color of the cluster nearest to the bin's mean. Bins no binned
+  # pixel falls in are only reached by transparent pixels, which get the
+  # cluster nearest to the bin's centre; without alpha there are none.
+  defp color_lut(_histogram, [], _ab_weight, _alpha?) do
+    {:error,
+     %Image.Error{
+       reason: :no_opaque_pixels,
+       operation: :reduce_colors,
+       message: "Image has no opaque pixels from which to reduce colors"
+     }}
+  end
+
+  defp color_lut(histogram, clusters, ab_weight, alpha?) do
+    palette =
+      Enum.map(clusters, fn %{centroid: centroid} ->
+        {centroid, :erlang.list_to_binary(Image.ColorHistogram.to_srgb(centroid))}
+      end)
+
+    occupied =
+      Map.new(histogram.bins, fn {index, oklab, _count} ->
+        {index, nearest_color(oklab, palette, ab_weight)}
+      end)
+
+    empty = empty_bin_color(alpha?, palette, ab_weight)
+
+    lut =
+      for index <- 0..(Image.ColorHistogram.bin_count() - 1), into: <<>> do
+        Map.get_lazy(occupied, index, fn -> empty.(index) end)
       end
+
+    Vimage.new_from_binary(lut, Image.ColorHistogram.bin_count(), 1, 3, :VIPS_FORMAT_UCHAR)
+  end
+
+  defp empty_bin_color(true, palette, ab_weight) do
+    fn index ->
+      index
+      |> Image.ColorHistogram.bin_centre()
+      |> Image.ColorHistogram.to_oklab()
+      |> nearest_color(palette, ab_weight)
+    end
+  end
+
+  defp empty_bin_color(false, _palette, _ab_weight) do
+    fn _index -> <<0, 0, 0>> end
+  end
+
+  defp nearest_color(oklab, palette, ab_weight) do
+    {_centroid, rgb} =
+      Enum.min_by(palette, fn {centroid, _rgb} -> oklab_distance(oklab, centroid, ab_weight) end)
+
+    rgb
+  end
+
+  defp oklab_distance({l1, a1, b1}, {l2, a2, b2}, ab_weight) do
+    delta_l = l1 - l2
+    delta_a = a1 - a2
+    delta_b = b1 - b2
+    delta_l * delta_l + ab_weight * (delta_a * delta_a + delta_b * delta_b)
+  end
+
+  defp restore_alpha(recolored, srgb) do
+    if has_alpha?(srgb) do
+      with {:ok, alpha} <- Operation.extract_band(srgb, bands(srgb) - 1),
+           {:ok, alpha} <- Operation.cast(alpha, :VIPS_FORMAT_UCHAR) do
+        Operation.bandjoin([recolored, alpha])
+      end
+    else
+      {:ok, recolored}
+    end
+  end
+
+  @doc """
+  Reduces the number of colors in an image or
+  raises an exception.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `options` is a keyword list of options. See
+    `Image.reduce_colors/2`.
+
+  ### Returns
+
+  * `reduced_colors_image`, or
+
+  * raises an exception.
+
+  ### Example
+
+      iex> red = Image.new!(2, 2, color: [255, 0, 0])
+      iex> blue = Image.new!(2, 2, color: [0, 0, 255])
+      iex> image = Image.join!([red, blue], across: 2)
+      iex> image |> Image.reduce_colors!(colors: 2) |> Image.shape()
+      {4, 2, 3}
+
+  """
+  @doc subject: "Clusters", since: "0.50.0"
+  @spec reduce_colors!(image :: Vimage.t(), options :: Keyword.t()) ::
+          Vimage.t() | no_return()
+  def reduce_colors!(%Vimage{} = image, options \\ []) do
+    case reduce_colors(image, options) do
+      {:ok, image} -> image
+      {:error, reason} -> raise Image.Error, reason
     end
   end
 

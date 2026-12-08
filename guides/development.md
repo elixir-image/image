@@ -6,8 +6,6 @@ This guide is for contributors working on `Image` itself. Using the library in y
 
 * **A C toolchain** — `cc` and `make`. Xcode command line tools on macOS, `build-essential` on Debian and Ubuntu.
 
-* **Memory headroom** — the optional `exla` dependency is by far the heaviest thing in the tree and has been known to exhaust memory during compilation. See "Compiling exla runs out of memory" below.
-
 * **ffmpeg** — only to work on `Image.Video`. The `xav` dependency binds to it, so a mismatch between the installed ffmpeg and the version `xav` expects shows up as a compilation failure.
 
 * **An S3-compatible server** — only to run the S3 streaming tests, which are excluded by default. See "The S3 streaming tests" below.
@@ -34,8 +32,7 @@ That matters because large parts of the library are compiled conditionally. A mo
 
 | Dependency | What it enables |
 |---|---|
-| `nx` | `Image.to_nx/2`, `Image.from_nx/1`, parts of `Image.Color` and `Image.BandFormat` |
-| `nx`, `exla`, `scholar`, `nx_image` | `Image.Scholar`, `Image.k_means/2`, `Image.reduce_colors/2`, `Image.Palette` |
+| `nx` | `Image.to_nx/2`, `Image.from_nx/1` and parts of `Image.BandFormat` |
 | `evision` | `Image.to_evision/1` and `Image.from_evision/1` |
 | `xav` | `Image.Video` |
 | `kino` | `Image.Kino` |
@@ -134,19 +131,6 @@ CI runs the suite against every Elixir from 1.17 to 1.20 on each OTP release it 
 * **Changelog entries are at most two sentences** — naming the function, what changed and the migration, with the detail left to the documentation and the diff.
 
 ## Troubleshooting
-
-### Compiling exla runs out of memory
-
-A `Killed` or `zsh: killed` message while `exla` compiles is the operating system's out-of-memory killer, not a build error. The prebuilt XLA archive is downloaded rather than compiled, so the memory goes on `exla`'s own Elixir compilation.
-
-Compiling it alone, rather than alongside everything else, reduces the peak:
-
-```bash
-mix deps.compile exla
-mix deps.compile
-```
-
-`exla` is needed for the full suite because `config/test.exs` sets `EXLA.Backend` as the default `Nx` backend. If it will not build on your machine you can still work on anything unrelated to the machine-learning features by running a subset of the suite, but `mix test` as a whole will not pass.
 
 ### xav fails to compile
 

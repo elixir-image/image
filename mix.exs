@@ -74,9 +74,10 @@ defmodule Image.MixProject do
       # {:vix, path: "../vix"},
 
       # Color science: conversions, gamut mapping, parsing,
-      # palette generation, and the Cluster primitives used by
-      # Image.Palette for image-pixel palette extraction.
-      {:color, "~> 1.0"},
+      # palette generation, and the k-means and Cluster
+      # primitives used by Image.k_means/2, Image.reduce_colors/2
+      # and Image.Palette.
+      {:color, "~> 1.1"},
 
       # FFmpeg bindings, used by Image.Video for video frame
       # extraction, seeking, and streaming.
@@ -84,7 +85,7 @@ defmodule Image.MixProject do
 
       # eVision OpenCV bindings. Use for
       # Image.to_evision/1 / Image.from_evision/1 interop helpers.
-      {:evision, "~> 0.1.33 or ~> 0.2", optional: true},
+      {:evision, "~> 1.1", optional: true},
       # {:evision, github: "cocoa-xu/evision"},
 
       # For SVG text generation (HTML safety)
@@ -99,14 +100,11 @@ defmodule Image.MixProject do
       # Kino for rendering in Livebook
       {:kino, "~> 0.13", optional: true},
 
-      # For Nx interchange (Image.to_nx/2, Image.from_nx/1)
-      # and Scholar for k-means clustering. Image classification
-      # and image generation moved to the `:image_vision`
-      # package along with the `:bumblebee` dependency.
-      {:nx, "~> 0.12", optional: true},
-      {:exla, "~> 0.12", optional: true},
-      {:nx_image, "~> 0.1", optional: true},
-      {:scholar, "~> 0.3", optional: true},
+      # For Nx interchange (Image.to_nx/2, Image.from_nx/1).
+      # Image classification and image generation moved to the
+      # `:image_vision` package along with the `:bumblebee`
+      # dependency.
+      {:nx, "~> 0.12 or ~> 1.0", optional: true},
       {:rustler, "> 0.0.0", optional: true},
 
       # For testing and benchmarking
@@ -203,13 +201,12 @@ defmodule Image.MixProject do
       Pixels: [Image.Pixel, Image.ICCProfile, Image.Pixels],
       Drawing: [Image.Draw, Image.Shape],
       Text: [Image.Text],
-      Color: [Image.Color, Image.BackgroundColor, Image.Palette],
+      Color: [Image.BackgroundColor, Image.Palette, Image.ColorHistogram],
       HDR: [Image.GainMap],
       Histogram: [Image.Histogram],
       Math: [Image.Math],
       Video: [Image.Video, Image.YUV],
       Placeholders: [Image.Blurhash, Image.Lqip.Css],
-      "Machine learning": [Image.Scholar],
       Social: [Image.Social],
       Exif: [Image.Exif],
       Xmp: [Image.Xmp],

@@ -3,14 +3,14 @@ defmodule Image.Palette.Test do
   import Image.TestSupport
 
   doctest Image.Palette, except: [extract!: 2]
-  doctest Image.Color
+  doctest Image.ColorHistogram
 
   describe "Image.Palette.extract/2" do
     @image_path "Hong-Kong-2015-07-1998.jpg"
 
     test "returns at most :final SRGB swatches" do
       image = Image.open!(image_path(@image_path))
-      {:ok, palette} = Image.Palette.extract(image, key: Nx.Random.key(42))
+      {:ok, palette} = Image.Palette.extract(image)
 
       assert length(palette) <= 5
       assert Enum.all?(palette, &match?(%Color.SRGB{}, &1))
@@ -18,38 +18,32 @@ defmodule Image.Palette.Test do
 
     test ":final caps the output count" do
       image = Image.open!(image_path(@image_path))
-      {:ok, palette} = Image.Palette.extract(image, final: 3, key: Nx.Random.key(42))
+      {:ok, palette} = Image.Palette.extract(image, final: 3)
 
       assert length(palette) <= 3
     end
 
-    test "is deterministic when given the same :key" do
+    test "is deterministic" do
       image = Image.open!(image_path(@image_path))
 
-      {:ok, p1} = Image.Palette.extract(image, key: Nx.Random.key(42))
-      {:ok, p2} = Image.Palette.extract(image, key: Nx.Random.key(42))
+      {:ok, p1} = Image.Palette.extract(image)
+      {:ok, p2} = Image.Palette.extract(image, seed: 0)
 
       assert Enum.map(p1, &Color.to_hex!/1) == Enum.map(p2, &Color.to_hex!/1)
     end
 
-    test "different :keys may produce different palettes" do
-      # Not a strict guarantee — K-means with different seeds
-      # often *does* converge to the same colours on a given
-      # image — but the runs must at least *not crash*. The
-      # determinism test above covers the "same key → same
-      # output" guarantee; this one just exercises the seeding
-      # path.
+    test "accepts other seeds" do
       image = Image.open!(image_path(@image_path))
 
-      assert {:ok, _} = Image.Palette.extract(image, key: Nx.Random.key(1))
-      assert {:ok, _} = Image.Palette.extract(image, key: Nx.Random.key(2))
+      assert {:ok, [_ | _]} = Image.Palette.extract(image, seed: 1)
+      assert {:ok, [_ | _]} = Image.Palette.extract(image, seed: 2)
     end
 
     test "sort: false skips the perceptual sort" do
       image = Image.open!(image_path(@image_path))
 
-      {:ok, sorted} = Image.Palette.extract(image, key: Nx.Random.key(42))
-      {:ok, unsorted} = Image.Palette.extract(image, sort: false, key: Nx.Random.key(42))
+      {:ok, sorted} = Image.Palette.extract(image)
+      {:ok, unsorted} = Image.Palette.extract(image, sort: false)
 
       # Same set of colours either way — sorting is a permutation.
       assert Enum.sort(Enum.map(sorted, &Color.to_hex!/1)) ==
@@ -60,56 +54,107 @@ defmodule Image.Palette.Test do
       image = Image.open!(image_path(@image_path))
       {:ok, tiny} = Image.thumbnail(image, 64)
 
-      {:ok, palette} = Image.Palette.extract(tiny, key: Nx.Random.key(42))
+      {:ok, palette} = Image.Palette.extract(tiny)
       refute Enum.empty?(palette)
     end
 
-    test "extract!/2 raises on a programmer error" do
+    test "extract!/2 returns the same palette as extract/2" do
       image = Image.open!(image_path(@image_path))
 
-      # `:k` smaller than the surviving cluster count after
-      # phantom-guard is fine — Scholar accepts it. To force a
-      # crash we'd need to corrupt the image; we settle for the
-      # sanity check that extract!/2 returns the same shape as
-      # extract/2 on the happy path.
-      assert is_list(Image.Palette.extract!(image, key: Nx.Random.key(42)))
+      assert {:ok, Image.Palette.extract!(image)} == Image.Palette.extract(image)
+    end
+
+    test "ignores transparent pixels" do
+      red = Image.new!(4, 4, color: [255, 0, 0, 255])
+      clear_green = Image.new!(4, 4, color: [0, 255, 0, 0])
+      image = Image.join!([red, clear_green], across: 2)
+
+      assert {:ok, [swatch]} = Image.Palette.extract(image)
+      assert Color.to_hex!(swatch) == "#ff0000"
     end
   end
 
-  describe "Image.Color.srgb_tensor_to_oklab/1" do
-    test "matches Color.convert per-row for sRGB primaries" do
-      hexes = ["#ff0000", "#00ff00", "#0000ff", "#ffffff", "#000000", "#808080"]
+  describe "Image.Palette.extract/2 with invalid input" do
+    test "returns an atom reason for an invalid option value" do
+      image = Image.new!(4, 4, color: :red)
 
-      rows =
-        Enum.map(hexes, fn hex ->
-          {:ok, srgb} = Color.new(hex)
-          [round(srgb.r * 255), round(srgb.g * 255), round(srgb.b * 255)]
-        end)
-
-      tensor = Nx.tensor(rows, type: :u8)
-      oklab_rows = Image.Color.srgb_tensor_to_oklab(tensor) |> Nx.to_list()
-
-      reference =
-        Enum.map(hexes, fn hex ->
-          {:ok, srgb} = Color.new(hex)
-          {:ok, ok} = Color.convert(srgb, Color.Oklab)
-          [ok.l, ok.a, ok.b]
-        end)
-
-      Enum.zip(oklab_rows, reference)
-      |> Enum.each(fn {[tl, ta, tb], [rl, ra, rb]} ->
-        assert_in_delta tl, rl, 1.0e-3
-        assert_in_delta ta, ra, 1.0e-3
-        assert_in_delta tb, rb, 1.0e-3
-      end)
+      for options <- [[k: 0], [final: -1], [longest_dim: "300"], [sort: "hue"]] do
+        assert {:error, %Image.Error{reason: :invalid_option}} =
+                 Image.Palette.extract(image, options)
+      end
     end
 
-    test "accepts a {n, 3} u8 tensor and returns an {n, 3} f32 tensor" do
-      rgb = Nx.tensor([[255, 0, 0], [0, 255, 0]], type: :u8)
-      out = Image.Color.srgb_tensor_to_oklab(rgb)
+    test "returns an error for an invalid seed" do
+      image = Image.new!(4, 4, color: :red)
 
-      assert Nx.shape(out) == {2, 3}
-      assert match?({:f, _}, Nx.type(out))
+      assert {:error, %Image.Error{reason: :invalid_option, operation: :palette}} =
+               Image.Palette.extract(image, seed: 1.5)
+    end
+
+    test "returns an error for an image with no opaque pixels" do
+      image = Image.new!(4, 4, color: [0, 0, 0, 0])
+
+      assert {:error, %Image.Error{reason: :no_opaque_pixels}} = Image.Palette.extract(image)
+    end
+
+    test "extract!/2 raises" do
+      assert_raise Image.Error, fn ->
+        Image.Palette.extract!(Image.new!(4, 4, color: :red), k: 0)
+      end
+    end
+  end
+
+  describe "Image.ColorHistogram.from_image/1" do
+    test "means match Color's own sRGB to Oklab conversion" do
+      for hex <- ["#ff0000", "#00ff00", "#0000ff", "#ffffff", "#000000", "#808080"] do
+        {:ok, srgb} = Color.new(hex)
+        {:ok, oklab} = Color.convert(srgb, Color.Oklab)
+        rgb = [round(srgb.r * 255), round(srgb.g * 255), round(srgb.b * 255)]
+
+        {:ok, %{bins: [{_index, {l, a, b}, 4}]}} =
+          Image.ColorHistogram.from_image(Image.new!(2, 2, color: rgb))
+
+        assert_in_delta l, oklab.l, 1.0e-9
+        assert_in_delta a, oklab.a, 1.0e-9
+        assert_in_delta b, oklab.b, 1.0e-9
+      end
+    end
+
+    test "a bin's point is the mean of its pixels, not the bin centre" do
+      # 200 and 202 share a 5-bit bin; their mean is 201.
+      left = Image.new!(1, 1, color: [200, 0, 0])
+      right = Image.new!(1, 1, color: [202, 0, 0])
+      image = Image.join!([left, right], across: 2)
+
+      assert {:ok, %{bins: [{_index, oklab, 2}], pixels: 2}} =
+               Image.ColorHistogram.from_image(image)
+
+      assert oklab == Image.ColorHistogram.to_oklab({201.0, 0.0, 0.0})
+    end
+
+    test "counts every pixel of the image" do
+      image = Image.open!(image_path("Kamchatka-2019-8754.jpg"))
+      {:ok, histogram} = Image.ColorHistogram.from_image(image)
+
+      assert histogram.pixels == Image.width(image) * Image.height(image)
+      assert Enum.all?(histogram.bins, fn {index, _oklab, _count} -> index in 0..32_767 end)
+    end
+
+    test "16-bit and greyscale images are binned at 8 bits per sRGB channel" do
+      sixteen = Image.new!(2, 2, color: [65_535, 0, 0], interpretation: :rgb16)
+      grey = Image.new!(2, 2, color: 255)
+
+      assert {:ok, %{bins: [{31_744, _oklab, 4}]}} = Image.ColorHistogram.from_image(sixteen)
+      assert {:ok, %{bins: [{32_767, _oklab, 4}]}} = Image.ColorHistogram.from_image(grey)
+    end
+
+    test "the index image agrees with the bins" do
+      image = Image.open!(image_path("Kamchatka-2019-8754.jpg"))
+      {:ok, histogram} = Image.ColorHistogram.from_image(image)
+      {:ok, index} = Image.ColorHistogram.index_image(image)
+      [pixel_index] = Image.get_pixel!(index, 10, 10)
+
+      assert Enum.any?(histogram.bins, fn {bin, _oklab, _count} -> bin == pixel_index end)
     end
   end
 end

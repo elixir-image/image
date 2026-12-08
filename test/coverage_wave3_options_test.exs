@@ -280,25 +280,7 @@ defmodule Image.CoverageWave3.Options.Test do
     end
   end
 
-  describe "Image.Scholar gaps" do
-    test "unique_colors on a 2-band image returns an error" do
-      grey_alpha =
-        Image.new!(4, 4, color: 128)
-        |> Image.to_colorspace!(:bw)
-        |> Image.add_alpha!(:opaque)
-
-      assert {:error, %Image.Error{message: message}} =
-               Image.Scholar.unique_colors(grey_alpha)
-
-      assert message =~ "3- or 4-band"
-    end
-
-    test "unique_colors on a 4-band image uses the 4-band codec" do
-      assert {:ok, {counts, colors}} = Image.Scholar.unique_colors(rgba(4))
-      assert Nx.to_flat_list(counts) == [16]
-      assert Nx.to_list(colors) == [[10, 20, 30, 255]]
-    end
-
+  describe "Image.k_means/2 gaps" do
     test "k_means with default options" do
       assert {:ok, _colors} = Image.k_means(rgb(4))
     end
@@ -323,7 +305,7 @@ defmodule Image.CoverageWave3.Options.Test do
     end
 
     test "sort: nil returns unsorted swatches" do
-      {:ok, palette} = Image.Palette.extract(rgb(), sort: nil, key: Nx.Random.key(1))
+      {:ok, palette} = Image.Palette.extract(rgb(), sort: nil)
       refute Enum.empty?(palette)
     end
 
@@ -337,22 +319,13 @@ defmodule Image.CoverageWave3.Options.Test do
       opaque = Image.new!(10, 10, color: [0, 0, 255, 255])
       {:ok, composed} = Image.compose(transparent, opaque, x: 0, y: 0)
 
-      assert {:ok, palette} = Image.Palette.extract(composed, key: Nx.Random.key(1))
+      assert {:ok, palette} = Image.Palette.extract(composed)
       refute Enum.empty?(palette)
     end
 
     test "a 16-bit image is converted to u8 before clustering" do
       rgb16 = Image.to_colorspace!(rgb(), :rgb16)
-      assert {:ok, palette} = Image.Palette.extract(rgb16, key: Nx.Random.key(1))
-      refute Enum.empty?(palette)
-    end
-
-    test "an image larger than :max_pixels is subsampled" do
-      {:ok, image} = Image.open(image_path("Hong-Kong-2015-07-1998.jpg"))
-
-      assert {:ok, palette} =
-               Image.Palette.extract(image, max_pixels: 500, key: Nx.Random.key(1))
-
+      assert {:ok, palette} = Image.Palette.extract(rgb16)
       refute Enum.empty?(palette)
     end
   end

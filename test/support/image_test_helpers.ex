@@ -77,6 +77,19 @@ defmodule Image.TestSupport do
     Path.join(@images_path, name)
   end
 
+  # The distinct colors of a small image with their pixel counts,
+  # most frequent first. Walks every pixel in Elixir, so it is only for
+  # the few-pixel images the tests build.
+  def color_counts(%Vimage{} = image) do
+    {:ok, rows} = Image.to_list(image)
+
+    rows
+    |> List.flatten()
+    |> Enum.chunk_every(Image.bands(image))
+    |> Enum.frequencies()
+    |> Enum.sort_by(fn {color, count} -> {-count, color} end)
+  end
+
   def validate_path(name) do
     Path.join(@validate_path, name)
   end

@@ -4,13 +4,25 @@
 
 This is the changelog for Image version 1.0.0, not yet released. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)
 
+### Breaking changes
+
+* `Image.k_means/2`, `Image.reduce_colors/2` and `Image.Palette` no longer need Scholar or Nx: colours are binned by libvips and clustered in Oklab by `Color.Palette.KMeans.fit/3`. The Nx `:key` option is replaced by an integer `:seed`, and results are deterministic.
+
+* `Image.k_means/2` weights colours by pixel count and returns clusters heaviest first. Options other than `:num_clusters`, `:seed`, `:ab_weight`, `:max_iterations` and `:tolerance` are rejected.
+
+* `Image.Scholar` (including `unique_colors/1` and `unique_color_count/1`) and the Nx-only `Image.Color` are removed, and the `:scholar` dependency with them. `Image.Palette.extract/2` no longer takes `:max_pixels`.
+
 ### Changed
+
+* The optional `:nx` dependency allows `~> 1.0` as well as `~> 0.12`. The suite passes on Nx 1.1.
 
 * `Image.warp_perspective/4`, `Image.straighten_perspective/3`, `Image.transform_matrix/3` and `Image.distort/3` no longer need `Nx` and are always available. The perspective transform is solved in Elixir.
 
 ### Fixed
 
 * A perspective quadrilateral with three corners on one line returns `{:error, %Image.Error{reason: :degenerate_quadrilateral}}` instead of a meaningless image.
+
+* `Image.Palette.extract/2` errors carry an atom `:reason` (`:invalid_option` or `:no_opaque_pixels`) instead of the message string.
 
 ## Image 0.75.0
 

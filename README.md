@@ -24,7 +24,7 @@ Documentation can be found at [hexdocs.pm/image](https://hexdocs.pm/image).
 
 * **Dominant colour and palette extraction** — `Image.dominant_color/2` with two methods: a fast 3D-histogram (default) and an imagequant-backed perceptual quantiser. See [the performance guide](https://hexdocs.pm/image/performance.html) for benchmarks.
 
-* **K-means clustering** — `Image.k_means/2` (when `:scholar` is available) returns the dominant colour palette extracted by unsupervised clustering.
+* **K-means clustering** — `Image.k_means/2` clusters the colours of an image in Oklab, `Image.reduce_colors/2` recolours an image with them, and `Image.Palette.extract/2` picks a small representative palette.
 
 * **Histogram operations** — `Image.histogram/1`, `Image.equalize/2`, per-band statistics, percentile, mean, median.
 
@@ -41,8 +41,6 @@ Documentation can be found at [hexdocs.pm/image](https://hexdocs.pm/image).
   * `Image.Video` (frame extraction, seek, webcam) via [Xav](https://hex.pm/packages/xav), an Elixir wrapper around FFmpeg. Requires FFmpeg 6.x or 7.x on the system.
 
   * QR code encoding and decoding via the sibling [`image_qrcode`](https://hex.pm/packages/image_qrcode) package (Nayuki QR-Code-generator + quirc; no `:evision` dependency).
-
-  * `Image.k_means/2` via [Scholar](https://hex.pm/packages/scholar).
 
   * `Image.to_nx/2` / `Image.from_nx/1` via [Nx](https://hex.pm/packages/nx).
 
@@ -234,7 +232,6 @@ Windows is not currently supported by Xav. See the [Xav installation guide](http
 | Dependency | Enables |
 |---|---|
 | `:nx` | `Image.to_nx/2`, `Image.from_nx/1`, tensor interop |
-| `:scholar` | `Image.k_means/2` |
 | `:xav` | `Image.Video` (FFmpeg-backed frame extraction) |
 | `:evision` | `Image.to_evision/2`, `Image.from_evision/1` (Mat ↔ Vimage interop) |
 | `:image_vision` | `Image.Detection`, `Image.Classification`, `Image.Segmentation`, `Image.FaceDetection`, `Image.Captioning`, `Image.Background`, and `Image.ZeroShot` (has dependencies to Nx, EXLA, and optionally Bumblebee and Ortex) |
