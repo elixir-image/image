@@ -170,4 +170,69 @@ defmodule Image.Perspective.Test do
                Image.straighten_perspective(image, source)
     end
   end
+
+  describe "transform_matrix/3" do
+    test "maps each destination corner back to its source corner" do
+      image = Image.new!(100, 100, color: :white)
+      source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
+      destination = [{0, 0}, {99, 0}, {99, 99}, {0, 99}]
+
+      assert {:ok, matrix} = Image.transform_matrix(image, source, destination)
+
+      for {{source_x, source_y}, {x, y}} <- Enum.zip(source, destination) do
+        [mapped_x, mapped_y] = Image.get_pixel!(matrix, x, y)
+        assert_in_delta mapped_x, source_x, 1.0e-3
+        assert_in_delta mapped_y, source_y, 1.0e-3
+      end
+    end
+
+    test "returns an error when three corners lie on one line" do
+      image = Image.new!(100, 100, color: :white)
+      collinear = [{0, 0}, {50, 50}, {99, 99}, {0, 99}]
+      destination = [{0, 0}, {99, 0}, {99, 99}, {0, 99}]
+
+      assert {:error, %Image.Error{reason: :degenerate_quadrilateral}} =
+               Image.transform_matrix(image, collinear, destination)
+
+      assert {:error, %Image.Error{reason: :degenerate_quadrilateral}} =
+               Image.transform_matrix(image, destination, collinear)
+    end
+
+    test "returns an error when the corners coincide" do
+      image = Image.new!(100, 100, color: :white)
+      point = [{10, 10}, {10, 10}, {10, 10}, {10, 10}]
+
+      assert {:error, %Image.Error{reason: :degenerate_quadrilateral}} =
+               Image.transform_matrix(image, point, point)
+    end
+  end
+
+  describe "degenerate quadrilaterals" do
+    test "warp_perspective/4 returns an error rather than an image" do
+      image = Image.new!(100, 100, color: :white)
+      collinear = [{0, 0}, {50, 50}, {99, 99}, {0, 99}]
+      destination = [{0, 0}, {99, 0}, {99, 99}, {0, 99}]
+
+      assert {:error, %Image.Error{reason: :degenerate_quadrilateral}} =
+               Image.warp_perspective(image, collinear, destination)
+    end
+
+    test "warp_perspective!/4 raises" do
+      image = Image.new!(100, 100, color: :white)
+      collinear = [{0, 0}, {50, 50}, {99, 99}, {0, 99}]
+      destination = [{0, 0}, {99, 0}, {99, 99}, {0, 99}]
+
+      assert_raise Image.Error, ~r/lie on one line/, fn ->
+        Image.warp_perspective!(image, collinear, destination)
+      end
+    end
+
+    test "straighten_perspective/3 returns an error" do
+      image = Image.new!(100, 100, color: :white)
+      collinear = [{0, 0}, {50, 50}, {99, 99}, {0, 99}]
+
+      assert {:error, %Image.Error{reason: :degenerate_quadrilateral}} =
+               Image.straighten_perspective(image, collinear)
+    end
+  end
 end

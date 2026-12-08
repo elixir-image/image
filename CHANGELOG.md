@@ -1,5 +1,17 @@
 # Changelog
 
+## Image 1.0.0
+
+This is the changelog for Image version 1.0.0, not yet released. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)
+
+### Changed
+
+* `Image.warp_perspective/4`, `Image.straighten_perspective/3`, `Image.transform_matrix/3` and `Image.distort/3` no longer need `Nx` and are always available. The perspective transform is solved in Elixir.
+
+### Fixed
+
+* A perspective quadrilateral with three corners on one line returns `{:error, %Image.Error{reason: :degenerate_quadrilateral}}` instead of a meaningless image.
+
 ## Image 0.75.0
 
 This is the changelog for Image version 0.75.0 released on November 28th, 2026. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)

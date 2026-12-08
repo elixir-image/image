@@ -14076,552 +14076,653 @@ defmodule Image do
 
       {:error, %Image.Error{message: message, reason: message}}
     end
+  end
 
-    @doc """
-    Performs a warp perspective transformation on an
-    image.
+  @doc """
+  Performs a warp perspective transformation on an
+  image.
 
-    Requires `Nx` to be configured as a dependency.
+  ### Arguments
 
-    ### Arguments
+  * `image` is any `t:Vix.Vips.Image.t/0`.
 
-    * `image` is any `t:Vix.Vips.Image.t/0`.
+  * `source` is a list of four 2-tuples representing the
+    four corners of the subject-of-interest in `image`.
 
-    * `source` is a list of four 2-tuples representing the
-      four corners of the subject-of-interest in `image`.
+  * `destination` is a list of four 2-tuples representing the
+    four corners of the destination image into which the
+    subject-of-interest is transformed.
 
-    * `destination` is a list of four 2-tuples representing the
-      four corners of the destination image into which the
-      subject-of-interest is transformed.
+  * `options` is a keyword list of options.
 
-    * `options` is a keyword list of options.
+  ### Options
 
-    ### Options
+  * `:interpolate` selects the interpolator used to resample
+    pixels: `:nearest`, `:bilinear` (the default), `:bicubic`,
+    `:lbb`, `:nohalo` or `:vsqbs`. See
+    `t:Image.Options.Mapim.interpolate/0` for more information
+    about the available options.
 
-    * `:interpolate` selects the interpolator used to resample
-      pixels: `:nearest`, `:bilinear` (the default), `:bicubic`,
-      `:lbb`, `:nohalo` or `:vsqbs`. See
-      `t:Image.Options.Mapim.interpolate/0` for more information
-      about the available options.
+  * `:background` defines the color of any generated background
+    pixels. This can be specified as a single integer which will
+    be applied to all bands, or a list of integers representing
+    the color for each band. The color can also be supplied as a
+    CSS color name as a string or atom (for example
+    `:misty_rose`), a hex string, or `:average`. Wrap it as
+    `{color, opacity: o}` for a transparent or semi-transparent fill.
+    See `Image.Pixel.to_pixel/2` for the full range of accepted
+    color forms.
 
-    * `:background` defines the color of any generated background
-      pixels. This can be specified as a single integer which will
-      be applied to all bands, or a list of integers representing
-      the color for each band. The color can also be supplied as a
-      CSS color name as a string or atom (for example
-      `:misty_rose`), a hex string, or `:average`. Wrap it as
-      `{color, opacity: o}` for a transparent or semi-transparent fill.
-      See `Image.Pixel.to_pixel/2` for the full range of accepted
-      color forms.
+    If omitted, `libvips`' native all-zeros fill is used:
+    transparent for images with an alpha band, black otherwise.
 
-      If omitted, `libvips`' native all-zeros fill is used:
-      transparent for images with an alpha band, black otherwise.
+  * `:extend_mode` controls how the one-pixel fringe just beyond
+    the warped content edge is synthesized during interpolation.
+    The uncovered canvas is always filled with `:background`. The
+    values are `:background` (the default), which blends the
+    fringe toward the `:background` color, and `:copy`, which
+    clamps it to the nearest content pixel (useful when the warped
+    content covers the whole output). See `Image.affine/3` for
+    more detail.
 
-    * `:extend_mode` controls how the one-pixel fringe just beyond
-      the warped content edge is synthesized during interpolation.
-      The uncovered canvas is always filled with `:background`. The
-      values are `:background` (the default), which blends the
-      fringe toward the `:background` color, and `:copy`, which
-      clamps it to the nearest content pixel (useful when the warped
-      content covers the whole output). See `Image.affine/3` for
-      more detail.
+  ## Transparent backgrounds
 
-    ## Transparent backgrounds
+  An alpha band passes through the warp. A partially transparent
+  `:background` is reproduced exactly. The one exception is a
+  *fully* transparent fill (`opacity: 0`) with non-zero color bands:
+  color cannot be recovered from under zero alpha, so it is
+  rendered as transparent black rather than the declared color.
 
-    An alpha band passes through the warp. A partially transparent
-    `:background` is reproduced exactly. The one exception is a
-    *fully* transparent fill (`opacity: 0`) with non-zero color bands:
-    color cannot be recovered from under zero alpha, so it is
-    rendered as transparent black rather than the declared color.
+  ### Notes
 
-    ### Notes
+  * The gain map of an UltraHDR image is removed, so the result is
+    written as an SDR image. See the
+    [HDR and gain maps](hdr_and_gain_maps.md) guide.
 
-    * The gain map of an UltraHDR image is removed, so the result is
-      written as an SDR image. See the
-      [HDR and gain maps](hdr_and_gain_maps.md) guide.
+  ### Returns
 
-    ### Returns
+  * `{:ok, warped_image}`, or
 
-    * `{:ok, warped_image}`, or
+  * `{:error, reason}`.
 
-    * `{:error, reason}`.
+  ### Examples
 
-    ### Examples
+      iex> image = Image.new!(100, 100, color: :white)
+      iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
+      iex> destination = [{0, 0}, {100, 0}, {100, 100}, {0, 100}]
+      iex> {:ok, warped} = Image.warp_perspective(image, source, destination)
+      iex> Image.shape(warped)
+      {100, 100, 3}
 
-        iex> image = Image.new!(100, 100, color: :white)
-        iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
-        iex> destination = [{0, 0}, {100, 0}, {100, 100}, {0, 100}]
-        iex> {:ok, warped} = Image.warp_perspective(image, source, destination)
-        iex> Image.shape(warped)
-        {100, 100, 3}
+  """
+  @doc subject: "Distortion", since: "0.28.0"
 
-    """
-    @doc subject: "Distortion", since: "0.28.0"
+  @spec warp_perspective(
+          Vimage.t(),
+          source :: quadrilateral(),
+          destination :: quadrilateral(),
+          Options.Mapim.t()
+        ) ::
+          {:ok, Vimage.t()} | {:error, error()}
 
-    @spec warp_perspective(
-            Vimage.t(),
-            source :: quadrilateral(),
-            destination :: quadrilateral(),
-            Options.Mapim.t()
-          ) ::
-            {:ok, Vimage.t()} | {:error, error()}
+  def warp_perspective(%Vimage{} = image, source, destination, options \\ []) do
+    with {:ok, options} <- Options.Mapim.validate_options(image, options),
+         {:ok, transform_map} <- transform_matrix(image, source, destination) do
+      mapim(image, transform_map, options)
+    end
+  end
 
-    def warp_perspective(%Vimage{} = image, source, destination, options \\ []) do
-      with {:ok, options} <- Options.Mapim.validate_options(image, options),
-           {:ok, transform_map} <- transform_matrix(image, source, destination) do
-        mapim(image, transform_map, options)
+  @doc """
+  Performs a warp perspective transformation on an
+  image or raises an exception.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `source` is a list of four 2-tuples representing the
+    four corners of the subject-of-interest in `image`.
+
+  * `destination` is a list of four 2-tuples representing the
+    four corners of the destination image into which the
+    subject-of-interest is transformed.
+
+  * `options` is a keyword list of options. See
+    `Image.warp_perspective/4`.
+
+  ### Returns
+
+  * `warped_image`, or
+
+  * raises an exception.
+
+  ### Examples
+
+      iex> image = Image.new!(100, 100, color: :white)
+      iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
+      iex> destination = [{0, 0}, {100, 0}, {100, 100}, {0, 100}]
+      iex> warped = Image.warp_perspective!(image, source, destination)
+      iex> Image.shape(warped)
+      {100, 100, 3}
+
+  """
+  @doc subject: "Distortion", since: "0.28.0"
+
+  @spec warp_perspective!(
+          Vimage.t(),
+          source :: quadrilateral(),
+          destination :: quadrilateral(),
+          Options.Mapim.t()
+        ) ::
+          Vimage.t() | no_return()
+
+  def warp_perspective!(image, from, to, options \\ []) do
+    case warp_perspective(image, from, to, options) do
+      {:ok, image} -> image
+      {:error, reason} -> raise Image.Error, reason
+    end
+  end
+
+  @doc """
+  Performs a warp perspective transformation on an
+  image to straighten its perspective.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `source` is a list of four 2-tuples representing the
+    four corners of the subject-of-interest in `image`.
+
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * `:interpolate` selects the interpolator used to resample
+    pixels: `:nearest`, `:bilinear` (the default), `:bicubic`,
+    `:lbb`, `:nohalo` or `:vsqbs`. See
+    `t:Image.Options.Mapim.interpolate/0` for more information
+    about the available options.
+
+  * `:background` defines the color of any generated background
+    pixels. This can be specified as a single integer which will
+    be applied to all bands, or a list of integers representing
+    the color for each band. The color can also be supplied as a
+    CSS color name as a string or atom (for example
+    `:misty_rose`), a hex string, or `:average`. Wrap it as
+    `{color, opacity: o}` for a transparent or semi-transparent fill.
+    If omitted, `libvips`' native all-zeros fill is used:
+    transparent for images with an alpha band, black otherwise.
+    See `Image.Pixel.to_pixel/2` for the full range of accepted
+    color forms and
+    `Image.warp_perspective/4` for how transparent backgrounds
+    are handled.
+
+  The one-pixel antialiased fringe along the warped content edge
+  blends toward `:background` by default. See `Image.warp_perspective/4`
+  for the `:extend_mode` option.
+
+  ### Returns
+
+  * `{:ok, destination, straightened_image}`, or
+
+  * `{:error, reason}`.
+
+  ### Notes
+
+  * The returned `destination` is a four element list of
+    2-tuples representing the four points to which the `source`
+    points were transformed. `destination` can be passed as
+    a parameter to `Image.crop/2` to crop the transformed image
+    to the subject-of-interest that was warped.
+
+  * The gain map of an UltraHDR image is removed, so the result is
+    written as an SDR image. See the
+    [HDR and gain maps](hdr_and_gain_maps.md) guide.
+
+  ### Examples
+
+      iex> image = Image.new!(100, 100, color: :white)
+      iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
+      iex> {:ok, destination, straightened} = Image.straighten_perspective(image, source)
+      iex> destination
+      [{20, 10}, {90, 10}, {90, 80}, {20, 80}]
+      iex> Image.shape(straightened)
+      {100, 100, 3}
+
+  """
+  @doc subject: "Distortion", since: "0.28.0"
+
+  @spec straighten_perspective(
+          Vimage.t(),
+          source :: quadrilateral(),
+          Options.Mapim.t()
+        ) ::
+          {:ok, quadrilateral(), Vimage.t()} | {:error, error()}
+
+  def straighten_perspective(%Vimage{} = image, source, options \\ []) do
+    case source do
+      [{sx1, sy1}, {sx2, _sy2}, {_sx3, _sy3}, {_sx4, sy4}] ->
+        destination = [{sx1, sy1}, {sx2, sy1}, {sx2, sy4}, {sx1, sy4}]
+
+        case warp_perspective(image, source, destination, options) do
+          {:ok, warped} -> {:ok, destination, warped}
+          other -> other
+        end
+
+      other ->
+        {:error, invalid_quadrilateral_error(other)}
+    end
+  end
+
+  @doc """
+  Performs a warp perspective transformation on an
+  image to straighten its perspective or raises an
+  exception.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `source` is a list of four 2-tuples representing the
+    four corners of the subject-of-interest in `image`.
+
+  * `options` is a keyword list of options. See
+    `Image.straighten_perspective/3`.
+
+  ### Returns
+
+  * `straightened_image`, or
+
+  * `{:error, reason}`.
+
+  ### Notes
+
+  * The returned `destination` is a four element list of
+    2-tuples representing the four points to which the `source`
+    points were transformed. `destination` can be passed as
+    a parameter to `Image.crop/2` to crop the transformed image
+    to the subject-of-interest that was warped.
+
+  ### Examples
+
+      iex> image = Image.new!(100, 100, color: :white)
+      iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
+      iex> straightened = Image.straighten_perspective!(image, source)
+      iex> Image.shape(straightened)
+      {100, 100, 3}
+
+  """
+  @doc subject: "Distortion", since: "0.28.0"
+
+  @spec straighten_perspective!(
+          Vimage.t(),
+          source :: quadrilateral(),
+          Options.Mapim.t()
+        ) ::
+          Vimage.t() | no_return()
+
+  def straighten_perspective!(%Vimage{} = image, source, options \\ []) do
+    case straighten_perspective(image, source, options) do
+      {:ok, _destination, warped} -> warped
+      {:error, reason} -> raise Image.Error, reason
+    end
+  end
+
+  defp invalid_quadrilateral_error(source) do
+    message =
+      "source must be a list of four {x, y} tuples describing a quadrilateral. " <>
+        "Found #{inspect(source)}"
+
+    %Image.Error{message: message, reason: message}
+  end
+
+  @doc """
+  Distorts an image using [Shepards algorithm](https://legacy.imagemagick.org/Usage/distorts/#shepards).
+
+  Shepard’s distortion moves (or smudges) a given
+  source point to a destination point.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `source` is a list of 2-tuples representing the source
+     points in `image`.
+
+  * `destination` is a list of 2-tuples representing the
+    the destination points into which the
+    image is transformed.
+
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * `:interpolate` selects the interpolator used to resample
+    pixels: `:nearest`, `:bilinear`, `:bicubic` (the default),
+    `:lbb`, `:nohalo` or `:vsqbs`. See
+    `t:Image.Options.Mapim.interpolate/0` for more information
+    about the available options.
+
+  * `:background` defines the color of pixels whose mapped coordinates
+    fall outside the source image. This can be specified as a single
+    integer applied to all bands, or a list of integers representing
+    the color for each band. The color can also be supplied as a CSS
+    color name as a string or atom (for example `:misty_rose`), a hex
+    string, or `:average`. Wrap it as `{color, opacity: o}` for a
+    transparent or semi-transparent fill. See
+    `Image.Pixel.to_pixel/2` for the full range of accepted color
+    forms.
+
+    If omitted, `libvips`' native all-zeros fill is used: transparent
+    for images with an alpha band, black otherwise.
+
+  * `:extend_mode` controls how the one-pixel fringe just beyond the
+    source edge is synthesized during interpolation. The values are
+    `:background` (the default), which blends the fringe toward the
+    background, and `:copy`, which clamps it to the nearest source
+    pixel. Pixels mapped farther outside the source still use
+    `:background`.
+
+  ## Transparent backgrounds
+
+  An alpha band passes through the transformation. A partially
+  transparent `:background` is reproduced exactly. The one exception
+  is a *fully* transparent fill (`opacity: 0`) with non-zero color bands:
+  color cannot be recovered from under zero alpha, so it is rendered as
+  transparent black rather than the declared color.
+
+  ### Notes
+
+  * The gain map of an UltraHDR image is removed, so the result is
+    written as an SDR image. See the
+    [HDR and gain maps](hdr_and_gain_maps.md) guide.
+
+  ### Returns
+
+  * `{:ok, distorted_image}`, or
+
+  * `{:error, reason}`.
+
+  ### Example
+
+  In this example the points around `{30,11}` are distorted to `{20,11}` and
+  `{48, 29}` to `{58,29}`.
+
+        iex> koala = Image.open!("./test/support/images/koala.gif")
+        iex> {:ok, _distorted} = Image.distort(koala, [{30, 11}, {48, 29}], [{20,11}, {58,29}])
+
+  """
+  @doc subject: "Distortion", since: "0.57.0"
+
+  @spec distort(
+          image :: Vimage.t(),
+          source :: list(point()),
+          destination :: list(point()),
+          options :: Options.Mapim.t()
+        ) ::
+          {:ok, Vimage.t()} | {:error, error()}
+
+  def distort(
+        %Vimage{} = image,
+        [{_x1, _y1} | _] = source,
+        [{_x2, _y2} | _] = destination,
+        options \\ []
+      )
+      when length(source) == length(destination) do
+    use Image.Math
+
+    options = Keyword.put_new(options, :interpolate, :bicubic)
+
+    with {:ok, options} <- Options.Mapim.validate_options(image, options) do
+      index = Operation.xyz!(Image.width(image), Image.height(image))
+      couples = Enum.zip(source, destination)
+
+      {deltas, weights} =
+        Enum.reduce(couples, {[], []}, fn {p1, p2}, {deltas, weights} ->
+          {p1x, p1y} = p1
+          {p2x, p2y} = p2
+
+          diff = index - Tuple.to_list(p2)
+          distance = diff[0] ** 2 + diff[1] ** 2
+
+          weight = Image.if_then_else!(distance < 1.0, 1.0, 1.0 / distance)
+          delta = weight * [p1x - p2x, p1y - p2y]
+
+          {[delta | deltas], [weight | weights]}
+        end)
+
+      index = index + Operation.sum!(deltas) / Operation.sum!(weights)
+      mapim(image, index, options)
+    end
+  end
+
+  @doc """
+  Returns a transformation matrix for a given
+  image, source quadrilateral and desintation quadrilateral.
+
+  A transformation matrix when applied to an image
+  (using, for example, `Image.map/2`) maps pixels from
+  the source persecptive to the destination perspective.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `source` is a list of four 2-tuples representing the
+    four corners of the subject-of-interest in `image`.
+
+  * `destination` is a list of four 2-tuples representing the
+    four corners of the destination image into which the
+    subject-of-interest is transformed.
+
+  ### Returns
+
+  * `{:ok, transform_matrix}`, or
+
+  * `{:error, reason}`.
+
+  ### Examples
+
+      iex> image = Image.new!(100, 100, color: :white)
+      iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
+      iex> destination = [{0, 0}, {100, 0}, {100, 100}, {0, 100}]
+      iex> {:ok, matrix} = Image.transform_matrix(image, source, destination)
+      iex> Image.shape(matrix)
+      {100, 100, 2}
+
+  """
+  @doc subject: "Distortion", since: "0.28.0"
+
+  @spec transform_matrix(
+          Vimage.t(),
+          source :: quadrilateral(),
+          destination :: quadrilateral()
+        ) ::
+          {:ok, transform_matrix :: Vimage.t()} | {:error, error()}
+
+  def transform_matrix(image, source, destination) do
+    with {:ok, [{sx1, sy1}, {sx2, sy2}, {sx3, sy3}, {sx4, sy4}]} <-
+           validate_quadrilateral(source, "source"),
+         {:ok, [{dx1, dy1}, {dx2, dy2}, {dx3, dy3}, {dx4, dy4}]} <-
+           validate_quadrilateral(destination, "destination"),
+         :ok <- validate_not_degenerate(source, destination) do
+      coefficients = [
+        [dx1, dy1, 1, 0, 0, 0, -dx1 * sx1, -dy1 * sx1],
+        [dx2, dy2, 1, 0, 0, 0, -dx2 * sx2, -dy2 * sx2],
+        [dx3, dy3, 1, 0, 0, 0, -dx3 * sx3, -dy3 * sx3],
+        [dx4, dy4, 1, 0, 0, 0, -dx4 * sx4, -dy4 * sx4],
+        [0, 0, 0, dx1, dy1, 1, -dx1 * sy1, -dy1 * sy1],
+        [0, 0, 0, dx2, dy2, 1, -dx2 * sy2, -dy2 * sy2],
+        [0, 0, 0, dx3, dy3, 1, -dx3 * sy3, -dy3 * sy3],
+        [0, 0, 0, dx4, dy4, 1, -dx4 * sy4, -dy4 * sy4]
+      ]
+
+      values = [sx1, sx2, sx3, sx4, sy1, sy2, sy3, sy4]
+
+      case solve_linear_system(coefficients, values) do
+        {:ok, homography} ->
+          {:ok, generate_map(Image.width(image), Image.height(image), homography)}
+
+        :singular ->
+          {:error, degenerate_quadrilateral_error(source, destination)}
       end
     end
+  end
 
-    @doc """
-    Performs a warp perspective transformation on an
-    image or raises an exception.
+  defp validate_quadrilateral([{x1, y1}, {x2, y2}, {x3, y3}, {x4, y4}] = quadrilateral, _name)
+       when is_number(x1) and is_number(y1) and is_number(x2) and is_number(y2) and
+              is_number(x3) and is_number(y3) and is_number(x4) and is_number(y4) do
+    {:ok, quadrilateral}
+  end
 
-    Requires `Nx` to be configured as a dependency.
+  defp validate_quadrilateral(other, name) do
+    {:error,
+     %Image.Error{
+       reason: :invalid_quadrilateral,
+       value: other,
+       message:
+         "Invalid #{name} quadrilateral #{inspect(other)}. " <>
+           "Must be a list of four {x, y} points."
+     }}
+  end
 
-    ### Arguments
+  defp generate_map(width, height, [t0, t1, t2, t3, t4, t5, t6, t7]) do
+    use Image.Math
 
-    * `image` is any `t:Vix.Vips.Image.t/0`.
+    index = Operation.xyz!(width, height)
 
-    * `source` is a list of four 2-tuples representing the
-      four corners of the subject-of-interest in `image`.
+    x =
+      (
+        t = index * [t0, t1]
+        x_a = t[0] + t[1] + t2
 
-    * `destination` is a list of four 2-tuples representing the
-      four corners of the destination image into which the
-      subject-of-interest is transformed.
+        t = index * [t6, t7]
+        x_b = t[0] + t[1] + 1
 
-    * `options` is a keyword list of options. See
-      `Image.warp_perspective/4`.
+        x_a / x_b
+      )
 
-    ### Returns
+    y =
+      (
+        t = index * [t3, t4]
+        y_a = t[0] + t[1] + t5
 
-    * `warped_image`, or
+        t = index * [t6, t7]
+        y_b = t[0] + t[1] + 1
 
-    * raises an exception.
+        y_a / y_b
+      )
 
-    ### Examples
+    Operation.bandjoin!([x, y])
+  end
 
-        iex> image = Image.new!(100, 100, color: :white)
-        iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
-        iex> destination = [{0, 0}, {100, 0}, {100, 100}, {0, 100}]
-        iex> warped = Image.warp_perspective!(image, source, destination)
-        iex> Image.shape(warped)
-        {100, 100, 3}
+  # Solves the square system `coefficients · x = values` by Gaussian
+  # elimination with partial pivoting. A pivot that is negligible next to
+  # the largest coefficient means there is no unique solution, which for a
+  # homography means three of the four corners lie on one line.
+  defp solve_linear_system(coefficients, values) do
+    rows =
+      Enum.zip_with(coefficients, values, fn row, value ->
+        Enum.map(row ++ [value], &(&1 * 1.0))
+      end)
 
-    """
-    @doc subject: "Distortion", since: "0.28.0"
+    tolerance = largest_coefficient(coefficients) * 1.0e-10
 
-    @spec warp_perspective!(
-            Vimage.t(),
-            source :: quadrilateral(),
-            destination :: quadrilateral(),
-            Options.Mapim.t()
-          ) ::
-            Vimage.t() | no_return()
-
-    def warp_perspective!(image, from, to, options \\ []) do
-      case warp_perspective(image, from, to, options) do
-        {:ok, image} -> image
-        {:error, reason} -> raise Image.Error, reason
-      end
+    with {:ok, pivot_rows} <- forward_eliminate(rows, tolerance, []) do
+      {:ok, back_substitute(pivot_rows)}
     end
+  end
 
-    @doc """
-    Performs a warp perspective transformation on an
-    image to straighten its perspective.
+  defp largest_coefficient(coefficients) do
+    coefficients
+    |> List.flatten()
+    |> Enum.map(&abs/1)
+    |> Enum.max()
+  end
 
-    Requires `Nx` to be configured as a dependency.
+  defp forward_eliminate([], _tolerance, pivot_rows) do
+    {:ok, pivot_rows}
+  end
 
-    ### Arguments
+  defp forward_eliminate(rows, tolerance, pivot_rows) do
+    {[pivot | _] = pivot_row, index} =
+      rows
+      |> Enum.with_index()
+      |> Enum.max_by(fn {[leading | _], _index} -> abs(leading) end)
 
-    * `image` is any `t:Vix.Vips.Image.t/0`.
+    if abs(pivot) <= tolerance do
+      :singular
+    else
+      remaining =
+        rows
+        |> List.delete_at(index)
+        |> Enum.map(&eliminate(&1, pivot_row))
 
-    * `source` is a list of four 2-tuples representing the
-      four corners of the subject-of-interest in `image`.
-
-    * `options` is a keyword list of options.
-
-    ### Options
-
-    * `:interpolate` selects the interpolator used to resample
-      pixels: `:nearest`, `:bilinear` (the default), `:bicubic`,
-      `:lbb`, `:nohalo` or `:vsqbs`. See
-      `t:Image.Options.Mapim.interpolate/0` for more information
-      about the available options.
-
-    * `:background` defines the color of any generated background
-      pixels. This can be specified as a single integer which will
-      be applied to all bands, or a list of integers representing
-      the color for each band. The color can also be supplied as a
-      CSS color name as a string or atom (for example
-      `:misty_rose`), a hex string, or `:average`. Wrap it as
-      `{color, opacity: o}` for a transparent or semi-transparent fill.
-      If omitted, `libvips`' native all-zeros fill is used:
-      transparent for images with an alpha band, black otherwise.
-      See `Image.Pixel.to_pixel/2` for the full range of accepted
-      color forms and
-      `Image.warp_perspective/4` for how transparent backgrounds
-      are handled.
-
-    The one-pixel antialiased fringe along the warped content edge
-    blends toward `:background` by default. See `Image.warp_perspective/4`
-    for the `:extend_mode` option.
-
-    ### Returns
-
-    * `{:ok, destination, straightened_image}`, or
-
-    * `{:error, reason}`.
-
-    ### Notes
-
-    * The returned `destination` is a four element list of
-      2-tuples representing the four points to which the `source`
-      points were transformed. `destination` can be passed as
-      a parameter to `Image.crop/2` to crop the transformed image
-      to the subject-of-interest that was warped.
-
-    * The gain map of an UltraHDR image is removed, so the result is
-      written as an SDR image. See the
-      [HDR and gain maps](hdr_and_gain_maps.md) guide.
-
-    ### Examples
-
-        iex> image = Image.new!(100, 100, color: :white)
-        iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
-        iex> {:ok, destination, straightened} = Image.straighten_perspective(image, source)
-        iex> destination
-        [{20, 10}, {90, 10}, {90, 80}, {20, 80}]
-        iex> Image.shape(straightened)
-        {100, 100, 3}
-
-    """
-    @doc subject: "Distortion", since: "0.28.0"
-
-    @spec straighten_perspective(
-            Vimage.t(),
-            source :: quadrilateral(),
-            Options.Mapim.t()
-          ) ::
-            {:ok, quadrilateral(), Vimage.t()} | {:error, error()}
-
-    def straighten_perspective(%Vimage{} = image, source, options \\ []) do
-      case source do
-        [{sx1, sy1}, {sx2, _sy2}, {_sx3, _sy3}, {_sx4, sy4}] ->
-          destination = [{sx1, sy1}, {sx2, sy1}, {sx2, sy4}, {sx1, sy4}]
-
-          case warp_perspective(image, source, destination, options) do
-            {:ok, warped} -> {:ok, destination, warped}
-            other -> other
-          end
-
-        other ->
-          {:error, invalid_quadrilateral_error(other)}
-      end
+      forward_eliminate(remaining, tolerance, [pivot_row | pivot_rows])
     end
+  end
 
-    @doc """
-    Performs a warp perspective transformation on an
-    image to straighten its perspective or raises an
-    exception.
+  # Subtracts the multiple of the pivot row that zeroes the row's leading
+  # coefficient, and drops that column.
+  defp eliminate([leading | row], [pivot | pivot_row]) do
+    factor = leading / pivot
+    Enum.zip_with(row, pivot_row, fn value, pivot_value -> value - factor * pivot_value end)
+  end
 
-    Requires `Nx` to be configured as a dependency.
+  # The pivot rows arrive last pivot first, each holding its pivot, the
+  # coefficients of the unknowns after it and the right-hand side, so
+  # each row resolves one more unknown from those already solved.
+  defp back_substitute(pivot_rows) do
+    Enum.reduce(pivot_rows, [], fn [pivot | rest], solution ->
+      {coefficients, [value]} = Enum.split(rest, -1)
 
-    ### Arguments
+      known =
+        coefficients
+        |> Enum.zip_with(solution, &(&1 * &2))
+        |> Enum.sum()
 
-    * `image` is any `t:Vix.Vips.Image.t/0`.
+      [(value - known) / pivot | solution]
+    end)
+  end
 
-    * `source` is a list of four 2-tuples representing the
-      four corners of the subject-of-interest in `image`.
-
-    * `options` is a keyword list of options. See
-      `Image.straighten_perspective/3`.
-
-    ### Returns
-
-    * `straightened_image`, or
-
-    * `{:error, reason}`.
-
-    ### Notes
-
-    * The returned `destination` is a four element list of
-      2-tuples representing the four points to which the `source`
-      points were transformed. `destination` can be passed as
-      a parameter to `Image.crop/2` to crop the transformed image
-      to the subject-of-interest that was warped.
-
-    ### Examples
-
-        iex> image = Image.new!(100, 100, color: :white)
-        iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
-        iex> straightened = Image.straighten_perspective!(image, source)
-        iex> Image.shape(straightened)
-        {100, 100, 3}
-
-    """
-    @doc subject: "Distortion", since: "0.28.0"
-
-    @spec straighten_perspective!(
-            Vimage.t(),
-            source :: quadrilateral(),
-            Options.Mapim.t()
-          ) ::
-            Vimage.t() | no_return()
-
-    def straighten_perspective!(%Vimage{} = image, source, options \\ []) do
-      case straighten_perspective(image, source, options) do
-        {:ok, _destination, warped} -> warped
-        {:error, reason} -> raise Image.Error, reason
-      end
+  defp validate_not_degenerate(source, destination) do
+    if collinear_corners?(source) or collinear_corners?(destination) do
+      {:error, degenerate_quadrilateral_error(source, destination)}
+    else
+      :ok
     end
+  end
 
-    defp invalid_quadrilateral_error(source) do
-      message =
-        "source must be a list of four {x, y} tuples describing a quadrilateral. " <>
-          "Found #{inspect(source)}"
+  # True when any three of the four corners lie on one line, which leaves
+  # no perspective transform to or from the quadrilateral. Twice the area
+  # of each corner triangle is compared with the square of the
+  # quadrilateral's extent so the test does not depend on its size.
+  defp collinear_corners?(corners) do
+    tolerance = :math.pow(corner_extent(corners), 2) * 1.0e-10
 
-      %Image.Error{message: message, reason: message}
-    end
+    Enum.any?(0..3, fn index ->
+      [{x1, y1}, {x2, y2}, {x3, y3}] = List.delete_at(corners, index)
+      abs((x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1)) <= tolerance
+    end)
+  end
 
-    @doc """
-    Distorts an image using [Shepards algorithm](https://legacy.imagemagick.org/Usage/distorts/#shepards).
+  defp corner_extent(corners) do
+    {xs, ys} = Enum.unzip(corners)
+    max(Enum.max(xs) - Enum.min(xs), Enum.max(ys) - Enum.min(ys))
+  end
 
-    Shepard’s distortion moves (or smudges) a given
-    source point to a destination point.
+  defp degenerate_quadrilateral_error(source, destination) do
+    %Image.Error{
+      reason: :degenerate_quadrilateral,
+      value: {source, destination},
+      message:
+        "No perspective transform maps #{inspect(source)} to #{inspect(destination)}. " <>
+          "Three of the four points of a quadrilateral lie on one line."
+    }
+  end
 
-    ### Arguments
-
-    * `image` is any `t:Vix.Vips.Image.t/0`.
-
-    * `source` is a list of 2-tuples representing the source
-       points in `image`.
-
-    * `destination` is a list of 2-tuples representing the
-      the destination points into which the
-      image is transformed.
-
-    * `options` is a keyword list of options.
-
-    ### Options
-
-    * `:interpolate` selects the interpolator used to resample
-      pixels: `:nearest`, `:bilinear`, `:bicubic` (the default),
-      `:lbb`, `:nohalo` or `:vsqbs`. See
-      `t:Image.Options.Mapim.interpolate/0` for more information
-      about the available options.
-
-    * `:background` defines the color of pixels whose mapped coordinates
-      fall outside the source image. This can be specified as a single
-      integer applied to all bands, or a list of integers representing
-      the color for each band. The color can also be supplied as a CSS
-      color name as a string or atom (for example `:misty_rose`), a hex
-      string, or `:average`. Wrap it as `{color, opacity: o}` for a
-      transparent or semi-transparent fill. See
-      `Image.Pixel.to_pixel/2` for the full range of accepted color
-      forms.
-
-      If omitted, `libvips`' native all-zeros fill is used: transparent
-      for images with an alpha band, black otherwise.
-
-    * `:extend_mode` controls how the one-pixel fringe just beyond the
-      source edge is synthesized during interpolation. The values are
-      `:background` (the default), which blends the fringe toward the
-      background, and `:copy`, which clamps it to the nearest source
-      pixel. Pixels mapped farther outside the source still use
-      `:background`.
-
-    ## Transparent backgrounds
-
-    An alpha band passes through the transformation. A partially
-    transparent `:background` is reproduced exactly. The one exception
-    is a *fully* transparent fill (`opacity: 0`) with non-zero color bands:
-    color cannot be recovered from under zero alpha, so it is rendered as
-    transparent black rather than the declared color.
-
-    ### Notes
-
-    * The gain map of an UltraHDR image is removed, so the result is
-      written as an SDR image. See the
-      [HDR and gain maps](hdr_and_gain_maps.md) guide.
-
-    ### Returns
-
-    * `{:ok, distorted_image}`, or
-
-    * `{:error, reason}`.
-
-    ### Example
-
-    In this example the points around `{30,11}` are distorted to `{20,11}` and
-    `{48, 29}` to `{58,29}`.
-
-          iex> koala = Image.open!("./test/support/images/koala.gif")
-          iex> {:ok, _distorted} = Image.distort(koala, [{30, 11}, {48, 29}], [{20,11}, {58,29}])
-
-    """
-    @doc subject: "Distortion", since: "0.57.0"
-
-    @spec distort(
-            image :: Vimage.t(),
-            source :: list(point()),
-            destination :: list(point()),
-            options :: Options.Mapim.t()
-          ) ::
-            {:ok, Vimage.t()} | {:error, error()}
-
-    def distort(
-          %Vimage{} = image,
-          [{_x1, _y1} | _] = source,
-          [{_x2, _y2} | _] = destination,
-          options \\ []
-        )
-        when length(source) == length(destination) do
-      use Image.Math
-
-      options = Keyword.put_new(options, :interpolate, :bicubic)
-
-      with {:ok, options} <- Options.Mapim.validate_options(image, options) do
-        index = Operation.xyz!(Image.width(image), Image.height(image))
-        couples = Enum.zip(source, destination)
-
-        {deltas, weights} =
-          Enum.reduce(couples, {[], []}, fn {p1, p2}, {deltas, weights} ->
-            {p1x, p1y} = p1
-            {p2x, p2y} = p2
-
-            diff = index - Tuple.to_list(p2)
-            distance = diff[0] ** 2 + diff[1] ** 2
-
-            weight = Image.if_then_else!(distance < 1.0, 1.0, 1.0 / distance)
-            delta = weight * [p1x - p2x, p1y - p2y]
-
-            {[delta | deltas], [weight | weights]}
-          end)
-
-        index = index + Operation.sum!(deltas) / Operation.sum!(weights)
-        mapim(image, index, options)
-      end
-    end
-
-    @doc """
-    Returns a transformation matrix for a given
-    image, source quadrilateral and desintation quadrilateral.
-
-    A transformation matrix when applied to an image
-    (using, for example, `Image.map/2`) maps pixels from
-    the source persecptive to the destination perspective.
-
-    Requires `Nx` to be configured as a dependency.
-
-    ### Arguments
-
-    * `image` is any `t:Vix.Vips.Image.t/0`.
-
-    * `source` is a list of four 2-tuples representing the
-      four corners of the subject-of-interest in `image`.
-
-    * `destination` is a list of four 2-tuples representing the
-      four corners of the destination image into which the
-      subject-of-interest is transformed.
-
-    ### Returns
-
-    * `{:ok, transform_matrix}`, or
-
-    * `{:error, reason}`.
-
-    ### Examples
-
-        iex> image = Image.new!(100, 100, color: :white)
-        iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
-        iex> destination = [{0, 0}, {100, 0}, {100, 100}, {0, 100}]
-        iex> {:ok, matrix} = Image.transform_matrix(image, source, destination)
-        iex> Image.shape(matrix)
-        {100, 100, 2}
-
-    """
-    @doc subject: "Distortion", since: "0.28.0"
-
-    @spec transform_matrix(
-            Vimage.t(),
-            source :: quadrilateral(),
-            destination :: quadrilateral()
-          ) ::
-            {:ok, transform_matrix :: Vimage.t()} | {:error, error()}
-
-    def transform_matrix(image, source, destination) do
-      with {:ok, [{sx1, sy1}, {sx2, sy2}, {sx3, sy3}, {sx4, sy4}]} <-
-             validate_quadrilateral(source, "source"),
-           {:ok, [{dx1, dy1}, {dx2, dy2}, {dx3, dy3}, {dx4, dy4}]} <-
-             validate_quadrilateral(destination, "destination") do
-        source =
-          Nx.tensor([
-            [dx1, dy1, 1, 0, 0, 0, -dx1 * sx1, -dy1 * sx1],
-            [dx2, dy2, 1, 0, 0, 0, -dx2 * sx2, -dy2 * sx2],
-            [dx3, dy3, 1, 0, 0, 0, -dx3 * sx3, -dy3 * sx3],
-            [dx4, dy4, 1, 0, 0, 0, -dx4 * sx4, -dy4 * sx4],
-            [0, 0, 0, dx1, dy1, 1, -dx1 * sy1, -dy1 * sy1],
-            [0, 0, 0, dx2, dy2, 1, -dx2 * sy2, -dy2 * sy2],
-            [0, 0, 0, dx3, dy3, 1, -dx3 * sy3, -dy3 * sy3],
-            [0, 0, 0, dx4, dy4, 1, -dx4 * sy4, -dy4 * sy4]
-          ])
-
-        destination = Nx.tensor([sx1, sx2, sx3, sx4, sy1, sy2, sy3, sy4])
-
-        transform_matrix = Nx.LinAlg.solve(source, destination)
-        {:ok, generate_map(Image.width(image), Image.height(image), transform_matrix)}
-      end
-    end
-
-    defp validate_quadrilateral([{x1, y1}, {x2, y2}, {x3, y3}, {x4, y4}] = quadrilateral, _name)
-         when is_number(x1) and is_number(y1) and is_number(x2) and is_number(y2) and
-                is_number(x3) and is_number(y3) and is_number(x4) and is_number(y4) do
-      {:ok, quadrilateral}
-    end
-
-    defp validate_quadrilateral(other, name) do
-      {:error,
-       %Image.Error{
-         reason: :invalid_quadrilateral,
-         value: other,
-         message:
-           "Invalid #{name} quadrilateral #{inspect(other)}. " <>
-             "Must be a list of four {x, y} points."
-       }}
-    end
-
-    defp generate_map(width, height, tensor) do
-      use Image.Math
-
-      [t0, t1, t2, t3, t4, t5, t6, t7] = Nx.to_list(tensor)
-      index = Operation.xyz!(width, height)
-
-      x =
-        (
-          t = index * [t0, t1]
-          x_a = t[0] + t[1] + t2
-
-          t = index * [t6, t7]
-          x_b = t[0] + t[1] + 1
-
-          x_a / x_b
-        )
-
-      y =
-        (
-          t = index * [t3, t4]
-          y_a = t[0] + t[1] + t5
-
-          t = index * [t6, t7]
-          y_b = t[0] + t[1] + 1
-
-          y_a / y_b
-        )
-
-      Operation.bandjoin!([x, y])
-    end
-
+  if match?({:module, _module}, Code.ensure_compiled(Nx)) do
     # Known limitation: the eVision interop assumes a 3-band sRGB
     # image (enforced by validate_transferable_image/1). Supporting
     # alpha bands and non-sRGB interpretations in the channel-order
