@@ -115,6 +115,7 @@ defmodule Image.BandFormat do
         {:error,
          %Image.Error{
            reason: :unknown_band_format,
+           operation: :validate_band_format,
            value: format,
            message: "Invalid band format. Found #{inspect(format)}"
          }}
@@ -206,6 +207,7 @@ defmodule Image.BandFormat do
         {:error,
          %Image.Error{
            reason: :unknown_band_format,
+           operation: :nx_format,
            value: format,
            message: "Invalid band format. Found #{inspect(format)}"
          }}

@@ -96,7 +96,7 @@ defmodule Image.Options.Embed do
 
     case Enum.reduce_while(options, options, &validate_option(&1, image, width, height, &2)) do
       {:error, value} ->
-        {:error, value}
+        Image.Error.put_operation({:error, value}, :embed)
 
       options ->
         options

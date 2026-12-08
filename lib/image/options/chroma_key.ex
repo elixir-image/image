@@ -54,7 +54,7 @@ defmodule Image.Options.ChromaKey do
 
       case Enum.reduce_while(options, options, &validate_option(&1, image, &2)) do
         {:error, value} ->
-          {:error, value}
+          Image.Error.put_operation({:error, value}, :chroma_key)
 
         options ->
           {:ok, options |> Map.new() |> Map.put(:strategy, strategy)}

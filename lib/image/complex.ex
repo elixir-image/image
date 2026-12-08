@@ -49,6 +49,7 @@ defmodule Image.Complex do
     {:error,
      %Image.Error{
        reason: :wrong_band_count,
+       operation: :to_complex,
        value: bands,
        message: "Not an even number of bands. Found: #{inspect(bands)}"
      }}

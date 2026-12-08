@@ -98,6 +98,7 @@ defmodule Image.BackgroundColor do
     {:error,
      %Image.Error{
        reason: :invalid_background,
+       operation: :resolve_background,
        value: {spec, opts},
        message:
          "Invalid background color #{inspect({spec, opts})}: " <>

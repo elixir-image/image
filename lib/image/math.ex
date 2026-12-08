@@ -2722,7 +2722,13 @@ defmodule Image.Math do
       "Invalid arguments to Image.Math.#{function}: " <>
         Enum.map_join(arguments, ", ", &describe_operand/1)
 
-    {:error, %Image.Error{reason: :invalid_argument, value: arguments, message: message}}
+    {:error,
+     %Image.Error{
+       reason: :invalid_argument,
+       operation: function,
+       value: arguments,
+       message: message
+     }}
   end
 
   defp describe_operand(%Vimage{}) do

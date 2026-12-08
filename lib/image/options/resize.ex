@@ -43,7 +43,7 @@ defmodule Image.Options.Resize do
   def validate_options(options) when is_list(options) do
     case Enum.reduce_while(options, options, &validate_option(&1, &2)) do
       {:error, value} ->
-        {:error, value}
+        Image.Error.put_operation({:error, value}, :resize)
 
       options ->
         {:ok, options}

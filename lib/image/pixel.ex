@@ -230,7 +230,11 @@ defmodule Image.Pixel do
           color :: t(),
           options :: Keyword.t()
         ) :: {:ok, [number()]} | {:error, Image.Error.t()}
-  def to_pixel(image, color, options \\ [])
+  def to_pixel(image, color, options \\ []) do
+    image
+    |> pixel_for(color, options)
+    |> Image.Error.put_operation(:to_pixel)
+  end
 
   # If the input is already a list of numbers whose length matches the
   # image's band count AND whose values are all in the natural pixel
@@ -239,8 +243,8 @@ defmodule Image.Pixel do
   # for callers that already speak the image's interpretation
   # natively (Image.if_then_else, k-means clusters, gradient defaults,
   # etc).
-  def to_pixel(%Vimage{} = image, color, options)
-      when is_list(color) and color != [] do
+  defp pixel_for(%Vimage{} = image, color, options)
+       when is_list(color) and color != [] do
     interpretation = Image.colorspace(image)
     {bands, _has_alpha} = pixel_layout(image, interpretation)
 
@@ -254,12 +258,12 @@ defmodule Image.Pixel do
     end
   end
 
-  def to_pixel(%Vimage{} = image, color, options) do
+  defp pixel_for(%Vimage{} = image, color, options) do
     do_to_pixel_vimage(image, color, options)
   end
 
-  def to_pixel(%MutableImage{} = image, color, _options)
-      when is_list(color) and color != [] do
+  defp pixel_for(%MutableImage{} = image, color, _options)
+       when is_list(color) and color != [] do
     with {:ok, {_w, _h, bands}} <- MutableImage.shape(image) do
       if length(color) == bands and pre_encoded?(color, :srgb) do
         {:ok, color}
@@ -269,7 +273,7 @@ defmodule Image.Pixel do
     end
   end
 
-  def to_pixel(%MutableImage{} = image, color, options) do
+  defp pixel_for(%MutableImage{} = image, color, options) do
     do_to_pixel_mutable(image, color, options)
   end
 
@@ -461,6 +465,12 @@ defmodule Image.Pixel do
           {:ok, [number()]} | {:error, Image.Error.t()}
 
   def put_alpha(pixel, %Vimage{} = image, opacity) when is_list(pixel) do
+    pixel
+    |> alpha_put(image, opacity)
+    |> Image.Error.put_operation(:put_alpha)
+  end
+
+  defp alpha_put(pixel, image, opacity) do
     if Vimage.has_alpha?(image) do
       with {:ok, alpha} <- alpha_for(image, opacity) do
         {:ok, Enum.take(pixel, Vimage.bands(image) - 1) ++ [alpha]}
@@ -540,6 +550,12 @@ defmodule Image.Pixel do
   """
   @spec to_srgb(color :: t()) :: {:ok, [0..255]} | {:error, Image.Error.t()}
   def to_srgb(color) do
+    color
+    |> srgb_for()
+    |> Image.Error.put_operation(:to_srgb)
+  end
+
+  defp srgb_for(color) do
     with {:ok, source_struct} <- resolve(color),
          {:ok, %Color.SRGB{r: r, g: g, b: b, alpha: alpha}} <-
            color_result(Color.convert(source_struct, Color.SRGB), color) do
@@ -627,6 +643,12 @@ defmodule Image.Pixel do
           {:ok, number()} | {:error, Image.Error.t()}
 
   def alpha_for(%Vimage{} = image, opacity) do
+    image
+    |> encoded_alpha(opacity)
+    |> Image.Error.put_operation(:alpha_for)
+  end
+
+  defp encoded_alpha(image, opacity) do
     bands = Vimage.bands(image)
     color_bands = if Vimage.has_alpha?(image), do: bands - 1, else: bands
 
@@ -930,6 +952,7 @@ defmodule Image.Pixel do
     {:error,
      %Image.Error{
        reason: :invalid_opacity,
+       operation: :opacity_fraction,
        value: value,
        message:
          "Invalid opacity #{inspect(value)}. Must be a float in 0.0..1.0, " <>

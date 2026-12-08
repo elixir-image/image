@@ -1065,7 +1065,8 @@ defmodule Image.Text do
 
   defp background_to_rgba(color, opacity)
        when is_float(opacity) and opacity >= 0.0 and opacity <= 1.0 do
-    with {:ok, [r, g, b | _]} <- Image.Pixel.to_srgb(color) do
+    with {:ok, [r, g, b | _]} <-
+           Image.Error.put_operation(Image.Pixel.to_srgb(color), :add_background_padding) do
       {:ok, [r, g, b, round(255 * opacity)]}
     end
   end
@@ -1855,7 +1856,7 @@ defmodule Image.Text do
   # backgrounds are built from pixels rather than drawn as SVG so that
   # they work where SVG loading is unavailable or disabled.
   defp background_rgba(color, opacity) do
-    with {:ok, pixel} <- Image.Pixel.to_srgb(color) do
+    with {:ok, pixel} <- Image.Error.put_operation(Image.Pixel.to_srgb(color), :text) do
       {:ok, apply_background_opacity(pixel, opacity)}
     end
   end

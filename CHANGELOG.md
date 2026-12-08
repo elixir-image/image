@@ -34,6 +34,12 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 * `Image.Draw.mask/5` is documented correctly (`0` leaves the image unchanged, `255` paints the color) and its `@spec` returns the image it actually returns.
 
+* Every error `Image` builds names the function that was called in `:operation`. A shared validator such as `Image.Pixel.to_pixel/3` names itself when called directly, and the calling function otherwise.
+
+* `Image.YUV.new_from_file/6`, `Image.YUV.write_to_file/5` and `Image.from_kino/2` return an `Image.Error` for a file error instead of a bare atom such as `:enoent`.
+
+* `Image.dominant_color/2` reports an unknown `:method` as an `:invalid_option` error with an atom reason; the reason was the message string.
+
 * Every `:invalid_option` error names the function that was called in `:operation` and holds `{key, value}` in `:value`. Several options modules, `Image.Draw`, `Image.Shape` and `Image.Text` left `:operation` as `nil` or held only the value.
 
 * `Image.if_then_else/4` with two colors and a one-band mask returns an sRGB image in those colors again (green, not grey), with alpha when either color has one. Numbers such as `255` and `0` still give a one-band image.

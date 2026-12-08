@@ -175,7 +175,7 @@ defmodule Image.BlendMode do
       {:ok, :VIPS_BLEND_MODE_XOR}
 
       iex> Image.BlendMode.validate_blend_mode :woops
-      {:error, %Image.Error{reason: :unknown_blend_mode, value: :woops, message: "Unknown blend mode. Found :woops"}}
+      {:error, %Image.Error{reason: :unknown_blend_mode, operation: :validate_blend_mode, value: :woops, message: "Unknown blend mode. Found :woops"}}
 
   """
   @spec validate_blend_mode(t() | nil) :: {:ok, atom()} | {:error, Image.error()}
@@ -207,6 +207,7 @@ defmodule Image.BlendMode do
   defp unknown_blend_mode_error(blend_mode) do
     %Image.Error{
       reason: :unknown_blend_mode,
+      operation: :validate_blend_mode,
       value: blend_mode,
       message: "Unknown blend mode. Found #{inspect(blend_mode)}"
     }

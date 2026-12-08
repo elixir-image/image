@@ -54,7 +54,7 @@ defmodule Image.Options.Vignette do
     options = Keyword.merge(default_options(), options)
 
     case Enum.reduce_while(options, options, &validate_option(&1, &2)) do
-      {:error, value} -> {:error, value}
+      {:error, value} -> Image.Error.put_operation({:error, value}, :vignette)
       options -> {:ok, normalize(Map.new(options))}
     end
   end

@@ -117,7 +117,7 @@ defmodule Image.Options.Affine do
 
     case Enum.reduce_while(options, options, &validate_option(&1, image, &2)) do
       {:error, value} ->
-        {:error, value}
+        Image.Error.put_operation({:error, value}, :affine)
 
       options ->
         {:ok, options}

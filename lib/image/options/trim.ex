@@ -47,7 +47,7 @@ defmodule Image.Options.Trim do
 
     case Enum.reduce_while(options, options, &validate_option(&1, image, &2)) do
       {:error, value} ->
-        {:error, value}
+        Image.Error.put_operation({:error, value}, :trim)
 
       options ->
         {:ok, Map.new(options)}

@@ -92,7 +92,7 @@ defmodule Image.Options.RadialGradient do
 
       case Enum.reduce_while(options, options, &validate_option(&1, &2)) do
         {:error, value} ->
-          {:error, value}
+          Image.Error.put_operation({:error, value}, :radial_gradient)
 
         options ->
           {:ok, Map.new(options)}

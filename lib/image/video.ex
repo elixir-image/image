@@ -518,7 +518,7 @@ if Image.xav_configured?() do
     def seek(video, options)
 
     def seek(%__MODULE__{reader: nil}, _options) do
-      {:error, video_closed_error()}
+      {:error, video_closed_error(:video_seek)}
     end
 
     def seek(%__MODULE__{} = video, [{:frame, frame}])
@@ -544,13 +544,20 @@ if Image.xav_configured?() do
       message =
         "Offset for #{inspect(unit)} must be a non-negative integer. Found #{inspect(offset)}"
 
-      {:error, %Image.Error{reason: :negative_offset, value: offset, message: message}}
+      {:error,
+       %Image.Error{
+         reason: :negative_offset,
+         operation: :video_seek,
+         value: offset,
+         message: message
+       }}
     end
 
     def seek(%__MODULE__{}, [{unit, _offset}]) when unit in [:frame, :millisecond] do
       {:error,
        %Image.Error{
          reason: :frame_out_of_range,
+         operation: :video_seek,
          message: "Offset for #{inspect(unit)} is too large"
        }}
     end
@@ -560,7 +567,13 @@ if Image.xav_configured?() do
         "Options must be either `frame: frame_offset` or " <>
           "`millisecond: millisecond_offset`. Found #{inspect(options)}"
 
-      {:error, %Image.Error{reason: :invalid_seek_options, value: options, message: message}}
+      {:error,
+       %Image.Error{
+         reason: :invalid_seek_options,
+         operation: :video_seek,
+         value: options,
+         message: message
+       }}
     end
 
     @doc """
@@ -614,7 +627,7 @@ if Image.xav_configured?() do
     @doc subject: "Operation"
     @spec scrub(t(), pos_integer()) :: {:ok, t()} | {:error, Image.error()}
     def scrub(%__MODULE__{reader: nil}, _frames) do
-      {:error, video_closed_error()}
+      {:error, video_closed_error(:video_scrub)}
     end
 
     def scrub(%__MODULE__{} = video, frames)
@@ -658,7 +671,7 @@ if Image.xav_configured?() do
     def image_from_video(video, options \\ [])
 
     def image_from_video(%__MODULE__{reader: nil}, _options) do
-      {:error, video_closed_error()}
+      {:error, video_closed_error(:image_from_video)}
     end
 
     def image_from_video(%__MODULE__{} = video, []) do
@@ -670,6 +683,7 @@ if Image.xav_configured?() do
           {:error,
            %Image.Error{
              reason: :end_of_stream,
+             operation: :image_from_video,
              message: "Reached end of video stream"
            }}
       end
@@ -733,6 +747,7 @@ if Image.xav_configured?() do
       {:error,
        %Image.Error{
          reason: :unsupported_frame_format,
+         operation: :frame_to_image,
          value: format,
          message: "Unsupported video frame format: #{inspect(format)}"
        }}
@@ -768,9 +783,10 @@ if Image.xav_configured?() do
       end
     end
 
-    defp video_closed_error do
+    defp video_closed_error(operation) do
       %Image.Error{
         reason: :video_closed,
+        operation: operation,
         message: "Video has been closed"
       }
     end

@@ -47,7 +47,7 @@ defmodule Image.Options.Avatar do
     options = Keyword.merge(default_options(), options)
 
     case Enum.reduce_while(options, options, &validate_option(&1, &2)) do
-      {:error, reason} -> {:error, reason}
+      {:error, reason} -> Image.Error.put_operation({:error, reason}, :avatar)
       options -> {:ok, options}
     end
   end

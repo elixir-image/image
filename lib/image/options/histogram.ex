@@ -44,7 +44,7 @@ defmodule Image.Options.Histogram do
 
     case Enum.reduce_while(options, options, &validate_option(&1, &2)) do
       {:error, value} ->
-        {:error, value}
+        Image.Error.put_operation({:error, value}, :histogram_as_svg)
 
       options ->
         {:ok, Map.new(options)}

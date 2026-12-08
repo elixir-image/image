@@ -65,7 +65,7 @@ defmodule Image.Options.Meme do
 
     case Enum.reduce_while(options, options, &validate_option(&1, &2)) do
       {:error, value} ->
-        {:error, value}
+        Image.Error.put_operation({:error, value}, :meme)
 
       options ->
         options =

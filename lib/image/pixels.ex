@@ -5,6 +5,7 @@ defmodule Image.Pixels do
     {:error,
      %Image.Error{
        reason: :wrong_band_count,
+       operation: :to_list,
        value: bands,
        message: "Only images with 1..4 bands are supported. Found #{inspect(bands)}"
      }}
@@ -237,6 +238,7 @@ defmodule Image.Pixels do
     {:error,
      %Image.Error{
        reason: :unknown_band_format,
+       operation: :to_list,
        value: type,
        message: "Unsupported image type for pixels_from_binary/3. Found #{inspect(type)}"
      }}

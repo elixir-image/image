@@ -1399,7 +1399,7 @@ defmodule Image do
   end
 
   def from_svg(svg, _options) do
-    invalid_argument(:invalid_svg, "svg", svg, "a binary containing SVG markup")
+    invalid_argument(:from_svg, :invalid_svg, "svg", svg, "a binary containing SVG markup")
   end
 
   @doc """
@@ -1522,7 +1522,7 @@ defmodule Image do
   end
 
   def from_binary(binary, _options) do
-    invalid_argument(:invalid_binary, "binary", binary, "a binary")
+    invalid_argument(:from_binary, :invalid_binary, "binary", binary, "a binary")
   end
 
   @doc """
@@ -1629,8 +1629,12 @@ defmodule Image do
     def from_kino(%{file_ref: ref, width: width, height: height, format: :rgb}, _options) do
       file_path = Kino.Input.file_path(ref)
 
-      with {:ok, binary} <- File.read(file_path) do
-        VipsImage.new_from_binary(binary, width, height, @kino_bands, @kino_format)
+      case File.read(file_path) do
+        {:ok, binary} ->
+          VipsImage.new_from_binary(binary, width, height, @kino_bands, @kino_format)
+
+        {:error, reason} ->
+          {:error, Image.Error.wrap(reason, operation: :from_kino, path: file_path)}
       end
     end
 
@@ -2224,7 +2228,7 @@ defmodule Image do
     catch
       {:image_req_timeout, timeout} ->
         message = "Timed out after #{timeout}ms waiting for the image stream"
-        {:error, %Image.Error{message: message, reason: :timed_out}}
+        {:error, %Image.Error{message: message, reason: :timed_out, operation: :from_req_stream}}
 
       {:image_req_error, reason} ->
         {:error, Image.Error.wrap(reason, operation: :from_req_stream)}
@@ -2598,8 +2602,10 @@ defmodule Image do
     {width, height, _bands} = shape(condition_image)
 
     with {:ok, target} <- color_target(condition_image, [if_color, else_color]),
-         {:ok, if_pixel} <- Pixel.to_pixel(target, if_color),
-         {:ok, else_pixel} <- Pixel.to_pixel(target, else_color),
+         {:ok, if_pixel} <-
+           Image.Error.put_operation(Pixel.to_pixel(target, if_color), :if_then_else),
+         {:ok, else_pixel} <-
+           Image.Error.put_operation(Pixel.to_pixel(target, else_color), :if_then_else),
          {:ok, if_image} <- new(width, height, color: if_pixel, bands: bands(target)),
          {:ok, else_image} <- new(width, height, color: else_pixel, bands: bands(target)) do
       if_then_else(condition_image, if_image, else_image, options)
@@ -2617,7 +2623,8 @@ defmodule Image do
         _ -> condition_image
       end
 
-    with {:ok, if_color} <- Pixel.to_pixel(target, if_color),
+    with {:ok, if_color} <-
+           Image.Error.put_operation(Pixel.to_pixel(target, if_color), :if_then_else),
          {:ok, if_image} <- new(target, color: if_color) do
       if_then_else(condition_image, if_image, else_image_or_color, options)
     end
@@ -2631,7 +2638,8 @@ defmodule Image do
         _ -> condition_image
       end
 
-    with {:ok, else_color} <- Pixel.to_pixel(target, else_color),
+    with {:ok, else_color} <-
+           Image.Error.put_operation(Pixel.to_pixel(target, else_color), :if_then_else),
          {:ok, else_image} <- new(target, color: else_color) do
       if_then_else(condition_image, if_image_or_color, else_image, options)
     end
@@ -3926,7 +3934,8 @@ defmodule Image do
   end
 
   def add_alpha(%Vimage{} = image, opacity) do
-    with {:ok, alpha} <- Image.Pixel.alpha_for(image, opacity),
+    with {:ok, alpha} <-
+           Image.Error.put_operation(Image.Pixel.alpha_for(image, opacity), :add_alpha),
          {:ok, alpha_image} <-
            Image.new(image, bands: 1, color: [alpha], format: band_format(image)) do
       add_alpha(image, alpha_image)
@@ -4179,7 +4188,8 @@ defmodule Image do
     y = Keyword.get(options, :y, :middle)
     blend_mode = Keyword.get(options, :blend_mode)
 
-    with {:ok, blend_mode} <- Image.BlendMode.validate_blend_mode(blend_mode) do
+    with {:ok, blend_mode} <-
+           Image.Error.put_operation(Image.BlendMode.validate_blend_mode(blend_mode), :compose) do
       {x, y} = xy_offset(base_image, overlay_image, x, y)
 
       # The overlay would take on the base image's HDR boost, so a gain map
@@ -4241,7 +4251,8 @@ defmodule Image do
 
     with {:ok, x} <- get_x(image, prev_x, prev_width, options.x, options.dx, options.x_baseline),
          {:ok, y} <- get_y(image, prev_y, prev_height, options.y, options.dy, options.y_baseline),
-         {:ok, blend_mode} <- BlendMode.validate_blend_mode(options.blend_mode) do
+         {:ok, blend_mode} <-
+           Image.Error.put_operation(BlendMode.validate_blend_mode(options.blend_mode), :compose) do
       {:ok, [image, x, y, blend_mode]}
     end
     |> accumulate_compositions(image, acc)
@@ -4722,7 +4733,7 @@ defmodule Image do
   end
 
   def meme(%Vimage{} = _image, headline, _options) do
-    invalid_argument(:invalid_headline, "headline", headline, "a binary")
+    invalid_argument(:meme, :invalid_headline, "headline", headline, "a binary")
   end
 
   @doc """
@@ -5123,7 +5134,7 @@ defmodule Image do
   @spec iptc(Vimage.t()) :: {:ok, map()} | {:error, error()}
   def iptc(%Vimage{} = image) do
     case VipsImage.header_value(image, "iptc-data") do
-      {:ok, iptc_blob} -> Iptc.extract_iptc(iptc_blob)
+      {:ok, iptc_blob} -> Image.Error.put_operation(Iptc.extract_iptc(iptc_blob), :iptc)
       {:error, reason} -> metadata_error(reason, :no_iptc, :iptc, "IPTC")
     end
   end
@@ -5535,6 +5546,7 @@ defmodule Image do
 
   def resize(%Vimage{} = _image, scale, _options) do
     invalid_argument(
+      :resize,
       :invalid_scale,
       "scale",
       scale,
@@ -5666,7 +5678,7 @@ defmodule Image do
   end
 
   def pixelate(%Vimage{} = _image, scale) do
-    invalid_argument(:invalid_scale, "scale", scale, "a number greater than 0")
+    invalid_argument(:pixelate, :invalid_scale, "scale", scale, "a number greater than 0")
   end
 
   @doc """
@@ -5849,7 +5861,7 @@ defmodule Image do
 
   def thumbnail(image_path, length, options) when is_binary(image_path) and is_size(length) do
     with {:ok, options} <- Thumbnail.validate_options(options),
-         {:ok, _path} <- file_exists?(image_path) do
+         {:ok, _path} <- file_exists?(image_path, :thumbnail) do
       Operation.thumbnail(image_path, length, options)
     end
   end
@@ -5877,6 +5889,7 @@ defmodule Image do
 
   def thumbnail(image_or_path, _length, _options) do
     invalid_argument(
+      :thumbnail,
       :invalid_image,
       "image",
       image_or_path,
@@ -5886,6 +5899,7 @@ defmodule Image do
 
   defp invalid_thumbnail_length(length) do
     invalid_argument(
+      :thumbnail,
       :invalid_length,
       "length",
       length,
@@ -6095,7 +6109,7 @@ defmodule Image do
 
   def avatar(image_path, options) when is_binary(image_path) do
     with {:ok, options} <- Options.Avatar.validate_options(options),
-         {:ok, image_path} <- file_exists?(image_path),
+         {:ok, image_path} <- file_exists?(image_path, :avatar),
          {:ok, thumbnail} <- thumbnail(image_path, options[:size], thumbnail_options(options)),
          {:ok, image} <- maybe_resize(thumbnail, options[:size]),
          {:ok, flattened} <- flatten(image) do
@@ -6322,7 +6336,7 @@ defmodule Image do
   end
 
   defp crop_pages(image, left, top, width, height, total_height) do
-    case page_height(image) do
+    case page_height(image, :crop) do
       {:ok, page_height} ->
         if total_height == page_height do
           Operation.extract_area(image, left, top, width, height)
@@ -6907,7 +6921,8 @@ defmodule Image do
     xres = Vix.Vips.Image.xres(image)
     yres = Vix.Vips.Image.yres(image)
 
-    with {:ok, to_color} <- Pixel.to_pixel(image, to_color),
+    with {:ok, to_color} <-
+           Image.Error.put_operation(Pixel.to_pixel(image, to_color), :replace_color),
          {:ok, chroma_mask} <- chroma_mask(image, options),
          {:ok, inverted} <- Operation.invert(chroma_mask),
          {:ok, blend} <- if_then_else(inverted, to_color, image, blend: blend) do
@@ -7379,7 +7394,9 @@ defmodule Image do
         Operation.flatten(image)
 
       true ->
-        with {:ok, resolved} <- Image.BackgroundColor.resolve(image, background) do
+        resolved = Image.BackgroundColor.resolve(image, background)
+
+        with {:ok, resolved} <- Image.Error.put_operation(resolved, :flatten) do
           # Flatten strips alpha and replaces it with the background, so the
           # background must be the opaque color part only.
           Operation.flatten(image, background: Pixel.strip_alpha(resolved, image))
@@ -7505,6 +7522,7 @@ defmodule Image do
 
   def dilate(_image, radius) do
     invalid_argument(
+      :dilate,
       :invalid_radius,
       "radius",
       radius,
@@ -7623,6 +7641,7 @@ defmodule Image do
 
   def erode(_image, radius) do
     invalid_argument(
+      :erode,
       :invalid_radius,
       "radius",
       radius,
@@ -7814,7 +7833,7 @@ defmodule Image do
   end
 
   def rotate(%Vimage{} = _image, angle, _options) do
-    invalid_argument(:invalid_angle, "angle", angle, "a number of degrees")
+    invalid_argument(:rotate, :invalid_angle, "angle", angle, "a number of degrees")
   end
 
   defp rotation_matrix(angle) do
@@ -8071,7 +8090,13 @@ defmodule Image do
   end
 
   def set_orientation(%Vimage{} = _image, orientation) do
-    invalid_argument(:invalid_orientation, "orientation", orientation, "an integer in 1..8")
+    invalid_argument(
+      :set_orientation,
+      :invalid_orientation,
+      "orientation",
+      orientation,
+      "an integer in 1..8"
+    )
   end
 
   @doc """
@@ -9724,9 +9749,10 @@ defmodule Image do
         other ->
           {:error,
            %Image.Error{
+             reason: :invalid_option,
+             operation: :dominant_color,
+             value: {:method, other},
              message:
-               "Invalid :method option. Expected :histogram or :imagequant. Got #{inspect(other)}.",
-             reason:
                "Invalid :method option. Expected :histogram or :imagequant. Got #{inspect(other)}."
            }}
       end
@@ -10074,8 +10100,8 @@ defmodule Image do
 
   def delta_e(color_1, color_2, version) do
     with {:ok, version} <- validate_delta_e_version(version),
-         {:ok, color_1} <- Pixel.to_srgb(color_1),
-         {:ok, color_2} <- Pixel.to_srgb(color_2),
+         {:ok, color_1} <- Image.Error.put_operation(Pixel.to_srgb(color_1), :delta_e),
+         {:ok, color_2} <- Image.Error.put_operation(Pixel.to_srgb(color_2), :delta_e),
          {:ok, color_1_image} <- new(1, 1, color: color_1),
          {:ok, color_2_image} <- new(1, 1, color: color_2),
          {:ok, difference} <- color_difference(version, color_1_image, color_2_image),
@@ -10739,7 +10765,9 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
 
   def to_colorspace(%Vimage{} = image, colorspace) do
-    with {:ok, interpretation} <- Interpretation.validate_interpretation(colorspace) do
+    validated = Interpretation.validate_interpretation(colorspace)
+
+    with {:ok, interpretation} <- Image.Error.put_operation(validated, :to_colorspace) do
       image
       |> Operation.colourspace(interpretation)
       |> gain_map_after_conversion(image, interpretation)
@@ -10749,7 +10777,9 @@ defmodule Image do
   # Converts without the gain map rule, for round trips that return the image
   # to its own colorspace and so keep its gain map valid.
   defp convert_colorspace(%Vimage{} = image, colorspace) do
-    with {:ok, interpretation} <- Interpretation.validate_interpretation(colorspace) do
+    validated = Interpretation.validate_interpretation(colorspace)
+
+    with {:ok, interpretation} <- Image.Error.put_operation(validated, :with_colorspace) do
       Operation.colourspace(image, interpretation)
     end
   end
@@ -10841,7 +10871,9 @@ defmodule Image do
         {:error,
          %Image.Error{
            message: "Unknown ICC output profile: #{inspect(output_profile)}",
-           reason: :unknown_icc_profile
+           reason: :unknown_icc_profile,
+           operation: :to_colorspace,
+           value: output_profile
          }}
 
       not is_map_key(intent_map, intent_atom) ->
@@ -10849,14 +10881,18 @@ defmodule Image do
          %Image.Error{
            message:
              "Unknown intent #{inspect(intent_atom)}; valid: #{inspect(Map.keys(intent_map))}",
-           reason: :invalid_intent
+           reason: :invalid_intent,
+           operation: :to_colorspace,
+           value: {:intent, intent_atom}
          }}
 
       depth not in [8, 16] ->
         {:error,
          %Image.Error{
            message: ":depth must be 8 or 16",
-           reason: :invalid_depth
+           reason: :invalid_depth,
+           operation: :to_colorspace,
+           value: {:depth, depth}
          }}
 
       true ->
@@ -11184,6 +11220,7 @@ defmodule Image do
 
   def brightness(%Vimage{} = _image, brightness) do
     invalid_argument(
+      :brightness,
       :invalid_brightness,
       "brightness",
       brightness,
@@ -12338,6 +12375,7 @@ defmodule Image do
 
   def saturation(%Vimage{} = _image, saturation) do
     invalid_argument(
+      :saturation,
       :invalid_saturation,
       "saturation",
       saturation,
@@ -12438,7 +12476,7 @@ defmodule Image do
   end
 
   def gamma(%Vimage{} = _image, exponent) do
-    invalid_argument(:invalid_exponent, "exponent", exponent, "a number greater than 0.0")
+    invalid_argument(:gamma, :invalid_exponent, "exponent", exponent, "a number greater than 0.0")
   end
 
   @doc """
@@ -12524,7 +12562,7 @@ defmodule Image do
   end
 
   def sepia(%Vimage{} = _image, strength) do
-    invalid_argument(:invalid_strength, "strength", strength, "a number in 0.0..1.0")
+    invalid_argument(:sepia, :invalid_strength, "strength", strength, "a number in 0.0..1.0")
   end
 
   @doc """
@@ -12604,7 +12642,8 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
 
   def tint(%Vimage{} = image, color) do
-    with {:ok, [r, g, b | _]} <- Image.Pixel.to_pixel(image, color) do
+    with {:ok, [r, g, b | _]} <-
+           Image.Error.put_operation(Image.Pixel.to_pixel(image, color), :tint) do
       # Build a 3x3 matrix where each output channel is the
       # source luminance scaled by the corresponding tint
       # channel: out_r = luma * r/255, etc. One libvips
@@ -12945,7 +12984,8 @@ defmodule Image do
 
       with {:ok, shadow_alpha} <- Operation.cast(shadow_alpha_f, Vix.Vips.Image.format(alpha)),
            {:ok, blurred} <- Operation.gaussblur(shadow_alpha, sigma),
-           {:ok, pixel} <- Image.Pixel.to_pixel(image, color),
+           {:ok, pixel} <-
+             Image.Error.put_operation(Image.Pixel.to_pixel(image, color), :drop_shadow),
            {:ok, shadow_color} <-
              Image.new(width, height,
                color: Image.Pixel.strip_alpha(pixel, image),
@@ -13176,7 +13216,7 @@ defmodule Image do
   end
 
   def posterize(%Vimage{} = _image, levels) do
-    invalid_argument(:invalid_levels, "levels", levels, "an integer in 2..256")
+    invalid_argument(:posterize, :invalid_levels, "levels", levels, "an integer in 2..256")
   end
 
   @doc """
@@ -13281,7 +13321,7 @@ defmodule Image do
   end
 
   def multiply_alpha(%Vimage{} = _image, factor) do
-    invalid_argument(:invalid_factor, "factor", factor, "a number in 0.0..1.0")
+    invalid_argument(:multiply_alpha, :invalid_factor, "factor", factor, "a number in 0.0..1.0")
   end
 
   @doc """
@@ -13389,6 +13429,7 @@ defmodule Image do
 
   def vibrance(%Vimage{} = _image, vibrance, _options) do
     invalid_argument(
+      :vibrance,
       :invalid_vibrance,
       "vibrance",
       vibrance,
@@ -14043,7 +14084,13 @@ defmodule Image do
   end
 
   def translate(%Vimage{} = _image, dx, dy, _options) do
-    invalid_argument(:invalid_displacement, "displacement", {dx, dy}, "a pair of numbers")
+    invalid_argument(
+      :translate,
+      :invalid_displacement,
+      "displacement",
+      {dx, dy},
+      "a pair of numbers"
+    )
   end
 
   @doc """
@@ -14157,7 +14204,7 @@ defmodule Image do
   end
 
   def shear(%Vimage{} = _image, sx, sy, _options) do
-    invalid_argument(:invalid_shear, "shear factors", {sx, sy}, "a pair of numbers")
+    invalid_argument(:shear, :invalid_shear, "shear factors", {sx, sy}, "a pair of numbers")
   end
 
   @doc """
@@ -14412,7 +14459,7 @@ defmodule Image do
             VipsImage.new_from_binary(binary, width, height, bands, tensor_format)
 
           shape ->
-            shape_error(shape)
+            shape_error(:from_nx, shape)
         end
       end
     end
@@ -14491,12 +14538,18 @@ defmodule Image do
       end
     end
 
-    defp shape_error(shape) do
+    defp shape_error(operation, shape) do
       message =
         "The tensor must have the shape {height, width, bands} with bands between " <>
           "1 and 5. Found shape #{inspect(shape)}."
 
-      {:error, %Image.Error{reason: :invalid_tensor_shape, value: shape, message: message}}
+      {:error,
+       %Image.Error{
+         reason: :invalid_tensor_shape,
+         operation: operation,
+         value: shape,
+         message: message
+       }}
     end
   end
 
@@ -14590,8 +14643,10 @@ defmodule Image do
   def warp_perspective(%Vimage{} = image, source, destination, options \\ []) do
     validated = Options.Mapim.validate_options(image, options)
 
+    transform = transform_matrix(image, source, destination)
+
     with {:ok, options} <- Image.Error.put_operation(validated, :warp_perspective),
-         {:ok, transform_map} <- transform_matrix(image, source, destination) do
+         {:ok, transform_map} <- Image.Error.put_operation(transform, :warp_perspective) do
       mapim(image, transform_map, options)
     end
   end
@@ -15043,6 +15098,7 @@ defmodule Image do
     {:error,
      %Image.Error{
        reason: :invalid_quadrilateral,
+       operation: :transform_matrix,
        value: other,
        message:
          "Invalid #{name} quadrilateral #{inspect(other)}. " <>
@@ -15182,6 +15238,7 @@ defmodule Image do
   defp degenerate_quadrilateral_error(source, destination) do
     %Image.Error{
       reason: :degenerate_quadrilateral,
+      operation: :transform_matrix,
       value: {source, destination},
       message:
         "No perspective transform maps #{inspect(source)} to #{inspect(destination)}. " <>
@@ -15302,7 +15359,7 @@ defmodule Image do
               |> from_nx()
 
             shape ->
-              shape_error(shape)
+              shape_error(:from_evision, shape)
           end
         end
       end
@@ -15655,7 +15712,8 @@ defmodule Image do
   defp difference_mask(difference, image) do
     use Image.Math
 
-    with {:ok, alpha_maximum} <- Image.Pixel.alpha_for(image, :opaque) do
+    with {:ok, alpha_maximum} <-
+           Image.Error.put_operation(Image.Pixel.alpha_for(image, :opaque), :compare) do
       # Each band's difference becomes a fraction of the largest
       # difference that band can hold, then the largest of those
       # fractions becomes the mask. Normalising per band rather than once
@@ -15724,6 +15782,7 @@ defmodule Image do
         {:error,
          %Image.Error{
            reason: :unsupported_metric,
+           operation: :compare,
            value: {:rmse, format},
            message:
              "The :rmse metric scales the error by the range of the band format, " <>
@@ -15733,7 +15792,7 @@ defmodule Image do
          }}
 
       {:error, reason} ->
-        {:error, reason}
+        Image.Error.put_operation({:error, reason}, :compare)
     end
   end
 
@@ -15802,7 +15861,7 @@ defmodule Image do
   end
 
   def dhash(%Vimage{} = _image, hash_size_bits) do
-    invalid_argument(:invalid_hash_size, "hash size", hash_size_bits, "a positive integer")
+    invalid_argument(:dhash, :invalid_hash_size, "hash size", hash_size_bits, "a positive integer")
   end
 
   defp dhash_pixels(image, convolution, hash_size) do
@@ -16187,12 +16246,12 @@ defmodule Image do
     if Enum.all?(bands, &is_struct(&1, Vimage)) do
       Operation.bandjoin(bands)
     else
-      invalid_argument(:invalid_bands, "bands", bands, "a list of images")
+      invalid_argument(:join_bands, :invalid_bands, "bands", bands, "a list of images")
     end
   end
 
   def join_bands(bands) do
-    invalid_argument(:invalid_bands, "bands", bands, "a non-empty list of images")
+    invalid_argument(:join_bands, :invalid_bands, "bands", bands, "a non-empty list of images")
   end
 
   @doc """
@@ -16540,7 +16599,7 @@ defmodule Image do
 
   @spec cast(Vimage.t(), BandFormat.t()) :: {:ok, Vimage.t()} | {:error, error()}
   def cast(%Vimage{} = image, band_format) do
-    with {:ok, band_format} <- BandFormat.validate(band_format) do
+    with {:ok, band_format} <- Image.Error.put_operation(BandFormat.validate(band_format), :cast) do
       Operation.cast(image, band_format)
     end
   end
@@ -16797,7 +16856,7 @@ defmodule Image do
   # `page-height` of the new image.
 
   defp map_join_pages(image, fun, pages) do
-    with {:ok, page_height} <- page_height(image),
+    with {:ok, page_height} <- page_height(image, :map_join_pages),
          {:ok, new_pages} <- reduce_pages(image, pages, page_height, fun),
          {:ok, new_image} <- join(Enum.reverse(new_pages), across: 1) do
       new_page_height = Image.height(hd(new_pages))
@@ -16818,7 +16877,7 @@ defmodule Image do
     end
   end
 
-  defp page_height(image) do
+  defp page_height(image, operation) do
     case VipsImage.header_value(image, "page-height") do
       {:ok, page_height} ->
         {:ok, page_height}
@@ -16830,7 +16889,7 @@ defmodule Image do
             "libvips wasn't built with libwebp-dev/libgif-dev configured? " <>
             "Run `vips --vips-config` from the command line to check."
 
-        {:error, %Image.Error{reason: :missing_page_height, message: message}}
+        {:error, %Image.Error{reason: :missing_page_height, operation: operation, message: message}}
     end
   end
 
@@ -16900,7 +16959,7 @@ defmodule Image do
   def extract_pages(%Vimage{} = image) do
     width = width(image)
 
-    with {:ok, page_height} <- page_height(image) do
+    with {:ok, page_height} <- page_height(image, :extract_pages) do
       result =
         Enum.reduce_while(1..pages(image), {:ok, []}, fn n, {:ok, acc} ->
           case Operation.extract_area(image, 0, page_height * (n - 1), width, page_height) do
@@ -17242,11 +17301,11 @@ defmodule Image do
   #   Enum.map_join(options, ",", fn {k, v} -> "#{k}=#{v}" end)
   # end
 
-  defp file_exists?(path) do
+  defp file_exists?(path, operation) do
     if File.exists?(path, [:raw]) do
       {:ok, path}
     else
-      {:error, Image.Error.wrap(:enoent, path: path)}
+      {:error, Image.Error.wrap(:enoent, path: path, operation: operation)}
     end
   end
 
@@ -17312,6 +17371,7 @@ defmodule Image do
         {:error,
          %Image.Error{
            reason: :wrong_band_count,
+           operation: :to_evision,
            value: other,
            message:
              "Only images with three bands can be transferred to eVision. " <>
@@ -17345,10 +17405,11 @@ defmodule Image do
      }}
   end
 
-  defp invalid_argument(reason, name, value, expected) do
+  defp invalid_argument(operation, reason, name, value, expected) do
     {:error,
      %Image.Error{
        reason: reason,
+       operation: operation,
        value: value,
        message: "Invalid #{name} #{inspect(value)}. Must be #{expected}"
      }}

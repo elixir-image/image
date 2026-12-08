@@ -122,7 +122,7 @@ defmodule Image.Options.Mapim do
       )
 
     case Enum.reduce_while(options, options, &validate_option(&1, image, &2, allowed_options)) do
-      {:error, value} -> {:error, value}
+      {:error, value} -> Image.Error.put_operation({:error, value}, :map)
       options -> {:ok, options}
     end
   end

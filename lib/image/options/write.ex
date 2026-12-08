@@ -162,7 +162,7 @@ defmodule Image.Options.Write do
          {:ok, options} <- merge_image_type_options(options, image_type) do
       case Enum.reduce_while(options, options, &validate_option(&1, &2, image, image_type)) do
         {:error, value} ->
-          {:error, value}
+          Image.Error.put_operation({:error, value}, :write)
 
         options ->
           {:ok, options}

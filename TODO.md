@@ -18,6 +18,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
+* [x] **`:operation` on every error** — set on every error the library builds; options modules stamp their function on errors from shared validators, which name themselves when called directly. 2026-12-08, 1.0.0.
+
 * [x] **Doc template gaps** — 42 public docs given `### Arguments` and `### Returns`: the guards, bang variants and zero-arity lists, and `Image.Draw.mask/5`, whose description and `@spec` were wrong. 2026-12-08, 1.0.0.
 
 * [x] **`:operation` on every `:invalid_option` error** — set across the options modules, `Image.Draw`, `Image.Shape`, `Image.Text` and `Image.to_ico/2`; shared validators get the caller's name. 2026-12-08, 1.0.0.

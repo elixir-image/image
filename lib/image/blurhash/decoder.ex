@@ -85,6 +85,7 @@ defmodule Image.Blurhash.Decoder do
     {:error,
      %Image.Error{
        reason: :invalid_blurhash,
+       operation: :blurhash_decode,
        message: "Unexpected number of blurhash components"
      }}
   end
@@ -97,7 +98,11 @@ defmodule Image.Blurhash.Decoder do
   end
 
   defp invalid_blurhash do
-    %Image.Error{reason: :invalid_blurhash, message: "Invalid blurhash"}
+    %Image.Error{
+      reason: :invalid_blurhash,
+      operation: :blurhash_decode,
+      message: "Invalid blurhash"
+    }
   end
 
   def construct_pixel_iodata(width, height, matrix) do

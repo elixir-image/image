@@ -131,8 +131,8 @@ defmodule Image.YUVCoverageTest do
       assert Image.shape(read_back) == {@width, @height, 3}
     end
 
-    test "returns a posix error for a missing file" do
-      assert {:error, :enoent} =
+    test "returns an Image.Error for a missing file" do
+      assert {:error, %Image.Error{reason: :enoent, operation: :yuv_new_from_file}} =
                Image.YUV.new_from_file("no/such/file.yuv", @width, @height, :C444, :bt601)
     end
   end

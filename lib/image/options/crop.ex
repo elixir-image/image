@@ -98,7 +98,7 @@ defmodule Image.Options.Crop do
   def validate_options(options) do
     case Enum.reduce_while(options, options, &validate_option(&1, &2)) do
       {:error, value} ->
-        {:error, value}
+        Image.Error.put_operation({:error, value}, :crop)
 
       options ->
         {:ok, options}

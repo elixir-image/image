@@ -271,8 +271,14 @@ defmodule Image.YUV do
   def new_from_file(path, width, height, encoding, colorspace \\ :bt601, range \\ :limited)
       when encoding in @valid_encodings and colorspace in @valid_colorspace and
              range in @valid_ranges do
-    with {:ok, binary} <- File.read(path) do
-      new_from_binary(binary, width, height, encoding, colorspace, range)
+    case File.read(path) do
+      {:ok, binary} ->
+        binary
+        |> new_from_binary(width, height, encoding, colorspace, range)
+        |> Image.Error.put_operation(:yuv_new_from_file)
+
+      {:error, reason} ->
+        {:error, Image.Error.wrap(reason, operation: :yuv_new_from_file, path: path)}
     end
   end
 
@@ -334,9 +340,12 @@ defmodule Image.YUV do
   def new_from_binary(binary, width, height, encoding, colorspace \\ :bt601, range \\ :limited)
       when encoding in @valid_encodings and colorspace in @valid_colorspace and
              range in @valid_ranges do
-    with {:ok, decoded} <- decode(binary, width, height, encoding) do
-      to_rgb(decoded, width, height, encoding, colorspace, range)
-    end
+    result =
+      with {:ok, decoded} <- decode(binary, width, height, encoding) do
+        to_rgb(decoded, width, height, encoding, colorspace, range)
+      end
+
+    Image.Error.put_operation(result, :yuv_new_from_binary)
   end
 
   @doc """
@@ -387,7 +396,17 @@ defmodule Image.YUV do
 
   def write_to_file(%Vimage{} = image, path, encoding, colorspace \\ :bt601, range \\ :limited) do
     with {:ok, binary} <- write_to_binary(image, encoding, colorspace, range) do
-      File.write(path, binary)
+      write_yuv_file(path, binary)
+    end
+  end
+
+  defp write_yuv_file(path, binary) do
+    case File.write(path, binary) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        {:error, Image.Error.wrap(reason, operation: :yuv_write_to_file, path: path)}
     end
   end
 
@@ -734,6 +753,7 @@ defmodule Image.YUV do
         {:error,
          %Image.Error{
            reason: :invalid_yuv_data,
+           operation: :yuv_decode,
            value: :C444,
            message: "Could not decode raw YUV data as 4:4:4"
          }}
@@ -752,6 +772,7 @@ defmodule Image.YUV do
         {:error,
          %Image.Error{
            reason: :invalid_yuv_data,
+           operation: :yuv_decode,
            value: :C422,
            message: "Could not decode raw YUV data as 4:2:2"
          }}
@@ -770,6 +791,7 @@ defmodule Image.YUV do
         {:error,
          %Image.Error{
            reason: :invalid_yuv_data,
+           operation: :yuv_decode,
            value: :C420,
            message: "Could not decode raw YUV data as 4:2:0"
          }}

@@ -141,7 +141,7 @@ defmodule Image.Options.Draw do
     options =
       case Enum.reduce_while(options, options, &validate_option(image, type, &1, &2)) do
         {:error, value} ->
-          {:error, value}
+          Image.Error.put_operation({:error, value}, type)
 
         options ->
           {:ok, options}

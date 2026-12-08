@@ -62,7 +62,7 @@ defmodule Image.Kernel do
       {:ok, :VIPS_KERNEL_CUBIC}
 
       iex> Image.Kernel.validate_kernel(:unknown)
-      {:error, %Image.Error{reason: :unknown_kernel, value: :unknown, message: "Unknown kernel. Found :unknown"}}
+      {:error, %Image.Error{reason: :unknown_kernel, operation: :validate_kernel, value: :unknown, message: "Unknown kernel. Found :unknown"}}
 
   """
   @spec validate_kernel(t() | atom() | String.t()) :: {:ok, atom()} | {:error, Image.error()}
@@ -114,6 +114,12 @@ defmodule Image.Kernel do
 
   defp unknown_kernel_error(kernel) do
     message = "Unknown kernel. Found #{inspect(kernel)}"
-    %Image.Error{reason: :unknown_kernel, value: kernel, message: message}
+
+    %Image.Error{
+      reason: :unknown_kernel,
+      operation: :validate_kernel,
+      value: kernel,
+      message: message
+    }
   end
 end

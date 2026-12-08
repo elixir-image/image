@@ -57,7 +57,7 @@ defmodule Image.Options.Blurhash do
     with :ok <- validate_image_bands(Image.bands(image)) do
       case Enum.reduce_while(options, options, &validate_option(&1, &2)) do
         {:error, message} ->
-          {:error, message}
+          Image.Error.put_operation({:error, message}, :blurhash_encode)
 
         options ->
           {:ok, Map.new(options)}

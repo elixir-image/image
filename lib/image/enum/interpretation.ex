@@ -77,7 +77,7 @@ defmodule Image.Interpretation do
       {:ok, :VIPS_INTERPRETATION_sRGB}
 
       iex> Image.Interpretation.validate_interpretation(:unknown)
-      {:error, %Image.Error{reason: :unknown_interpretation, value: :unknown, message: "Unknown interpretation. Found :unknown"}}
+      {:error, %Image.Error{reason: :unknown_interpretation, operation: :validate_interpretation, value: :unknown, message: "Unknown interpretation. Found :unknown"}}
 
   """
   @spec validate_interpretation(t() | atom() | String.t()) ::
@@ -114,6 +114,12 @@ defmodule Image.Interpretation do
 
   defp unknown_interpretation_error(interpretation) do
     message = "Unknown interpretation. Found #{inspect(interpretation)}"
-    %Image.Error{reason: :unknown_interpretation, value: interpretation, message: message}
+
+    %Image.Error{
+      reason: :unknown_interpretation,
+      operation: :validate_interpretation,
+      value: interpretation,
+      message: message
+    }
   end
 end

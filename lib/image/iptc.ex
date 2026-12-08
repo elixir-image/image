@@ -441,10 +441,17 @@ defmodule Image.Iptc do
 
   # A binary is not kept in the error: an IPTC block can be large.
   defp invalid(message, value) when is_binary(value) do
-    {:error, Image.Error.exception(reason: :invalid_iptc, message: message)}
+    {:error,
+     Image.Error.exception(reason: :invalid_iptc, operation: :extract_iptc, message: message)}
   end
 
   defp invalid(message, value) do
-    {:error, Image.Error.exception(reason: :invalid_iptc, message: message, value: value)}
+    {:error,
+     Image.Error.exception(
+       reason: :invalid_iptc,
+       operation: :extract_iptc,
+       message: message,
+       value: value
+     )}
   end
 end

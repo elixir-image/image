@@ -100,7 +100,12 @@ defmodule Image.Matrix do
   end
 
   defp matrix_error(value, message) do
-    %Image.Error{reason: :invalid_matrix, value: value, message: message}
+    %Image.Error{
+      reason: :invalid_matrix,
+      operation: :image_from_matrix,
+      value: value,
+      message: message
+    }
   end
 
   defp infer(value) when is_integer(value), do: {:s, 64}
