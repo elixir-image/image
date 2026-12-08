@@ -34,7 +34,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    name: Test on OTP ${{matrix.otp}} / Elixir ${{matrix.elixir}}${{ matrix.latest_deps && ' / latest dependencies' || '' }}
+    name: Test on OTP ${{matrix.otp}} / Elixir ${{matrix.elixir}}${{ matrix.latest_deps && ' / latest dependencies' || '' }}${{ matrix.no_optional_deps && ' / no optional dependencies' || '' }}
     # The S3 streaming tests (test/stream_image_s3_test.exs, tagged :s3) run
     # against Adobe S3Mock. config/test.exs expects an S3 endpoint on
     # 127.0.0.1:9000, so the container's HTTP port 9090 is published there,
@@ -98,6 +98,14 @@ jobs:
           - elixir: "1.20.5-otp-29"
             otp: "29.1.3"
             latest_deps: true
+
+          # The lint toolchain once more, compiled and tested without any
+          # optional dependency (Nx, xav, eVision, Kino, Plug, Req), which
+          # is how a consumer who adds only :image builds it. Tests that
+          # need one are tagged and excluded by test_helper.exs.
+          - elixir: "1.20.5-otp-29"
+            otp: "29.1.3"
+            no_optional_deps: true
     steps:
     # Step: Setup Elixir + Erlang image as the base.
     - name: Set up Elixir
@@ -122,9 +130,11 @@ jobs:
         path: |
           deps
           _build
-        key: mix-${{ matrix.elixir }}-${{ matrix.otp }}-${{ hashFiles('mix.lock') }}
+        # The row without optional dependencies keeps a build of its own,
+        # because `--no-optional-deps` recompiles everything without them.
+        key: mix-${{ matrix.elixir }}-${{ matrix.otp }}-${{ matrix.no_optional_deps && 'no-optional-' || '' }}${{ hashFiles('mix.lock') }}
         restore-keys: |
-          mix-${{ matrix.elixir }}-${{ matrix.otp }}-
+          mix-${{ matrix.elixir }}-${{ matrix.otp }}-${{ matrix.no_optional_deps && 'no-optional-' || '' }}
 
     # vix loads its own precompiled libvips (VIX_COMPILATION_MODE above),
     # so no system libvips is built. The only native code compiled from
@@ -200,10 +210,19 @@ jobs:
     # accepts any credentials, but config/test.exs reads them from these
     # variables and ExAws refuses to sign a request without them.
     - name: Run tests
+      if: ${{ !matrix.no_optional_deps }}
       run: mix test --include s3
       env:
         MINIO_ROOT_USER: s3mock
         MINIO_ROOT_PASSWORD: s3mock
+
+    # `mix test` has no --no-optional-deps flag, so the project is compiled
+    # without them first and the tests run on that build.
+    - name: Compile and test without optional dependencies
+      if: ${{ matrix.no_optional_deps }}
+      run: |
+        mix compile --no-optional-deps --warnings-as-errors
+        mix test --no-compile --no-deps-check
 
     # Step: Cache the dialyzer PLT. Keyed on both versions for the same
     # reason as the build cache.

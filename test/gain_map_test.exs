@@ -1,5 +1,9 @@
 defmodule Image.GainMap.Test do
   use ExUnit.Case, async: true
+
+  # Tests tagged `:plug` call an optional dependency and are excluded when it
+  # is not loaded (see test_helper.exs).
+  @compile {:no_warn_undefined, [Plug.Test, Plug.Conn]}
   import Image.TestSupport
 
   alias Vix.Vips.Image, as: Vimage
@@ -266,6 +270,7 @@ defmodule Image.GainMap.Test do
       assert_gain_map_binary(jpeg)
     end
 
+    @tag :plug
     test "Image.write/3 to a Plug.Conn keeps the gain map", %{path: path} do
       conn =
         :get

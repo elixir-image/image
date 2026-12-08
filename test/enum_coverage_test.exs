@@ -1,6 +1,10 @@
 defmodule Image.EnumCoverageTest do
   use ExUnit.Case, async: true
 
+  # Tests tagged `:nx` call an optional dependency and are excluded when it
+  # is not loaded (see test_helper.exs).
+  @compile {:no_warn_undefined, [Nx]}
+
   describe "Image.BlendMode" do
     test "known_blend_modes/0 returns short-form atoms" do
       modes = Image.BlendMode.known_blend_modes()
@@ -295,6 +299,7 @@ defmodule Image.EnumCoverageTest do
       assert {:error, %Image.Error{}} = Image.BandFormat.image_format_from_nx({:bf, 16})
     end
 
+    @tag :nx
     test "image_format_from_nx/1 accepts an Nx tensor" do
       tensor = Nx.tensor([1, 2, 3], type: {:u, 8})
       assert Image.BandFormat.image_format_from_nx(tensor) == {:ok, :VIPS_FORMAT_UCHAR}

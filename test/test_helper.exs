@@ -42,8 +42,27 @@ gain_map_excludes =
 #   mix test --include s3
 s3_excludes = [s3: true]
 
+# Tests that need an optional dependency are tagged with it, and run only
+# when it is loaded. CI runs the suite once more with the optional
+# dependencies left out:
+#
+#   mix compile --no-optional-deps && mix test --no-compile --no-deps-check
+optional_dependencies = [nx: Nx, video: Xav, kino: Kino, plug: Plug.Conn, s3: ExAws.S3]
+
+optional_excludes =
+  for {tag, module} <- optional_dependencies, not Code.ensure_loaded?(module) do
+    {tag, true}
+  end
+
+if match?([_ | _], optional_excludes) do
+  IO.puts(
+    "Excluding tests that need an optional dependency that is not loaded: " <>
+      inspect(Keyword.keys(optional_excludes))
+  )
+end
+
 ExUnit.configure(
-  exclude: text_excludes ++ gain_map_excludes ++ s3_excludes,
+  exclude: text_excludes ++ gain_map_excludes ++ s3_excludes ++ optional_excludes,
   timeout: 120_000
 )
 

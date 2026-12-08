@@ -30,6 +30,8 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 
 * `Image.Palette.extract/2` errors carry an atom `:reason` (`:invalid_option` or `:no_opaque_pixels`) instead of the message string.
 
+* Compiling Image without the optional `:kino` dependency no longer warns that `Kino.SmartCell.register/1` is undefined. CI now also builds and tests without any optional dependency.
+
 * Errors from `Vix.Vips.Image` and `Vix.Vips.MutableImage` are wrapped in `Image.Error` like every other libvips error, so functions such as `Image.from_kino/2` no longer return a bare string.
 
 * `Image.crop/5` with a non-numeric width or height returns `:invalid_argument` instead of claiming the region is larger than the image, and an `Image.embed/4` offset that cannot fit returns an `Image.Error` instead of a bare string.

@@ -28,7 +28,7 @@ The `core.hooksPath` line is worth doing first. It enables `.githooks/pre-commit
 
 Every dependency marked `optional: true` in `mix.exs` is still fetched and compiled in this repository's own `dev` and `test` environments. `optional: true` only means a *consumer* of the published package may leave it out — the test suite here exercises all of them.
 
-That matters because large parts of the library are compiled conditionally. A module whose dependency is missing is not merely untested, it does not exist, and tests referring to it fail with `UndefinedFunctionError` rather than being skipped.
+That matters because large parts of the library are compiled conditionally. A module whose dependency is missing is not merely untested, it does not exist. Tests that need an optional dependency are therefore tagged with it, and `test/test_helper.exs` excludes them when it is not loaded; test files that need one throughout are defined only when it is. See "Testing without the optional dependencies" below.
 
 | Dependency | What it enables |
 |---|---|
@@ -48,15 +48,29 @@ The last row is not a mix dependency. Those three functions exist only when the 
 mix test
 ```
 
-`test/test_helper.exs` excludes the `:full` tag by default, since those tests are slow. Everything else runs.
+`test/test_helper.exs` decides what to exclude, and prints what it left out:
 
-CI additionally excludes four tags that depend on fonts or codecs that are awkward to install:
+* **Text rendering** — the `:text` and `:text_avatar` tests compare rendered text with reference images, so they run only with the fonts the references were made with: `PANGOCAIRO_BACKEND=fc FONTCONFIG_FILE=$PWD/test/support/fonts/fonts.conf mix test`. CI sets both.
+
+* **Gain maps** — the `:gain_map` tests run only when libvips was built with libuhdr, which the precompiled libvips is.
+
+* **S3 streaming** — the `:s3` tests run only with `--include s3`, as described below.
+
+* **Optional dependencies** — tests tagged `:nx`, `:video` (xav), `:kino`, `:plug` or `:s3` (ExAws) run only when that dependency is loaded.
+
+### Testing without the optional dependencies
+
+A consumer who adds only `:image` builds it without any optional dependency, and CI has a row that does the same. `mix test` has no flag for it, so compile without them first, in a build directory of its own so that the normal build is untouched:
 
 ```bash
-mix test --exclude text --exclude text_avatar --exclude video --exclude circular_gradient
+MIX_ENV=test MIX_BUILD_ROOT=_build_no_optional mix compile --no-optional-deps --warnings-as-errors
 ```
 
-Run that form if a font or codec you do not have is failing tests unrelated to your change.
+```bash
+MIX_ENV=test MIX_BUILD_ROOT=_build_no_optional mix test --no-compile --no-deps-check
+```
+
+A warning in the first command, such as a call to an optional module that is not guarded at compile time, is a defect a consumer would see too.
 
 ### The S3 streaming tests
 

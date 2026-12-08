@@ -20,6 +20,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
+* [x] **Test without optional dependencies** — a CI row compiles with `--no-optional-deps --warnings-as-errors` and runs the suite; tests needing Nx, xav, Kino, Plug or ExAws are tagged or guarded. 2026-12-08, 1.0.0.
+
 * [x] **`Vix.Vips.Image` and `MutableImage` errors wrapped** — `Image.Vips.Image` and `Image.Vips.MutableImage` proxies wrap libvips errors in `Image.Error`; a test fails if library code calls the fallible Vix functions directly. 2026-12-08, 1.0.0.
 
 * [x] **Atom error reasons** — every error `Image` builds itself has an atom `:reason` with the input in `:value`; only libvips messages are strings, and `raise Image.Error, "message"` keeps its string reason (user's choice). 2026-12-08, 1.0.0.

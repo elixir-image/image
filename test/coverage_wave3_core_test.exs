@@ -1,6 +1,10 @@
 defmodule Image.CoverageWave3.Core.Test do
   use ExUnit.Case, async: true
 
+  # Tests tagged `:video` call an optional dependency and are excluded when it
+  # is not loaded (see test_helper.exs).
+  @compile {:no_warn_undefined, [Image.Video]}
+
   alias Image.Math
   alias Image.Draw
 
@@ -133,6 +137,8 @@ defmodule Image.CoverageWave3.Core.Test do
   end
 
   describe "Image.Video gaps" do
+    @describetag :video
+
     setup do
       {:ok, video} = Image.Video.open("./test/support/video/video_sample.mp4")
       on_exit(fn -> Image.Video.close(video) end)
