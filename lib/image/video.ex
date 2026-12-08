@@ -501,14 +501,21 @@ if Image.xav_configured?() do
 
     * `{:ok, video}` on success, or
 
-    * `{:error, %Image.Error{}}`.
+    * `{:error, %Image.Error{reason: :invalid_option}}` for a negative
+      offset or an option other than exactly one of `:frame` and
+      `:millisecond`, or
+
+    * `{:error, %Image.Error{reason: :frame_out_of_range}}` for an
+      offset past the end of the video, or
+
+    * `{:error, %Image.Error{}}` if the seek fails.
 
     ### Example
 
         iex> {:ok, video} = Image.Video.open("./test/support/video/video_sample.mp4")
         iex> {:ok, _} = Image.Video.seek(video, frame: 0)
         iex> {:ok, _} = Image.Video.seek(video, millisecond: 1_000)
-        iex> {:error, %Image.Error{reason: :negative_offset}} = Image.Video.seek(video, frame: -1)
+        iex> {:error, %Image.Error{reason: :invalid_option}} = Image.Video.seek(video, frame: -1)
         iex> :ok
         :ok
 
@@ -546,18 +553,19 @@ if Image.xav_configured?() do
 
       {:error,
        %Image.Error{
-         reason: :negative_offset,
+         reason: :invalid_option,
          operation: :video_seek,
-         value: offset,
+         value: {unit, offset},
          message: message
        }}
     end
 
-    def seek(%__MODULE__{}, [{unit, _offset}]) when unit in [:frame, :millisecond] do
+    def seek(%__MODULE__{}, [{unit, offset}]) when unit in [:frame, :millisecond] do
       {:error,
        %Image.Error{
          reason: :frame_out_of_range,
          operation: :video_seek,
+         value: {unit, offset},
          message: "Offset for #{inspect(unit)} is too large"
        }}
     end
@@ -569,11 +577,22 @@ if Image.xav_configured?() do
 
       {:error,
        %Image.Error{
-         reason: :invalid_seek_options,
+         reason: :invalid_option,
          operation: :video_seek,
-         value: options,
+         value: seek_option_value(options),
          message: message
        }}
+    end
+
+    # A single unknown option is reported as `{key, value}`, as every other
+    # `:invalid_option` error is. A list of several, or none, has no one
+    # option to name, so the list is reported.
+    defp seek_option_value([{_key, _value} = option]) do
+      option
+    end
+
+    defp seek_option_value(options) do
+      options
     end
 
     @doc """
@@ -659,7 +678,7 @@ if Image.xav_configured?() do
         iex> {:ok, _image} = Image.Video.image_from_video(video)
         iex> {:ok, _image} = Image.Video.image_from_video(video, frame: 0)
         iex> {:ok, _image} = Image.Video.image_from_video(video, millisecond: 1_000)
-        iex> {:error, %Image.Error{reason: :negative_offset}} = Image.Video.image_from_video(video, frame: -1)
+        iex> {:error, %Image.Error{reason: :invalid_option}} = Image.Video.image_from_video(video, frame: -1)
         iex> {:error, %Image.Error{reason: :frame_out_of_range}} = Image.Video.image_from_video(video, frame: 500)
         iex> :ok
         :ok

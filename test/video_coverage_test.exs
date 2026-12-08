@@ -123,11 +123,25 @@ if Code.ensure_loaded?(Image.Video) do
       test "seek with invalid options returns an error" do
         video = open!()
 
-        assert {:error, %Image.Error{reason: :invalid_seek_options}} =
+        assert {:error, %Image.Error{reason: :invalid_option, value: [frame: 1, millisecond: 100]}} =
                  Image.Video.seek(video, frame: 1, millisecond: 100)
 
-        assert {:error, %Image.Error{reason: :invalid_seek_options}} =
+        assert {:error, %Image.Error{reason: :invalid_option, value: []}} =
                  Image.Video.seek(video, [])
+
+        assert {:error, %Image.Error{reason: :invalid_option, value: {:second, 1}}} =
+                 Image.Video.seek(video, second: 1)
+      end
+
+      test "seek with a negative or too large offset names the option" do
+        video = open!()
+
+        assert {:error,
+                %Image.Error{reason: :invalid_option, operation: :video_seek, value: {:frame, -1}}} =
+                 Image.Video.seek(video, frame: -1)
+
+        assert {:error, %Image.Error{reason: :frame_out_of_range, value: {:frame, 1_000_000}}} =
+                 Image.Video.seek(video, frame: 1_000_000)
       end
 
       test "seek! returns the video on success" do

@@ -18,6 +18,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
+* [x] **`:invalid_option` for the remaining option errors** — `Image.to_colorspace/3` and `Image.Video.seek/2` report bad options as `:invalid_option` with `{key, value}`. 2026-12-08, 1.0.0.
+
 * [x] **`:invalid_argument` for every positional argument** — the 20-odd per-argument reasons in `Image`, `Image.Blurhash`, `Image.Privacy`, `Image.Social` and `Image.to_ico/2` are one reason, with the argument in `:value`. 2026-12-08, 1.0.0.
 
 * [x] **EXIF and XMP extractors return tagged tuples** — `Image.Exif.extract_exif/1` and `Image.Xmp.extract_xmp/1` return `{:ok, map}` or an `Image.Error`, as `Image.Iptc.extract_iptc/1` does. 2026-12-08, 1.0.0.

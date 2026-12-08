@@ -10873,7 +10873,7 @@ defmodule Image do
          %Image.Error{
            message:
              "Unknown intent #{inspect(intent_atom)}; valid: #{inspect(Map.keys(intent_map))}",
-           reason: :invalid_intent,
+           reason: :invalid_option,
            operation: :to_colorspace,
            value: {:intent, intent_atom}
          }}
@@ -10882,7 +10882,7 @@ defmodule Image do
         {:error,
          %Image.Error{
            message: ":depth must be 8 or 16",
-           reason: :invalid_depth,
+           reason: :invalid_option,
            operation: :to_colorspace,
            value: {:depth, depth}
          }}

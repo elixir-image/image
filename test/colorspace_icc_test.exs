@@ -35,12 +35,12 @@ defmodule Image.Colorspace.ICC.Test do
     end
 
     test "rejects an unknown intent", %{hk: image} do
-      assert {:error, %Image.Error{reason: :invalid_intent}} =
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:intent, :bogus}}} =
                Image.to_colorspace(image, :srgb, intent: :bogus)
     end
 
     test "rejects an invalid depth", %{hk: image} do
-      assert {:error, %Image.Error{reason: :invalid_depth}} =
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:depth, 12}}} =
                Image.to_colorspace(image, :srgb, depth: 12)
     end
   end

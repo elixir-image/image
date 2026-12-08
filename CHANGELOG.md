@@ -18,6 +18,8 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 * A positional argument of the wrong type or out of range returns reason `:invalid_argument` with the argument in `:value`, replacing per-argument reasons such as `:invalid_scale`, `:invalid_factor`, `:invalid_image` and `:invalid_affine_matrix`.
 
+* `Image.to_colorspace/3`'s `:intent` and `:depth` and `Image.Video.seek/2`'s offsets return reason `:invalid_option` with `{key, value}`, replacing `:invalid_intent`, `:invalid_depth`, `:negative_offset` and `:invalid_seek_options`.
+
 * `Image.Exif.extract_exif/1` and `Image.Xmp.extract_xmp/1` return `{:ok, map}` or `{:error, %Image.Error{}}` (reasons `:invalid_exif` and `:invalid_xmp`), like `Image.Iptc.extract_iptc/1`; they returned a bare map or a bare atom.
 
 * `Image.new/3`'s `:interpretation` option is renamed `:colorspace`, matching `Image.colorspace/1` and `Image.to_colorspace/2`. `:interpretation` now returns an `:invalid_option` error.
