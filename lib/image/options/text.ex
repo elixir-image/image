@@ -399,16 +399,20 @@ defmodule Image.Options.Text do
        when is_integer(height) do
     {:error,
      %Image.Error{
-       message: ":width must be specified if :height is specified",
-       reason: ":width must be specified if :height is specified"
+       reason: :invalid_option,
+       operation: :text,
+       value: {:height, height},
+       message: ":width must be specified if :height is specified"
      }}
   end
 
   defp ensure_width_if_height_specified(%{height: height}) when is_integer(height) do
     {:error,
      %Image.Error{
-       message: ":width must be specified if :height is specified",
-       reason: ":width must be specified if :height is specified"
+       reason: :invalid_option,
+       operation: :text,
+       value: {:height, height},
+       message: ":width must be specified if :height is specified"
      }}
   end
 

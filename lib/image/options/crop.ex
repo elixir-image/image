@@ -125,9 +125,12 @@ defmodule Image.Options.Crop do
 
   @doc false
 
-  def normalize_box({w, h}, _left, _top, width, height) when w < width or h < height do
+  def normalize_box({w, h}, _left, _top, width, height)
+      when is_number(width) and is_number(height) and (w < width or h < height) do
     {:error,
      crop_error(
+       :crop_too_large,
+       {width, height},
        "Cannot define a crop region that is larger than the image. " <>
          "Image size is {#{inspect(w)}, #{inspect(h)}} but requested " <>
          "crop is {#{inspect(width)}, #{inspect(height)}}"
@@ -138,6 +141,8 @@ defmodule Image.Options.Crop do
       when is_integer(width) and is_integer(height) and (width < 1 or height < 1) do
     {:error,
      crop_error(
+       :invalid_argument,
+       {width, height},
        "Cannot define a crop region with negative sizes. " <>
          "Found width #{inspect(width)} and height #{inspect(height)}"
      )}
@@ -210,27 +215,29 @@ defmodule Image.Options.Crop do
 
   def normalize_box(_dims, _left, _top, width, _height)
       when not is_integer(width) and not is_positive_percent(width) do
-    {:error, size_error("width", width)}
+    {:error, size_error(:width, width)}
   end
 
   def normalize_box(_dims, _left, _top, _width, height)
       when not is_integer(height) and not is_positive_percent(height) do
-    {:error, size_error("height", height)}
+    {:error, size_error(:height, height)}
   end
 
   def normalize_box(_dims, left, _top, _width, _height)
       when not is_integer(left) and not is_positive_percent(left) do
-    {:error, location_error("left", left)}
+    {:error, location_error(:left, left)}
   end
 
   def normalize_box(_dims, _left, top, _width, _height)
       when not is_integer(top) and not is_positive_percent(top) do
-    {:error, location_error("top", top)}
+    {:error, location_error(:top, top)}
   end
 
   def normalize_box(_dims, left, top, width, height) do
     {:error,
      crop_error(
+       :invalid_argument,
+       {left, top, width, height},
        "Cannot define a crop region at position {#{inspect(left)}, #{inspect(top)}} " <>
          "with width #{inspect(width)} and height #{inspect(height)}"
      )}
@@ -238,6 +245,8 @@ defmodule Image.Options.Crop do
 
   defp size_error(dim, size) do
     crop_error(
+      :invalid_argument,
+      {dim, size},
       "#{dim} must be a percentage expressed as a float greater than 0.0 and " <>
         "less than or equal to 1.0. Found #{inspect(size)}"
     )
@@ -245,16 +254,25 @@ defmodule Image.Options.Crop do
 
   defp location_error(dim, size) do
     crop_error(
+      :invalid_argument,
+      {dim, size},
       "#{dim} must be a percentage expressed as a float between -1.0 and 1.0. " <>
         "Found #{inspect(size)}"
     )
   end
 
   defp invalid_crop(crop) do
-    crop_error("Invalid crop option #{inspect(crop)}. Valid values are #{inspect(@crop)}")
+    crop_error(
+      :invalid_option,
+      {:crop, crop},
+      "Invalid crop option #{inspect(crop)}. Valid values are #{inspect(@crop)}",
+      nil
+    )
   end
 
-  defp crop_error(message) do
-    %Image.Error{message: message, reason: message}
+  # The `:crop` option is shared with `Image.thumbnail/3`, so its error
+  # names no operation. The crop region errors come from `Image.crop/5`.
+  defp crop_error(reason, value, message, operation \\ :crop) do
+    %Image.Error{reason: reason, operation: operation, value: value, message: message}
   end
 end

@@ -119,8 +119,10 @@ defmodule Image.Options.Write do
       _other ->
         {:error,
          %Image.Error{
-           message: "The option :suffix must be provided. Example: suffix: \".jpg\"",
-           reason: "The option :suffix must be provided. Example: suffix: \".jpg\""
+           reason: :missing_option,
+           operation: :write,
+           value: :suffix,
+           message: "The option :suffix must be provided. Example: suffix: \".jpg\""
          }}
     end
   end
@@ -295,8 +297,10 @@ defmodule Image.Options.Write do
       {:halt,
        {:error,
         %Image.Error{
-          message: "The color profile #{inspect(profile)} is not known",
-          reason: "The color profile #{inspect(profile)} is not known"
+          reason: :unknown_icc_profile,
+          operation: :write,
+          value: profile,
+          message: "The color profile #{inspect(profile)} is not known"
         }}}
     end
   end
@@ -427,8 +431,10 @@ defmodule Image.Options.Write do
   defp merge_image_type_options(_options, suffix) do
     {:error,
      %Image.Error{
-       message: "Unknown image type #{inspect(suffix)}",
-       reason: "Unknown image type #{inspect(suffix)}"
+       reason: :unknown_image_type,
+       operation: :write,
+       value: suffix,
+       message: "Unknown image type #{inspect(suffix)}"
      }}
   end
 
@@ -505,6 +511,6 @@ defmodule Image.Options.Write do
       "Cannot determine the image type. The path has no file extension " <>
         "and no :suffix option was provided"
 
-    {:error, %Image.Error{message: message, reason: message}}
+    {:error, %Image.Error{reason: :unknown_image_type, operation: :write, message: message}}
   end
 end

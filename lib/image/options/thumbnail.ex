@@ -130,8 +130,10 @@ defmodule Image.Options.Thumbnail do
       {:halt,
        {:error,
         %Image.Error{
-          message: "The color profile #{inspect(profile)} is not known",
-          reason: "The color profile #{inspect(profile)} is not known"
+          reason: :unknown_icc_profile,
+          operation: :thumbnail,
+          value: profile,
+          message: "The color profile #{inspect(profile)} is not known"
         }}}
     end
   end
@@ -149,8 +151,10 @@ defmodule Image.Options.Thumbnail do
       {:halt,
        {:error,
         %Image.Error{
-          message: "The color profile #{inspect(profile)} is not known",
-          reason: "The color profile #{inspect(profile)} is not known"
+          reason: :unknown_icc_profile,
+          operation: :thumbnail,
+          value: profile,
+          message: "The color profile #{inspect(profile)} is not known"
         }}}
     end
   end
@@ -213,8 +217,10 @@ defmodule Image.Options.Thumbnail do
       _other ->
         {:error,
          %Image.Error{
-           message: "Invalid dimensions. Found #{inspect(dimensions)}",
-           reason: "Invalid dimensions. Found #{inspect(dimensions)}"
+           reason: :invalid_argument,
+           operation: :thumbnail,
+           value: dimensions,
+           message: "Invalid dimensions. Found #{inspect(dimensions)}"
          }}
     end
   end

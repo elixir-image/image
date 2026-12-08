@@ -121,8 +121,10 @@ defmodule Image.Options.Compose do
   def get_x(_image, _prev_x, _prev_width, x, _dx, _baseline) do
     {:error,
      %Image.Error{
-       message: "Invalid value for :x, found #{inspect(x)}",
-       reason: "Invalid value for :x, found #{inspect(x)}"
+       reason: :invalid_option,
+       operation: :compose,
+       value: {:x, x},
+       message: "Invalid value for :x, found #{inspect(x)}"
      }}
   end
 
@@ -174,8 +176,10 @@ defmodule Image.Options.Compose do
   def get_y(_image, _prev_y, _prev_height, y, _dy, _baseline) do
     {:error,
      %Image.Error{
-       message: "Invalid value for :y, found #{inspect(y)}",
-       reason: "Invalid value for :y, found #{inspect(y)}"
+       reason: :invalid_option,
+       operation: :compose,
+       value: {:y, y},
+       message: "Invalid value for :y, found #{inspect(y)}"
      }}
   end
 

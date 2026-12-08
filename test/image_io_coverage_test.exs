@@ -235,7 +235,12 @@ defmodule Image.IoCoverageTest do
     test "returns an error for an unknown suffix", %{image: image, dir: dir} do
       path = Temp.path!(suffix: ".bogus", basedir: dir)
 
-      assert {:error, %Image.Error{message: "Unknown image type \".bogus\""}} =
+      assert {:error,
+              %Image.Error{
+                reason: :unknown_image_type,
+                value: ".bogus",
+                message: "Unknown image type \".bogus\""
+              }} =
                Image.write(image, path)
     end
 
@@ -302,7 +307,9 @@ defmodule Image.IoCoverageTest do
     end
 
     test "writing to memory requires a suffix", %{image: image} do
-      assert {:error, %Image.Error{message: message}} = Image.write(image, :memory, [])
+      assert {:error, %Image.Error{reason: :missing_option, value: :suffix, message: message}} =
+               Image.write(image, :memory, [])
+
       assert message =~ ":suffix must be provided"
     end
 

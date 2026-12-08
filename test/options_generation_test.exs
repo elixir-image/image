@@ -300,7 +300,7 @@ defmodule Image.Options.Generation.Test do
     end
 
     test "with a :font_file that does not exist", %{image: image} do
-      assert {:error, %Image.Error{message: message}} =
+      assert {:error, %Image.Error{reason: :enoent, path: "/no/such/font.ttf", message: message}} =
                Image.meme(image, "Headline", font_file: "/no/such/font.ttf")
 
       assert message =~ "could not be found"

@@ -208,22 +208,33 @@ defmodule Image.Options.BlurEffects.Test do
     end
 
     test "when :black_point is not less than :white_point", %{image: image} do
-      assert {:error, %Image.Error{message: message}} =
-               Image.apply_tone_curve(image, black_point: 50, white_point: 50)
+      assert {:error,
+              %Image.Error{
+                reason: :invalid_option,
+                operation: :apply_tone_curve,
+                value: [black_point: 50, white_point: 50],
+                message: message
+              }} = Image.apply_tone_curve(image, black_point: 50, white_point: 50)
 
       assert message =~ "White_point must be greater than black_point"
     end
 
     test "when :shadow_point is not less than :mid_point", %{image: image} do
-      assert {:error, %Image.Error{message: message}} =
-               Image.apply_tone_curve(image, shadow_point: 0.5, mid_point: 0.5)
+      assert {:error,
+              %Image.Error{reason: :invalid_option, value: [shadow_point: 0.5, mid_point: 0.5]} =
+                error} = Image.apply_tone_curve(image, shadow_point: 0.5, mid_point: 0.5)
+
+      message = Exception.message(error)
 
       assert message =~ "Mid_point must be greater than shadow_point"
     end
 
     test "when :mid_point is not less than :highlight_point", %{image: image} do
-      assert {:error, %Image.Error{message: message}} =
-               Image.apply_tone_curve(image, mid_point: 0.9, highlight_point: 0.8)
+      assert {:error,
+              %Image.Error{reason: :invalid_option, value: [mid_point: 0.9, highlight_point: 0.8]} =
+                error} = Image.apply_tone_curve(image, mid_point: 0.9, highlight_point: 0.8)
+
+      message = Exception.message(error)
 
       assert message =~ "Highlight_point must be greater than mid_point"
     end

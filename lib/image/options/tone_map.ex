@@ -81,22 +81,28 @@ defmodule Image.Options.ToneCurve do
           options[:black_point] >= options[:white_point] ->
             {:error,
              %Image.Error{
-               message: "White_point must be greater than black_point",
-               reason: "White_point must be greater than black_point"
+               reason: :invalid_option,
+               operation: :apply_tone_curve,
+               value: [black_point: options[:black_point], white_point: options[:white_point]],
+               message: "White_point must be greater than black_point"
              }}
 
           options[:shadow_point] >= options[:mid_point] ->
             {:error,
              %Image.Error{
-               message: "Mid_point must be greater than shadow_point",
-               reason: "Mid_point must be greater than shadow_point"
+               reason: :invalid_option,
+               operation: :apply_tone_curve,
+               value: [shadow_point: options[:shadow_point], mid_point: options[:mid_point]],
+               message: "Mid_point must be greater than shadow_point"
              }}
 
           options[:mid_point] >= options[:highlight_point] ->
             {:error,
              %Image.Error{
-               message: "Highlight_point must be greater than mid_point",
-               reason: "Highlight_point must be greater than mid_point"
+               reason: :invalid_option,
+               operation: :apply_tone_curve,
+               value: [mid_point: options[:mid_point], highlight_point: options[:highlight_point]],
+               message: "Highlight_point must be greater than mid_point"
              }}
 
           {} ->

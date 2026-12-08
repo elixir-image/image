@@ -67,13 +67,15 @@ defmodule Image.Options.Blurhash do
 
   defp validate_image_bands(3), do: :ok
 
-  defp validate_image_bands(n),
-    do:
-      {:error,
-       %Image.Error{
-         message: "Image must have 3 bands. Found #{inspect(n)} bands in the image",
-         reason: "Image must have 3 bands. Found #{inspect(n)} bands in the image"
-       }}
+  defp validate_image_bands(n) do
+    {:error,
+     %Image.Error{
+       reason: :wrong_band_count,
+       operation: :blurhash,
+       value: n,
+       message: "Image must have 3 bands. Found #{inspect(n)} bands in the image"
+     }}
+  end
 
   defp validate_option({:x_components, x_components}, options) when x_components in 1..9 do
     {:cont, options}

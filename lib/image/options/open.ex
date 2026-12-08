@@ -205,11 +205,16 @@ defmodule Image.Options.Open do
     }
   end
 
-  defp invalid_autorotate_option(_option) do
+  defp invalid_autorotate_option(rotate) do
     message =
       "Autorotate is no longer a supported option. " <>
         "Call `Image.autorotate/1` after opening the image instead."
 
-    %Image.Error{message: message, reason: message}
+    %Image.Error{
+      reason: :invalid_option,
+      operation: :open,
+      value: {:autorotate, rotate},
+      message: message
+    }
   end
 end

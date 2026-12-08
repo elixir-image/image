@@ -158,7 +158,7 @@ defmodule Image.Options.Meme do
 
   defp no_such_font_file(file) do
     message = "Font file #{inspect(file)} could not be found"
-    %Image.Error{message: message, reason: message, path: file}
+    %Image.Error{reason: :enoent, operation: :meme, path: file, message: message}
   end
 
   defp default_options(image) do

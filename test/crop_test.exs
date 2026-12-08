@@ -60,10 +60,20 @@ defmodule Image.Crop.Test do
     assert {:error, %Image.Error{reason: "operation build:" <> _, operation: :extract_area}} =
              Image.crop(image, 0.5, 0.5, 0.5, 0.6)
 
-    assert {:error, %Image.Error{message: "width must be a percentage" <> _}} =
+    assert {:error,
+            %Image.Error{
+              reason: :invalid_argument,
+              value: {:width, -0.5},
+              message: "width must be a percentage" <> _
+            }} =
              Image.crop(image, 0.5, 0.5, -0.5, 0.6)
 
-    assert {:error, %Image.Error{message: "height must be a percentage" <> _}} =
+    assert {:error,
+            %Image.Error{
+              reason: :invalid_argument,
+              value: {:height, -0.6},
+              message: "height must be a percentage" <> _
+            }} =
              Image.crop(image, 0.5, 0.5, 0.5, -0.6)
   end
 

@@ -71,7 +71,9 @@ defmodule Image.Options.Geometry.Test do
     end
 
     test "with invalid string dimensions", %{image: image} do
-      assert {:error, %Image.Error{message: message}} = Image.thumbnail(image, "axb")
+      assert {:error, %Image.Error{reason: :invalid_argument, value: "axb", message: message}} =
+               Image.thumbnail(image, "axb")
+
       assert message =~ "Invalid dimensions"
     end
 
@@ -186,7 +188,9 @@ defmodule Image.Options.Geometry.Test do
     end
 
     test "with a crop region larger than the image", %{image: image} do
-      assert {:error, %Image.Error{message: message}} = Image.crop(image, 0, 0, 100, 100)
+      assert {:error, %Image.Error{reason: :crop_too_large, value: {100, 100}, message: message}} =
+               Image.crop(image, 0, 0, 100, 100)
+
       assert message =~ "larger than the image"
     end
 
@@ -518,14 +522,14 @@ defmodule Image.Options.Geometry.Test do
     end
 
     test "composition list with an invalid :x", %{base: base, overlay: overlay} do
-      assert {:error, %Image.Error{message: message}} =
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:x, :bogus}, message: message}} =
                Image.compose(base, [{overlay, x: :bogus, y: 10}])
 
       assert message =~ "Invalid value for :x"
     end
 
     test "composition list with an invalid :y", %{base: base, overlay: overlay} do
-      assert {:error, %Image.Error{message: message}} =
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:y, :bogus}, message: message}} =
                Image.compose(base, [{overlay, x: 10, y: :bogus}])
 
       assert message =~ "Invalid value for :y"

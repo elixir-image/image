@@ -12,7 +12,7 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 
 * `Image.opacity/2` and `Image.opacity!/2`, deprecated since 0.73.0, are removed. Use `Image.multiply_alpha/2` and `Image.multiply_alpha!/2`.
 
-* Errors in `Image` that carried their message as a string `:reason` now carry an atom (`:invalid_argument`, `:invalid_option`, `:no_alpha_band`, `:invalid_quadrilateral` and others), with the offending input in `:value`.
+* Errors in `Image` and the option validators that carried their message as a string `:reason` now carry an atom (`:invalid_argument`, `:invalid_option`, `:no_alpha_band`, `:unknown_icc_profile` and others), with the offending input in `:value`.
 
 * `Image.Scholar` (including `unique_colors/1` and `unique_color_count/1`) and the Nx-only `Image.Color` are removed, and the `:scholar` dependency with them. `Image.Palette.extract/2` no longer takes `:max_pixels`.
 
@@ -29,6 +29,8 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 * A perspective quadrilateral with three corners on one line returns `{:error, %Image.Error{reason: :degenerate_quadrilateral}}` instead of a meaningless image.
 
 * `Image.Palette.extract/2` errors carry an atom `:reason` (`:invalid_option` or `:no_opaque_pixels`) instead of the message string.
+
+* `Image.crop/5` with a non-numeric width or height returns `:invalid_argument` instead of claiming the region is larger than the image, and an `Image.embed/4` offset that cannot fit returns an `Image.Error` instead of a bare string.
 
 * `Image.delta_e/3`, `Image.to_nx/2`, `Image.from_nx/1` and `Image.from_evision/1` errors carry an atom `:reason` (`:invalid_argument`, `:invalid_option` or `:invalid_tensor_shape`) with the offending input in `:value`.
 
