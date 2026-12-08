@@ -71,7 +71,7 @@ defmodule Image.Options.Blurhash do
     {:error,
      %Image.Error{
        reason: :wrong_band_count,
-       operation: :blurhash,
+       operation: :blurhash_encode,
        value: n,
        message: "Image must have 3 bands. Found #{inspect(n)} bands in the image"
      }}

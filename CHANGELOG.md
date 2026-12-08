@@ -12,13 +12,13 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 * `Image.opacity/2` and `Image.opacity!/2`, deprecated since 0.73.0, are removed. Use `Image.multiply_alpha/2` and `Image.multiply_alpha!/2`.
 
-* Errors that carried their message as a string `:reason` now carry an atom (`:invalid_argument`, `:invalid_option`, `:unknown_blend_mode`, `:invalid_polygon` and others), with the offending input in `:value`. Only libvips messages remain strings.
+* Errors that carried their message as a string `:reason` now carry an atom (`:invalid_argument`, `:invalid_option`, `:unknown_blend_mode`, `:invalid_polygon` and others), with the offending input in `:value`. Only libvips and eVision messages remain strings.
 
 * The `Image: transform` Livebook smart cell (`Image.SmartCell.Transform`), added in 0.74.0, moves to the `kino_image` package. `Image.Kino` stays.
 
 * `Image.Scholar` (including `unique_colors/1` and `unique_color_count/1`) and the Nx-only `Image.Color` are removed, and the `:scholar` dependency with them. `Image.Palette.extract/2` no longer takes `:max_pixels`.
 
-* A positional argument of the wrong type or out of range returns reason `:invalid_argument` with the argument in `:value`, replacing per-argument reasons such as `:invalid_scale`, `:invalid_factor`, `:invalid_image` and `:invalid_affine_matrix`.
+* A positional argument that Image validates and rejects returns reason `:invalid_argument`, replacing per-argument reasons such as `:invalid_scale`, `:invalid_factor`, `:invalid_image` and `:invalid_affine_matrix`. Colors, opacities, backgrounds, matrices, polygons and blurhash strings keep their own reasons, such as `:invalid_color`.
 
 * `Image.to_colorspace/3`'s `:intent` and `:depth` and `Image.Video.seek/2`'s offsets return reason `:invalid_option` with `{key, value}`, replacing `:invalid_intent`, `:invalid_depth`, `:negative_offset` and `:invalid_seek_options`.
 
@@ -27,6 +27,8 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 * `Image.new/3`'s `:interpretation` option is renamed `:colorspace`, matching `Image.colorspace/1` and `Image.to_colorspace/2`. `:interpretation` now returns an `:invalid_option` error.
 
 ### Added
+
+* `Image.ColorHistogram` bins an image's colours into a weighted Oklab point set in one libvips pass. It is the first step of `Image.Palette.extract/2`, `Image.k_means/2` and `Image.reduce_colors/2`.
 
 * `Image.Pixel` converts colors for images in OKLab, OKLCh, XYZ, Yxy, CMC and LabQ, so background, fill and drawing colors work in every libvips color space. `Image.compare/3` scales their difference masks by each space's own range.
 
@@ -54,7 +56,7 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 * Using Image as a path or git dependency on OTP 26 no longer fails with `Unknown dependency json_polyfill`. On OTP 26, add `json_polyfill` to the application's own dependencies, as the README describes.
 
-* `Image.ColorHistogram.from_image/1`, `Image.k_means/2`, `Image.Palette.extract/2` and the gain map transforms return an `Image.Error` for a libvips failure, such as a truncated image, rather than a bare string.
+* The gain map transforms return an `Image.Error` for a libvips failure rather than a bare string.
 
 * `Image.from_req_stream/2` receives only Req's messages for its response, leaving the caller's other messages in the mailbox, instead of raising on one. A non-200 status or failed request now returns `:http_error` or `:request_failed` instead of a loader error.
 
@@ -62,13 +64,13 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 * `Image.Draw.mask/5` is documented correctly (`0` leaves the image unchanged, `255` paints the color) and its `@spec` returns the image it actually returns.
 
-* Every error `Image` builds names the function that was called in `:operation`. A shared validator such as `Image.Pixel.to_pixel/3` names itself when called directly, and the calling function otherwise.
+* Every error `Image` builds names the function that was called in `:operation`, including one that delegates (`Image.center_crop/3` names `:center_crop`, not `:crop`). A shared validator such as `Image.Pixel.to_pixel/3` names itself only when called directly; a libvips failure names the libvips operation, such as `:hist_find_indexed`.
 
 * `Image.YUV.new_from_file/6`, `Image.YUV.write_to_file/5` and `Image.from_kino/2` return an `Image.Error` for a file error instead of a bare atom such as `:enoent`.
 
 * `Image.dominant_color/2` reports an unknown `:method` as an `:invalid_option` error with an atom reason; the reason was the message string.
 
-* Every `:invalid_option` error names the function that was called in `:operation` and holds `{key, value}` in `:value`. Several options modules, `Image.Draw`, `Image.Shape` and `Image.Text` left `:operation` as `nil` or held only the value.
+* Every `:invalid_option` error names the function that was called in `:operation` and holds `{key, value}` in `:value`. Several options modules, `Image.Draw`, `Image.Shape`, `Image.Text` and `Image.k_means/2` left `:operation` as `nil` or held only the value.
 
 * `Image.if_then_else/4` with two colors and a one-band mask returns an sRGB image in those colors again (green, not grey), with alpha when either color has one. Numbers such as `255` and `0` still give a one-band image.
 

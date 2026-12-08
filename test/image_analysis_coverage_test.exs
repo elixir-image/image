@@ -233,7 +233,7 @@ defmodule Image.AnalysisCoverageTest do
               %Image.Error{
                 reason: :invalid_option,
                 operation: :reduce_colors,
-                value: [:unknown_option]
+                value: {:unknown_option, true}
               }} = Image.reduce_colors(image, unknown_option: true)
     end
 

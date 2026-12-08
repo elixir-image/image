@@ -140,6 +140,90 @@ defmodule Image.ErrorOperationTest do
     end
   end
 
+  describe "a function that delegates names itself, not the function it calls" do
+    test "Image.center_crop/3", %{image: image} do
+      assert {:error, %Image.Error{reason: :crop_too_large, operation: :center_crop}} =
+               Image.center_crop(image, 100, 100)
+    end
+
+    test "Image.find_trim/2 and Image.trim/2", %{image: image} do
+      assert {:error, %Image.Error{reason: :nothing_to_trim, operation: :find_trim}} =
+               Image.find_trim(image)
+
+      assert {:error, %Image.Error{reason: :invalid_option, operation: :find_trim}} =
+               Image.find_trim(image, background: "not a color")
+
+      assert {:error, %Image.Error{reason: :nothing_to_trim, operation: :trim}} =
+               Image.trim(image)
+    end
+
+    test "Image.replace_color/2", %{image: image} do
+      assert {:error, %Image.Error{reason: :invalid_option, operation: :replace_color}} =
+               Image.replace_color(image, color: "not a color")
+    end
+
+    test "Image.shear/4 and Image.translate/4", %{image: image} do
+      assert {:error, %Image.Error{reason: :invalid_option, operation: :shear}} =
+               Image.shear(image, 0.1, 0.1, bogus: 1)
+
+      assert {:error, %Image.Error{reason: :invalid_option, operation: :translate}} =
+               Image.translate(image, 1, 1, bogus: 1)
+    end
+
+    test "Image.with_band_format/3", %{image: image} do
+      assert {:error, %Image.Error{reason: :unknown_band_format, operation: :with_band_format}} =
+               Image.with_band_format(image, :nope, &{:ok, &1})
+    end
+
+    test "Image.Histogram.as_image/2", %{image: image} do
+      assert {:error, %Image.Error{reason: :invalid_option, operation: :histogram_as_image}} =
+               Image.Histogram.as_image(image, bogus: 1)
+    end
+
+    test "Image.Text background functions", %{image: image} do
+      assert {:error, %Image.Error{operation: :add_background}} =
+               Image.Text.add_background(image, background_fill_color: "not a color")
+
+      assert {:error, %Image.Error{operation: :add_background_padding}} =
+               Image.Text.add_background_padding(image, background_fill_color: "not a color")
+
+      assert {:error, %Image.Error{operation: :add_background_border}} =
+               Image.Text.add_background_border(image, bogus: 1)
+    end
+
+    test "Image.BackgroundColor.resolve/2", %{image: image} do
+      assert {:error, %Image.Error{reason: :invalid_color, operation: :resolve}} =
+               Image.BackgroundColor.resolve(image, "not a color")
+
+      assert {:error, %Image.Error{reason: :invalid_background, operation: :resolve}} =
+               Image.BackgroundColor.resolve(image, {:red, bogus: 1})
+    end
+
+    test "Image.Blurhash.encode/2" do
+      assert {:error, %Image.Error{reason: :wrong_band_count, operation: :blurhash_encode}} =
+               Image.Blurhash.encode(Image.new!(4, 4, bands: 4))
+    end
+
+    test "Image.k_means/2 and Image.reduce_colors/2 report an unknown option as {key, value}",
+         %{image: image} do
+      assert {:error, %Image.Error{operation: :k_means, value: {:bogus, 1}}} =
+               Image.k_means(image, bogus: 1)
+
+      assert {:error, %Image.Error{operation: :reduce_colors, value: {:bogus, 1}}} =
+               Image.reduce_colors(image, bogus: 1)
+    end
+
+    @tag :video
+    test "Image.Video.image_from_video/2" do
+      {:ok, video} = Image.Video.open("./test/support/video/video_sample.mp4")
+
+      assert {:error, %Image.Error{operation: :image_from_video}} =
+               Image.Video.image_from_video(video, frame: -1)
+
+      Image.Video.close(video)
+    end
+  end
+
   describe "Image.YUV" do
     test "decode/4 with too little data" do
       assert {:error, %Image.Error{reason: :invalid_yuv_data, operation: :yuv_decode}} =

@@ -709,7 +709,9 @@ if Image.xav_configured?() do
     end
 
     def image_from_video(%__MODULE__{} = video, options) do
-      with {:ok, video} <- seek(video, options) do
+      sought = seek(video, options)
+
+      with {:ok, video} <- Image.Error.put_operation(sought, :image_from_video) do
         image_from_video(video, [])
       end
     end

@@ -14,6 +14,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
+* [x] **CHANGELOG accuracy** — delegating functions name themselves in `:operation`, `k_means` option errors hold `{key, value}`, and the CHANGELOG claims and `Image.ColorHistogram` entry are corrected. 2026-12-08, 1.0.0.
+
 * [x] **Specs match returns** — `Image.Draw` specs, `dhash/2` bitstring hashes in `hamming_distance/3`, `preview/1`, eVision errors, and bang-function Returns docs. 2026-12-08, 1.0.0.
 
 * [x] **Dependency floors tested** — floors raised to versions that pass (req 0.5.11, plug 1.15, nx 0.12.1, phoenix_html 2.14), a CI row runs them on Elixir 1.17 / OTP 26, `rustler` removed. 2026-12-08, 1.0.0.

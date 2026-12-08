@@ -55,7 +55,13 @@ defmodule Image.BackgroundColor do
 
   """
   @spec resolve(Vimage.t(), spec()) :: {:ok, [number()]} | {:error, Image.Error.t()}
-  def resolve(%Vimage{} = image, :average) do
+  def resolve(%Vimage{} = image, spec) do
+    image
+    |> do_resolve(spec)
+    |> Image.Error.put_operation(:resolve)
+  end
+
+  defp do_resolve(%Vimage{} = image, :average) do
     case Image.average(image) do
       # The average has no alpha component, so an opaque one is appended when
       # the image has alpha.
@@ -69,14 +75,14 @@ defmodule Image.BackgroundColor do
 
   # The wrapped `{spec, opacity: opacity}` form: resolve the color part like any
   # other spec, then set the alpha component directly.
-  def resolve(%Vimage{} = image, {spec, opts}) when is_list(opts) do
+  defp do_resolve(%Vimage{} = image, {spec, opts}) when is_list(opts) do
     with {:ok, opacity} <- fetch_opacity(spec, opts),
-         {:ok, pixel} <- resolve(image, spec) do
+         {:ok, pixel} <- do_resolve(image, spec) do
       Pixel.put_alpha(pixel, image, opacity)
     end
   end
 
-  def resolve(%Vimage{} = image, color) do
+  defp do_resolve(%Vimage{} = image, color) do
     case Pixel.to_pixel(image, color) do
       {:ok, pixel} ->
         {:ok, pixel}
@@ -98,7 +104,7 @@ defmodule Image.BackgroundColor do
     {:error,
      %Image.Error{
        reason: :invalid_background,
-       operation: :resolve_background,
+       operation: :resolve,
        value: {spec, opts},
        message:
          "Invalid background color #{inspect({spec, opts})}: " <>

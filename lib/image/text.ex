@@ -893,9 +893,12 @@ defmodule Image.Text do
   def add_background(image, options \\ [])
 
   def add_background(%Vimage{} = image, options) when is_list(options) do
-    with {:ok, options} <- Options.Text.validate_options(options) do
-      add_background(image, options)
-    end
+    result =
+      with {:ok, options} <- Options.Text.validate_options(options) do
+        add_background(image, options)
+      end
+
+    Image.Error.put_operation(result, :add_background)
   end
 
   def add_background(%Vimage{} = image, %{background_fill_color: :none} = _options) do
@@ -1020,9 +1023,12 @@ defmodule Image.Text do
   def add_background_padding(image, options \\ [])
 
   def add_background_padding(%Vimage{} = image, options) when is_list(options) do
-    with {:ok, options} <- Options.Text.validate_options(options) do
-      add_background_padding(image, options)
-    end
+    result =
+      with {:ok, options} <- Options.Text.validate_options(options) do
+        add_background_padding(image, options)
+      end
+
+    Image.Error.put_operation(result, :add_background_padding)
   end
 
   def add_background_padding(%Vimage{} = image, %{} = options) do
@@ -1193,9 +1199,12 @@ defmodule Image.Text do
   def add_background_border(image, options \\ [])
 
   def add_background_border(%Vimage{} = image, options) when is_list(options) do
-    with {:ok, options} <- Options.Text.validate_options(options) do
-      add_background_border(image, options)
-    end
+    result =
+      with {:ok, options} <- Options.Text.validate_options(options) do
+        add_background_border(image, options)
+      end
+
+    Image.Error.put_operation(result, :add_background_border)
   end
 
   def add_background_border(image, %{background_stroke_color: :none} = _options) do

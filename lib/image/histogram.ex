@@ -254,10 +254,12 @@ defmodule Image.Histogram do
           {:ok, Vimage.t()} | {:error, Image.error()}
 
   def as_image(%Vimage{} = image, options \\ []) do
-    case as_svg(image, options) do
-      {:ok, svg} -> Image.from_svg(svg)
-      {:error, reason} -> {:error, reason}
-    end
+    result =
+      with {:ok, svg} <- as_svg(image, options) do
+        Image.from_svg(svg)
+      end
+
+    Image.Error.put_operation(result, :histogram_as_image)
   end
 
   @doc """

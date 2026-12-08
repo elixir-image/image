@@ -24,7 +24,7 @@ defmodule Image.Options.ErrorReasonsTest do
   test "a blurhash of an image that is not three bands" do
     image = Image.new!(4, 4, color: [1, 2, 3, 255])
 
-    assert {:error, %Image.Error{reason: :wrong_band_count, operation: :blurhash, value: 4}} =
+    assert {:error, %Image.Error{reason: :wrong_band_count, operation: :blurhash_encode, value: 4}} =
              Image.Blurhash.encode(image)
   end
 

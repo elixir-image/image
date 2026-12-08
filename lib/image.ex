@@ -6616,7 +6616,9 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
 
   def center_crop(%Vimage{} = image, width, height) do
-    crop(image, :center, :middle, width, height)
+    image
+    |> crop(:center, :middle, width, height)
+    |> Image.Error.put_operation(:center_crop)
   end
 
   @doc """
@@ -6634,8 +6636,7 @@ defmodule Image do
 
   * `height` is the width of area remaining as a
     positive integer or float in the range `0.0..1.0`.
-    If `height` is an integer it is the absolute number.
-
+    If `height` is an integer it is the absolute number
     of pixels. If `height` is a float it is the fraction
     of the original image height.
 
@@ -6960,7 +6961,8 @@ defmodule Image do
 
     with {:ok, to_color} <-
            Image.Error.put_operation(Pixel.to_pixel(image, to_color), :replace_color),
-         {:ok, chroma_mask} <- chroma_mask(image, options),
+         chroma_mask = chroma_mask(image, options),
+         {:ok, chroma_mask} <- Image.Error.put_operation(chroma_mask, :replace_color),
          {:ok, inverted} <- Operation.invert(chroma_mask),
          {:ok, blend} <- if_then_else(inverted, to_color, image, blend: blend) do
       Operation.copy(blend, xres: xres, yres: yres)
@@ -7124,7 +7126,7 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
 
   def trim(%Vimage{} = image, options \\ []) do
-    case find_trim(image, options) do
+    case do_find_trim(image, options) do
       {:ok, {left, top, width, height}} ->
         crop(image, left, top, width, height)
 
@@ -7252,6 +7254,13 @@ defmodule Image do
           {:ok, bounding_box()} | {:error, error()}
 
   def find_trim(%Vimage{} = image, options \\ []) do
+    image
+    |> do_find_trim(options)
+    |> Image.Error.put_operation(:find_trim)
+  end
+
+  # Shared with trim/2, whose errors name :trim.
+  defp do_find_trim(image, options) do
     case Keyword.pop(options, :background) do
       {:alpha, other_options} ->
         find_trim_to_alpha(image, other_options)
@@ -10326,19 +10335,23 @@ defmodule Image do
   end
 
   defp validate_fit_options(fit_options, count, operation) do
-    case Keyword.validate(fit_options, @k_means_fit_options) do
-      {:ok, fit_options} ->
+    case Enum.find(fit_options, &unknown_fit_option?/1) do
+      nil ->
         {:ok, count, fit_options}
 
-      {:error, unknown} ->
+      {key, value} ->
         {:error,
          %Image.Error{
            reason: :invalid_option,
            operation: operation,
-           value: unknown,
-           message: "Unknown options #{inspect(unknown)}"
+           value: {key, value},
+           message: "Unknown option #{inspect(key)}"
          }}
     end
+  end
+
+  defp unknown_fit_option?({key, _value}) do
+    key not in @k_means_fit_options
   end
 
   defp clusters_to_pixels(clusters, target) do
@@ -14111,7 +14124,9 @@ defmodule Image do
 
   def translate(%Vimage{} = image, dx, dy, options)
       when is_number(dx) and is_number(dy) do
-    affine(image, [1, 0, 0, 1], Keyword.merge(options, idx: dx, idy: dy))
+    image
+    |> affine([1, 0, 0, 1], Keyword.merge(options, idx: dx, idy: dy))
+    |> Image.Error.put_operation(:translate)
   end
 
   def translate(%Vimage{} = _image, dx, dy, _options) do
@@ -14230,7 +14245,9 @@ defmodule Image do
 
   def shear(%Vimage{} = image, sx, sy, options)
       when is_number(sx) and is_number(sy) do
-    affine(image, [1, sx, sy, 1], options)
+    image
+    |> affine([1, sx, sy, 1], options)
+    |> Image.Error.put_operation(:shear)
   end
 
   def shear(%Vimage{} = _image, sx, sy, _options) do
@@ -16870,13 +16887,20 @@ defmodule Image do
 
   def with_band_format(image, band_format, fun) do
     original_band_format = band_format(image)
+    converted = cast(image, band_format)
 
-    with {:ok, converted} <- cast(image, band_format) do
+    with {:ok, converted} <- Image.Error.put_operation(converted, :with_band_format) do
       case fun.(converted) do
-        {:ok, image} -> cast(image, original_band_format)
+        {:ok, image} -> cast_back(image, original_band_format)
         other -> other
       end
     end
+  end
+
+  defp cast_back(image, original_band_format) do
+    image
+    |> cast(original_band_format)
+    |> Image.Error.put_operation(:with_band_format)
   end
 
   @doc """

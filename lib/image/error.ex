@@ -14,13 +14,14 @@ defmodule Image.Error do
   * `:reason` — a structured discriminator. Every error `Image` raises
     or returns itself has an atom reason (`:enoent`, `:invalid_option`,
     `:invalid_color`, …). The reason is a binary only when the error is
-    a libvips message, which has no structured form. A parameterised
+    a libvips or eVision message, which has no structured form. A parameterised
     error keeps its parameter in `:value` rather than in `:reason`, so
     the reason stays a single atom to match on.
 
-  * `:operation` — the high-level `Image` function that failed
-    (e.g. `:open`, `:write`, `:resize`, `:draw_rect`), or `nil` if
-    not known.
+  * `:operation` — the `Image` function that was called (e.g. `:open`,
+    `:write`, `:resize`), or the libvips operation that failed (e.g.
+    `:hist_find_indexed`) for a libvips failure a function passes on,
+    or `nil` when not known.
 
   * `:path` — the file system path involved, when applicable.
 
@@ -43,7 +44,7 @@ defmodule Image.Error do
         {:error, %Image.Error{} = err} -> raise err
       end
 
-  A reason that is a binary is a libvips message. Those messages are
+  A reason that is a binary is a libvips or eVision message. Those messages are
   not stable enough to match on, so let them fall through to a
   catch-all clause.
 
