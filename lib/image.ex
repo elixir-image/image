@@ -9532,25 +9532,26 @@ defmodule Image do
   # Find the max position.  Thanks to @akash-akya for the assist.
 
   defp dominant_color_alpha(image, bins, count) do
-    alpha_black_pixel_count =
-      alpha_black_pixel_count(image[-1])
-
-    with {:ok, flattened} <- flatten(image),
+    with {:ok, alpha_black_pixel_count} <- alpha_black_pixel_count(image[-1]),
+         {:ok, flattened} <- flatten(image),
          {:ok, histogram} <- Operation.hist_find_ndim(flattened, bins: bins),
          {:ok, [black | remaining_pixels]} <- Operation.getpoint(histogram, 0, 0),
          pixel = [max(black - alpha_black_pixel_count, 0) | remaining_pixels],
          {:ok, histogram} <-
-           Image.mutate(histogram, &Image.Vips.MutableOperation.draw_rect!(&1, pixel, 0, 0, 1, 1)),
+           Image.mutate(histogram, &Image.Vips.MutableOperation.draw_rect(&1, pixel, 0, 0, 1, 1)),
          {:ok, unfolded} <- Operation.bandunfold(histogram) do
       find_maximum(unfolded, bins, count)
     end
   end
 
   defp find_maximum(histogram, bins, count) do
-    bin_size = @max_rgb_band_value / bins
+    with {:ok, {_c, maxima}} <- Operation.max(histogram, size: count) do
+      dominant_colors(maxima, bins)
+    end
+  end
 
-    {_c, %{"out-array": v, "x-array": x, "y-array": y}} =
-      Operation.max!(histogram, size: count)
+  defp dominant_colors(%{"out-array": v, "x-array": x, "y-array": y}, bins) do
+    bin_size = @max_rgb_band_value / bins
 
     colors =
       [v, x, y]
@@ -9583,16 +9584,10 @@ defmodule Image do
   # entries by perceptual importance, so the returned list is already sorted
   # from most to least dominant.
   defp dominant_color_imagequant(image, count, effort, dither) do
-    image =
-      if has_alpha?(image) do
-        flatten!(image)
-      else
-        image
-      end
-
     bitdepth = dominant_bitdepth(count)
 
-    with {:ok, buffer} <-
+    with {:ok, image} <- flatten_if_alpha(image),
+         {:ok, buffer} <-
            Operation.gifsave_buffer(image,
              bitdepth: bitdepth,
              effort: effort,
@@ -9600,6 +9595,14 @@ defmodule Image do
            ),
          {:ok, palette} <- parse_gif_global_color_table(buffer) do
       {:ok, Enum.take(palette, count)}
+    end
+  end
+
+  defp flatten_if_alpha(image) do
+    if has_alpha?(image) do
+      flatten(image)
+    else
+      {:ok, image}
     end
   end
 
@@ -9651,13 +9654,12 @@ defmodule Image do
   end
 
   defp alpha_black_pixel_count(alpha) do
-    {count, _} =
-      alpha
-      |> Operation.relational_const!(:VIPS_OPERATION_RELATIONAL_EQUAL, [0.0])
-      |> Operation.hist_find!()
-      |> Operation.max!()
-
-    round(count)
+    with {:ok, transparent} <-
+           Operation.relational_const(alpha, :VIPS_OPERATION_RELATIONAL_EQUAL, [0.0]),
+         {:ok, histogram} <- Operation.hist_find(transparent),
+         {:ok, {count, _}} <- Operation.max(histogram) do
+      {:ok, round(count)}
+    end
   end
 
   @doc """
@@ -9781,33 +9783,39 @@ defmodule Image do
   def delta_e(color_1, color_2, version \\ @default_delta_e_version)
 
   def delta_e(%Vimage{} = image_1, color_2, version) do
-    color_1 = get_pixel!(image_1, 0, 0)
-    delta_e(color_1, color_2, version)
+    with {:ok, color_1} <- get_pixel(image_1, 0, 0) do
+      delta_e(color_1, color_2, version)
+    end
   end
 
   def delta_e(color_1, %Vimage{} = image_2, version) do
-    color_2 = get_pixel!(image_2, 0, 0)
-    delta_e(color_1, color_2, version)
+    with {:ok, color_2} <- get_pixel(image_2, 0, 0) do
+      delta_e(color_1, color_2, version)
+    end
   end
 
   def delta_e(color_1, color_2, version) do
     with {:ok, version} <- validate_delta_e_version(version),
          {:ok, color_1} <- Pixel.to_srgb(color_1),
-         {:ok, color_2} <- Pixel.to_srgb(color_2) do
-      color_1_image = new!(1, 1, color: color_1)
-      color_2_image = new!(1, 1, color: color_2)
-
-      delta_e =
-        case version do
-          :de00 -> Operation.de00!(color_1_image, color_2_image)
-          :de76 -> Operation.de76!(color_1_image, color_2_image)
-          :decmc -> Operation.decmc!(color_1_image, color_2_image)
-        end
-        |> Operation.getpoint!(0, 0)
-        |> hd
-
+         {:ok, color_2} <- Pixel.to_srgb(color_2),
+         {:ok, color_1_image} <- new(1, 1, color: color_1),
+         {:ok, color_2_image} <- new(1, 1, color: color_2),
+         {:ok, difference} <- color_difference(version, color_1_image, color_2_image),
+         {:ok, [delta_e | _]} <- Operation.getpoint(difference, 0, 0) do
       {:ok, delta_e}
     end
+  end
+
+  defp color_difference(:de00, color_1_image, color_2_image) do
+    Operation.de00(color_1_image, color_2_image)
+  end
+
+  defp color_difference(:de76, color_1_image, color_2_image) do
+    Operation.de76(color_1_image, color_2_image)
+  end
+
+  defp color_difference(:decmc, color_1_image, color_2_image) do
+    Operation.decmc(color_1_image, color_2_image)
   end
 
   @doc """
@@ -11319,17 +11327,27 @@ defmodule Image do
   def vignette(%Vimage{} = image, options \\ []) do
     use Image.Math
 
-    with {:ok, options} <- Options.Vignette.validate_options(options) do
-      format = Image.band_format(image)
-      width = Image.width(image)
-      height = Image.height(image)
+    format = Image.band_format(image)
+    width = Image.width(image)
+    height = Image.height(image)
 
-      centre_x = (width - 1) / 2.0
-      centre_y = (height - 1) / 2.0
-      corner_radius = :math.sqrt(centre_x * centre_x + centre_y * centre_y)
+    centre_x = (width - 1) / 2.0
+    centre_y = (height - 1) / 2.0
+    radius = :math.sqrt(centre_x * centre_x + centre_y * centre_y)
 
-      index = Operation.xyz!(width, height) - [centre_x, centre_y]
-      r = Image.Complex.polar!(index)[0] / corner_radius
+    # The only pixel of a 1x1 image is at the centre, where the distance is
+    # 0 whatever it is divided by, so 1.0 stands in for a zero radius.
+    corner_radius =
+      if radius > 0 do
+        radius
+      else
+        1.0
+      end
+
+    with {:ok, options} <- Options.Vignette.validate_options(options),
+         {:ok, xyz} <- Operation.xyz(width, height),
+         {:ok, polar} <- Image.Complex.polar(xyz - [centre_x, centre_y]) do
+      r = polar[0] / corner_radius
 
       r2 = r ** 2
       r4 = r2 ** 2
@@ -11464,13 +11482,7 @@ defmodule Image do
 
   def equalize(%Vimage{} = image, :luminance) do
     without_alpha_band(image, fn image ->
-      with_colorspace(image, :lab, fn lab_image ->
-        luminance = lab_image[0]
-        min = Operation.percent!(luminance, @min_luminance)
-        max = Operation.percent!(luminance, @max_luminance)
-
-        normalize_if_possible(lab_image, luminance, min, max)
-      end)
+      with_colorspace(image, :lab, &equalize_luminance/1)
     end)
   end
 
@@ -11481,6 +11493,15 @@ defmodule Image do
 
     {:error,
      %Image.Error{reason: :invalid_argument, operation: :equalize, value: bands, message: message}}
+  end
+
+  defp equalize_luminance(lab_image) do
+    luminance = lab_image[0]
+
+    with {:ok, min} <- Operation.percent(luminance, @min_luminance),
+         {:ok, max} <- Operation.percent(luminance, @max_luminance) do
+      normalize_if_possible(lab_image, luminance, min, max)
+    end
   end
 
   # The level of each band below which `percentage` percent of its pixels fall.
@@ -11512,9 +11533,9 @@ defmodule Image do
     f = 100.0 / (max - min)
     a = -(min * f)
 
-    luminance
-    |> Operation.linear!([f], [a])
-    |> bandjoin(lab_image[1..2])
+    with {:ok, normalized} <- Operation.linear(luminance, [f], [a]) do
+      bandjoin(normalized, lab_image[1..2])
+    end
   end
 
   defp normalize_if_possible(lab_image, _luminance, _min, _max) do

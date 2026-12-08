@@ -2,9 +2,13 @@
 
 Work tracking for `Image`. Design documents live under [plans/](plans/), and anything longer than a short paragraph belongs there rather than here.
 
+## Open
+
+* [ ] **Rule 2 match-bangs** — about 19 `{:ok, _} = ...` and `:ok = ...` matches in library code (8 in `Image.Draw`, others in `lib/image.ex`, `Image.ColorHistogram`, `Image.LQIP.CSS` and five more modules) raise `MatchError` when the call fails. Each needs a `case` or a `with` step, or a note that it cannot fail.
+
 ## In progress
 
-* [ ] **Rule 2 bang sweep** — 55 calls to `!` functions inside non-bang functions in `lib/image.ex` still to judge, from `dominant_color_alpha` (about line 9530) on: a bang on values the library built itself is acceptable, one on caller input is not. Done so far: `Image.Math` (its 16 operators raise by design, as documented), every other module, and `lib/image.ex` up to `radial_gradient`.
+* [ ] **Rule 2 bang sweep** — 35 calls to `!` functions inside non-bang functions in `lib/image.ex` still to judge, from `drop_shadow` (about line 12570) on: a bang on values the library built itself is acceptable, one on caller input is not. Done so far: `Image.Math` (its 16 operators raise by design, as documented), every other module, and `lib/image.ex` up to `normalize_if_possible`.
 
 * [ ] **Livebook smart cell** — a cell that composes an `Image` pipeline from a form, previews it and writes the equivalent source into the notebook. On `main` since `81980d1` for 0.74.0, awaiting live testing in a notebook before release. Design in [plans/livebook-smart-cell.md](plans/livebook-smart-cell.md), issue [#31](https://github.com/elixir-image/image/issues/31).
 

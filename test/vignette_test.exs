@@ -59,6 +59,13 @@ defmodule Image.Vignette.Test do
     assert Image.band_format(vignetted) == Image.band_format(image)
   end
 
+  test "a 1x1 image is left unchanged" do
+    image = Image.new!(1, 1, color: [200, 100, 50])
+
+    assert {:ok, vignetted} = Image.vignette(image)
+    assert Image.get_pixel!(vignetted, 0, 0) == [200, 100, 50]
+  end
+
   test "rejects invalid options" do
     image = Image.open!(@sample_path, access: :random)
     assert {:error, _} = Image.vignette(image, strength: "loud")

@@ -312,4 +312,29 @@ defmodule Image.AnalysisCoverageTest do
       assert message =~ "Unsupported terminal"
     end
   end
+
+  describe "an image whose pixels cannot be read" do
+    # A JPEG with a readable header but only half its data: it opens, and
+    # fails when its pixels are read.
+    setup do
+      whole = File.read!(image_path("Hong-Kong-2015-07-1998.jpg"))
+      broken = Image.from_binary!(binary_part(whole, 0, div(byte_size(whole), 2)))
+      {:ok, broken: broken, broken_alpha: Image.add_alpha!(broken, :opaque)}
+    end
+
+    test "dominant_color/2 returns an error", %{broken: broken, broken_alpha: broken_alpha} do
+      assert {:error, %Image.Error{}} = Image.dominant_color(broken)
+      assert {:error, %Image.Error{}} = Image.dominant_color(broken_alpha)
+      assert {:error, %Image.Error{}} = Image.dominant_color(broken_alpha, method: :imagequant)
+    end
+
+    test "delta_e/3 returns an error", %{broken: broken} do
+      assert {:error, %Image.Error{}} = Image.delta_e(broken, :red)
+      assert {:error, %Image.Error{}} = Image.delta_e(:red, broken)
+    end
+
+    test "equalize/2 with :luminance returns an error", %{broken: broken} do
+      assert {:error, %Image.Error{}} = Image.equalize(broken, :luminance)
+    end
+  end
 end

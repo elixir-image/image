@@ -30,6 +30,8 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 
 * `Image.band_format/1`, `Image.range/1` and `Image.average/1` no longer raise for a complex image: `Image.BandFormat` knows `{:c, 64}` and `{:c, 128}`.
 
+* `Image.dominant_color/2`, `Image.delta_e/3` and `Image.equalize/2` with `:luminance` return an error for an image whose pixels cannot be read instead of raising, and `Image.vignette/2` no longer raises for a 1×1 image.
+
 * `Image.radial_gradient/3` and `Image.linear_gradient/3` return `:invalid_argument` for a width or height that is not a positive integer instead of raising.
 
 * `Image.Kino.show/2` returns an error for a `:max_height` that is not a positive number, and `Image.Text.add_background_padding/2` one for a colour it cannot resolve, instead of raising.
