@@ -243,7 +243,9 @@ defmodule Image.Options.BlurEffects.Test do
     end
 
     test "equalize with invalid bands", %{image: image} do
-      assert {:error, %Image.Error{message: message}} = Image.equalize(image, :bogus)
+      assert {:error, %Image.Error{reason: :invalid_argument, value: :bogus, message: message}} =
+               Image.equalize(image, :bogus)
+
       assert message =~ "Invalid bands parameter"
     end
 

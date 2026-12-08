@@ -267,7 +267,9 @@ defmodule Image.GeometryCoverageTest do
     end
 
     test "returns an error for an invalid direction", %{image: image} do
-      assert {:error, %Image.Error{message: message}} = Image.flip(image, :diagonal)
+      assert {:error, %Image.Error{reason: :invalid_argument, value: :diagonal, message: message}} =
+               Image.flip(image, :diagonal)
+
       assert message =~ "Invalid flip direction"
     end
 

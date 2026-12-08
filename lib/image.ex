@@ -930,7 +930,7 @@ defmodule Image do
         "It should be opened as File.stream!(path, options, bytes) where bytes " <>
         "is the number of bytes to read on each iteration."
 
-    {:error, %Image.Error{message: message, reason: message}}
+    {:error, %Image.Error{reason: :invalid_stream, operation: :open, message: message}}
   end
 
   # Any other stream
@@ -3355,7 +3355,13 @@ defmodule Image do
             "with sigma #{inspect(options.sigma)}. The image must be larger than " <>
             "{#{2 * margin}, #{2 * margin}}"
 
-        {:error, %Image.Error{message: message, reason: message}}
+        {:error,
+         %Image.Error{
+           reason: :image_too_small,
+           operation: :feather,
+           value: {width(image), height(image)},
+           message: message
+         }}
 
       bands(image) == 1 ->
         crop!(image, margin, margin, width(image) - 2 * margin, height(image) - 2 * margin)
@@ -3365,8 +3371,10 @@ defmodule Image do
       true ->
         {:error,
          %Image.Error{
-           message: "Image has no alpha band and is not a single band image",
-           reason: "Image has no alpha band and is not a single band image"
+           reason: :no_alpha_band,
+           operation: :feather,
+           value: bands(image),
+           message: "Image has no alpha band and is not a single band image"
          }}
     end
   end
@@ -3603,15 +3611,18 @@ defmodule Image do
       has_alpha?(image) ->
         {:error,
          %Image.Error{
-           message: "Image already has an alpha band",
-           reason: "Image already has an alpha band"
+           reason: :has_alpha_band,
+           operation: :add_alpha,
+           message: "Image already has an alpha band"
          }}
 
       bands(alpha_image) > 1 ->
         {:error,
          %Image.Error{
-           message: "Alpha image has more than one band",
-           reason: "Alpha image has more than one band"
+           reason: :wrong_band_count,
+           operation: :add_alpha,
+           value: bands(alpha_image),
+           message: "Alpha image has more than one band"
          }}
 
       true ->
@@ -4219,7 +4230,7 @@ defmodule Image do
 
   def join([], _options) do
     message = "Cannot join an empty list of images"
-    {:error, %Image.Error{message: message, reason: message}}
+    {:error, %Image.Error{reason: :invalid_argument, operation: :join, value: [], message: message}}
   end
 
   @doc """
@@ -5119,7 +5130,8 @@ defmodule Image do
     message =
       "Invalid flip direction. Must be :vertical or :horizontal. Found #{inspect(direction)}"
 
-    {:error, %Image.Error{message: message, reason: message}}
+    {:error,
+     %Image.Error{reason: :invalid_argument, operation: :flip, value: direction, message: message}}
   end
 
   defp flip_with_gain_map(image, direction) do
@@ -6075,8 +6087,10 @@ defmodule Image do
   def crop(%Vimage{} = _image, quadrilateral) do
     {:error,
      %Image.Error{
-       message: "Invalid crop bounding box. Found #{inspect(quadrilateral)}",
-       reason: "Invalid crop bounding box. Found #{inspect(quadrilateral)}"
+       reason: :invalid_quadrilateral,
+       operation: :crop,
+       value: quadrilateral,
+       message: "Invalid crop bounding box. Found #{inspect(quadrilateral)}"
      }}
   end
 
@@ -6940,12 +6954,12 @@ defmodule Image do
 
   defp find_trim_to_alpha({_other_bands, nil}, _image, _options) do
     message = "Image has no alpha band"
-    {:error, %Image.Error{message: message, reason: message}}
+    {:error, %Image.Error{reason: :no_alpha_band, operation: :trim, message: message}}
   end
 
   defp nothing_to_trim_error do
     message = "Could not find anything to trim"
-    %Image.Error{message: message, reason: message}
+    %Image.Error{reason: :nothing_to_trim, operation: :trim, message: message}
   end
 
   @doc """
@@ -9575,8 +9589,9 @@ defmodule Image do
     else
       {:error,
        %Image.Error{
-         message: "GIF buffer does not contain a Global Color Table",
-         reason: "GIF buffer does not contain a Global Color Table"
+         reason: :invalid_gif,
+         operation: :dominant_color,
+         message: "GIF buffer does not contain a Global Color Table"
        }}
     end
   end
@@ -9584,8 +9599,9 @@ defmodule Image do
   defp parse_gif_global_color_table(_other) do
     {:error,
      %Image.Error{
-       message: "Could not parse GIF buffer produced by libvips",
-       reason: "Could not parse GIF buffer produced by libvips"
+       reason: :invalid_gif,
+       operation: :dominant_color,
+       message: "Could not parse GIF buffer produced by libvips"
      }}
   end
 
@@ -10939,7 +10955,13 @@ defmodule Image do
       "Invalid contrast value. Contrast must be a number greater than or equal to 0. " <>
         "Found #{inspect(contrast)}"
 
-    {:error, %Image.Error{message: message, reason: message}}
+    {:error,
+     %Image.Error{
+       reason: :invalid_argument,
+       operation: :contrast,
+       value: contrast,
+       message: message
+     }}
   end
 
   @doc """
@@ -11415,7 +11437,8 @@ defmodule Image do
       "Invalid bands parameter. Valid parameters are :all, :each and :luminance. " <>
         "Found #{inspect(bands)}."
 
-    {:error, %Image.Error{message: message, reason: message}}
+    {:error,
+     %Image.Error{reason: :invalid_argument, operation: :equalize, value: bands, message: message}}
   end
 
   # The level of each band below which `percentage` percent of its pixels fall.
@@ -12357,10 +12380,12 @@ defmodule Image do
     else
       {:error,
        %Image.Error{
+         reason: :invalid_option,
+         operation: :fade,
+         value: {:edges, invalid},
          message:
            "Invalid fade edge(s): #{inspect(invalid)}. " <>
-             "Allowed: #{inspect(@valid_fade_edges)} or :all",
-         reason: "Invalid fade edges"
+             "Allowed: #{inspect(@valid_fade_edges)} or :all"
        }}
     end
   end
@@ -12394,7 +12419,13 @@ defmodule Image do
         "a float fraction greater than 0.0 and less than or equal to 1.0. " <>
         "Found #{inspect(length)}"
 
-    {:error, %Image.Error{message: message, reason: message}}
+    {:error,
+     %Image.Error{
+       reason: :invalid_option,
+       operation: :fade,
+       value: {:length, length},
+       message: message
+     }}
   end
 
   defp fade_length(edge, length, _width, height) when edge in [:top, :bottom] and is_float(length),
@@ -14324,7 +14355,12 @@ defmodule Image do
       "source must be a list of four {x, y} tuples describing a quadrilateral. " <>
         "Found #{inspect(source)}"
 
-    %Image.Error{message: message, reason: message}
+    %Image.Error{
+      reason: :invalid_quadrilateral,
+      operation: :straighten_perspective,
+      value: source,
+      message: message
+    }
   end
 
   @doc """
@@ -15545,7 +15581,12 @@ defmodule Image do
         Operation.invert(mask)
       end
     else
-      {:error, %Image.Error{message: "Image has no alpha band", reason: "Image has no alpha band"}}
+      {:error,
+       %Image.Error{
+         reason: :no_alpha_band,
+         operation: :convert_alpha_to_mask,
+         message: "Image has no alpha band"
+       }}
     end
   end
 
@@ -16277,8 +16318,10 @@ defmodule Image do
         {:error, reason} ->
           {:error,
            %Image.Error{
-             message: "Could not set the page-height header. Reason: #{inspect(reason)}",
-             reason: "Could not set the page-height header. Reason: #{inspect(reason)}"
+             reason: :page_height_not_set,
+             operation: :map_join_pages,
+             value: reason,
+             message: "Could not set the page-height header. Reason: #{inspect(reason)}"
            }}
       end
     end
@@ -16321,8 +16364,10 @@ defmodule Image do
         {:halt,
          {:error,
           %Image.Error{
-            message: "Page #{n} returned #{inspect(reason)}",
-            reason: "Page #{n} returned #{inspect(reason)}"
+            reason: :page_failed,
+            operation: :map_join_pages,
+            value: {n, reason},
+            message: "Page #{n} returned #{inspect(reason)}"
           }}}
     end
   end
@@ -16375,8 +16420,10 @@ defmodule Image do
               {:halt,
                {:error,
                 %Image.Error{
-                  message: "Page #{n} returned #{inspect(reason)}",
-                  reason: "Page #{n} returned #{inspect(reason)}"
+                  reason: :page_failed,
+                  operation: :extract_pages,
+                  value: {n, reason},
+                  message: "Page #{n} returned #{inspect(reason)}"
                 }}}
           end
         end)
@@ -16527,7 +16574,13 @@ defmodule Image do
     message =
       "Unsupported terminal #{inspect(terminal)}. iTerm2 is required for inline image display."
 
-    {:error, %Image.Error{message: message, reason: message}}
+    {:error,
+     %Image.Error{
+       reason: :unsupported_terminal,
+       operation: :preview,
+       value: terminal,
+       message: message
+     }}
   end
 
   defp get_prelude_epilog_for_term("screen" <> _rest) do

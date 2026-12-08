@@ -200,7 +200,7 @@ defmodule Image.Options.Geometry.Test do
     end
 
     test "with an invalid quadrilateral", %{image: image} do
-      assert {:error, %Image.Error{message: message}} =
+      assert {:error, %Image.Error{reason: :invalid_quadrilateral, message: message}} =
                Image.crop(image, [{0, 0}, {5, 0}, {5, 5}])
 
       assert message =~ "Invalid crop bounding box"

@@ -224,7 +224,7 @@ defmodule Image.CompositionCoverageTest do
     test "returns an error when there is no alpha band" do
       image = Image.new!(10, 10, color: :red)
 
-      assert {:error, %Image.Error{message: "Image has no alpha band"}} =
+      assert {:error, %Image.Error{reason: :no_alpha_band, message: "Image has no alpha band"}} =
                Image.convert_alpha_to_mask(image)
     end
 
@@ -375,14 +375,16 @@ defmodule Image.CompositionCoverageTest do
     test "returns an error when a mask is too small to feather" do
       mask = Image.new!(10, 10, color: 255, bands: 1)
 
-      assert {:error, %Image.Error{message: message}} = Image.feather(mask, sigma: 5)
+      assert {:error, %Image.Error{reason: :image_too_small, value: {10, 10}, message: message}} =
+               Image.feather(mask, sigma: 5)
+
       assert message =~ "too small to feather"
     end
 
     test "returns an error for a multi-band image with no alpha" do
       image = Image.new!(50, 50, color: :green)
 
-      assert {:error, %Image.Error{message: message}} = Image.feather(image)
+      assert {:error, %Image.Error{reason: :no_alpha_band, message: message}} = Image.feather(image)
       assert message =~ "no alpha band"
     end
 

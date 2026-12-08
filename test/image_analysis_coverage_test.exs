@@ -295,7 +295,9 @@ defmodule Image.AnalysisCoverageTest do
     end
 
     test "preview/1 returns an error on an unsupported terminal", %{image: image} do
-      assert {:error, %Image.Error{message: message}} = Image.preview(image)
+      assert {:error, %Image.Error{reason: :unsupported_terminal, message: message}} =
+               Image.preview(image)
+
       assert message =~ "Unsupported terminal"
     end
 
@@ -304,7 +306,9 @@ defmodule Image.AnalysisCoverageTest do
     end
 
     test "p/1 delegates to preview/1", %{image: image} do
-      assert {:error, %Image.Error{message: message}} = Image.p(image)
+      assert {:error, %Image.Error{reason: :unsupported_terminal, message: message}} =
+               Image.p(image)
+
       assert message =~ "Unsupported terminal"
     end
   end

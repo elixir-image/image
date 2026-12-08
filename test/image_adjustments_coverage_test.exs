@@ -59,7 +59,9 @@ defmodule Image.AdjustmentsCoverageTest do
     test "an invalid contrast value returns an error" do
       image = Image.new!(10, 10, color: :white)
 
-      assert {:error, %Image.Error{message: message}} = Image.contrast(image, -1.0)
+      assert {:error, %Image.Error{reason: :invalid_argument, value: -1.0, message: message}} =
+               Image.contrast(image, -1.0)
+
       assert message =~ "Invalid contrast"
     end
 
@@ -199,7 +201,9 @@ defmodule Image.AdjustmentsCoverageTest do
     test "returns an error for invalid bands" do
       image = Image.new!(10, 10, color: :white)
 
-      assert {:error, %Image.Error{message: message}} = Image.equalize(image, :invalid)
+      assert {:error, %Image.Error{reason: :invalid_argument, value: :invalid, message: message}} =
+               Image.equalize(image, :invalid)
+
       assert message =~ "Invalid bands parameter"
     end
 
@@ -364,7 +368,9 @@ defmodule Image.AdjustmentsCoverageTest do
       image = Image.new!(10, 10, color: [10, 20, 30])
       {:ok, with_alpha} = Image.add_alpha(image, :opaque)
 
-      assert {:error, %Image.Error{message: message}} = Image.add_alpha(with_alpha, :opaque)
+      assert {:error, %Image.Error{reason: :has_alpha_band, message: message}} =
+               Image.add_alpha(with_alpha, :opaque)
+
       assert message =~ "already has an alpha band"
     end
 
@@ -372,7 +378,9 @@ defmodule Image.AdjustmentsCoverageTest do
       image = Image.new!(10, 10, color: [10, 20, 30])
       not_alpha = Image.new!(10, 10, color: [1, 2, 3])
 
-      assert {:error, %Image.Error{message: message}} = Image.add_alpha(image, not_alpha)
+      assert {:error, %Image.Error{reason: :wrong_band_count, value: 3, message: message}} =
+               Image.add_alpha(image, not_alpha)
+
       assert message =~ "more than one band"
     end
 
