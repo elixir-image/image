@@ -16815,7 +16815,7 @@ defmodule Image do
 
   ### Returns
 
-  * `{:ok, updated_concurrency}`.
+  * the updated concurrency as a positive integer.
 
   ### Example
 
@@ -16832,7 +16832,8 @@ defmodule Image do
 
   @spec put_concurrency(pos_integer()) :: pos_integer()
   def put_concurrency(concurrency) when is_integer(concurrency) and concurrency > 0 do
-    :ok = Vix.Vips.concurrency_set(concurrency)
+    # `concurrency_set/1` always returns `:ok`.
+    Vix.Vips.concurrency_set(concurrency)
     get_concurrency()
   end
 

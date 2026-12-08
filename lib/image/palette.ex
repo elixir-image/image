@@ -285,6 +285,9 @@ defmodule Image.Palette do
   # member.
   defp to_cluster(%{centroid: {l, a, b} = centroid, mass: mass}) do
     oklab = %Color.Oklab{l: l, a: a, b: b}
+
+    # `from_oklab/1` is arithmetic on the struct and always returns
+    # `{:ok, oklch}`, so this match cannot fail.
     {:ok, oklch} = Color.Oklch.from_oklab(oklab)
     srgb = ColorHistogram.to_srgb_color(centroid)
 

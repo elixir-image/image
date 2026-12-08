@@ -2,15 +2,13 @@
 
 Work tracking for `Image`. Design documents live under [plans/](plans/), and anything longer than a short paragraph belongs there rather than here.
 
-## Open
-
-* [ ] **Rule 2 match-bangs** — about 19 `{:ok, _} = ...` and `:ok = ...` matches in library code (8 in `Image.Draw`, others in `lib/image.ex`, `Image.ColorHistogram`, `Image.LQIP.CSS` and five more modules) raise `MatchError` when the call fails. Each needs a `case` or a `with` step, or a note that it cannot fail.
-
 ## In progress
 
 * [ ] **Livebook smart cell** — a cell that composes an `Image` pipeline from a form, previews it and writes the equivalent source into the notebook. On `main` since `81980d1` for 0.74.0, awaiting live testing in a notebook before release. Design in [plans/livebook-smart-cell.md](plans/livebook-smart-cell.md), issue [#31](https://github.com/elixir-image/image/issues/31).
 
 ## Blocked
+
+* [ ] **Drawing on an unreadable image kills the caller** — `Vix.Vips.MutableImage.new/1` uses `start_link`, so when `init` cannot copy the image into memory the link takes the caller down, and `Vix.Vips.Image.mutate/2` matches `{:ok, _}` on it. Every `Image.Draw` call and `Image.mutate/2` on such a `Vimage` is affected. Blocked on vix 0.44.1 or later fixing it upstream.
 
 * [ ] **`:font_file` has no effect on macOS** — the precompiled libvips renders text with Pango's CoreText backend, which never sees a font registered through fontconfig, so `Image.meme/3` and `Image.Text` fall back to a system font unless `PANGOCAIRO_BACKEND=fc` is set. Linux is unaffected. Blocked on a fix upstream in libvips or vix's precompiled build; low priority, since the workaround is documented under "Fonts" in `Image.Text`.
 
@@ -19,6 +17,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 * [ ] **Maker notes in the privacy scan** — camera makers' proprietary EXIF blocks can hold body serial numbers and owner names (Canon's `OwnerName` and `InternalSerialNumber`, for example), and `Image.Privacy.scan/1` does not read them. Needs a parser per maker, starting with Canon, Nikon, Sony and Apple, and sample photos to test against. `Image.remove_metadata(image, :exif)` and `strip_metadata: true` already remove them. Detail in [plans/privacy-scan.md](plans/privacy-scan.md).
 
 ## Done
+
+* [x] **Rule 2 match-bangs** — the seven in `Image.Draw` and the one in `Image.Lqip.Css` became `with` steps; the infallible ones in `put_concurrency/1`, `Image.ColorHistogram` and `Image.Palette` are annotated. 2026-12-08, 1.0.0.
 
 * [x] **`Image.new/3` converts a named color into its color space** — the option is renamed `:colorspace`; a named color is converted by libvips and keeps libvips' format unless `:format` is given. 2026-12-08, 1.0.0.
 

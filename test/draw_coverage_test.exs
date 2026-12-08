@@ -343,4 +343,33 @@ defmodule Image.DrawCoverage.Test do
                Image.Options.Draw.validate_options(white_image(), :circle, fill: false)
     end
   end
+
+  describe "drawing an image whose pixels cannot be read" do
+    # A JPEG with a readable header but only half its data: it opens, and
+    # fails when its pixels are read.
+    setup do
+      whole = File.read!(Path.join(__DIR__, "support/images/Hong-Kong-2015-07-1998.jpg"))
+      broken = Image.from_binary!(binary_part(whole, 0, div(byte_size(whole), 2)))
+      {:ok, mutable} = Vix.Vips.MutableImage.new(white_image())
+      {:ok, broken: broken, mutable: mutable}
+    end
+
+    test "image/5 returns an error on an image", %{broken: broken} do
+      assert {:error, %Image.Error{operation: :draw_image}} =
+               Draw.image(white_image(), broken, 0, 0)
+    end
+
+    test "image/5 returns an error on a mutable image", %{broken: broken, mutable: mutable} do
+      assert {:error, %Image.Error{operation: :draw_image}} = Draw.image(mutable, broken, 0, 0)
+    end
+
+    test "mask/5 returns an error on an image", %{broken: broken} do
+      assert {:error, %Image.Error{operation: :draw_mask}} =
+               Draw.mask(white_image(), broken, 0, 0)
+    end
+
+    test "mask/5 returns an error on a mutable image", %{broken: broken, mutable: mutable} do
+      assert {:error, %Image.Error{operation: :draw_mask}} = Draw.mask(mutable, broken, 0, 0)
+    end
+  end
 end

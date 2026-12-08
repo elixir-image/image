@@ -283,16 +283,17 @@ defmodule Image.Draw do
   end
 
   defp rect(%MutableImage{} = image, left, top, width, height, color, stroke_width, fill) do
-    :ok = do_rect(image, left, top, width, height, color, stroke_width, fill)
-    {:ok, image}
+    with :ok <- do_rect(image, left, top, width, height, color, stroke_width, fill) do
+      {:ok, image}
+    end
   end
 
-  # do_rect/8 operates within the mutation closure. Its results are
-  # ignored, just return the expected :ok.
+  # do_rect/8 operates within the mutation closure and returns `:ok` or
+  # the libvips error, which `Image.mutate/2` passes back to the caller.
 
   defp do_rect(%MutableImage{} = image, left, top, width, height, color, stroke_width, fill)
        when fill == true or stroke_width == 1 do
-    :ok = MutableOperation.draw_rect(image, color, left, top, width, height, fill: fill)
+    MutableOperation.draw_rect(image, color, left, top, width, height, fill: fill)
   end
 
   defp do_rect(%MutableImage{} = image, left, top, width, height, color, stroke_width, _fill) do
@@ -486,8 +487,9 @@ defmodule Image.Draw do
   end
 
   defp circle(%MutableImage{} = image, cx, cy, radius, color, stroke_width, fill) do
-    :ok = do_circle(image, cx, cy, radius, color, stroke_width, fill)
-    {:ok, image}
+    with :ok <- do_circle(image, cx, cy, radius, color, stroke_width, fill) do
+      {:ok, image}
+    end
   end
 
   defp do_circle(%MutableImage{} = image, cx, cy, radius, color, stroke_width, fill)
@@ -667,8 +669,9 @@ defmodule Image.Draw do
   end
 
   defp do_line(%MutableImage{} = image, x1, y1, x2, y2, options) do
-    :ok = MutableOperation.draw_line(image, options.color, x1, y1, x2, y2)
-    {:ok, image}
+    with :ok <- MutableOperation.draw_line(image, options.color, x1, y1, x2, y2) do
+      {:ok, image}
+    end
   end
 
   @doc """
@@ -829,8 +832,9 @@ defmodule Image.Draw do
   end
 
   defp do_image(%MutableImage{} = image, %Vimage{} = sub_image, top, left, options) do
-    :ok = MutableOperation.draw_image(image, sub_image, top, left, Map.to_list(options))
-    {:ok, image}
+    with :ok <- MutableOperation.draw_image(image, sub_image, top, left, Map.to_list(options)) do
+      {:ok, image}
+    end
   end
 
   @doc """
@@ -1120,8 +1124,8 @@ defmodule Image.Draw do
 
   def mask(%MutableImage{} = image, %Vimage{} = mask, x, y, options)
       when is_integer(x) and is_integer(y) and x >= 0 and y >= 0 do
-    with {:ok, options} <- Options.Draw.validate_options(image, :mask, options) do
-      :ok = MutableOperation.draw_mask(image, options.color, mask, x, y)
+    with {:ok, options} <- Options.Draw.validate_options(image, :mask, options),
+         :ok <- MutableOperation.draw_mask(image, options.color, mask, x, y) do
       {:ok, image}
     end
   end
@@ -1192,8 +1196,8 @@ defmodule Image.Draw do
   def smudge(%MutableImage{} = image, left, top, width, height, options)
       when is_integer(left) and is_integer(top) and left >= 0 and top >= 0 and
              is_integer(width) and is_integer(height) and width > 0 and height > 0 do
-    with {:ok, _options} <- Options.Draw.validate_options(image, :smudge, options) do
-      :ok = MutableOperation.draw_smudge(image, left, top, width, height)
+    with {:ok, _options} <- Options.Draw.validate_options(image, :smudge, options),
+         :ok <- MutableOperation.draw_smudge(image, left, top, width, height) do
       {:ok, image}
     end
   end

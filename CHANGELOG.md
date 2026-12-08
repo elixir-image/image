@@ -32,6 +32,8 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 
 ### Fixed
 
+* `Image.Draw.image/5` and `Image.Draw.mask/5` return the libvips error instead of raising `MatchError` when drawing fails, as do the other `Image.Draw` functions on a mutable image.
+
 * `Image.new/3` converts a named color into the requested `:colorspace` (red in Lab is red, not white), in the format libvips uses for that space unless `:format` is given.
 
 * `Image.colorspace/1` no longer raises for an image in OKLab or OKLCh: `:oklab` and `:oklch` are known interpretations, so `Image.to_colorspace/2` accepts them too.

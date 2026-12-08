@@ -251,6 +251,9 @@ defmodule Image.ColorHistogram do
   @spec to_oklab({number(), number(), number()}) :: oklab()
   def to_oklab({r, g, b}) do
     srgb = %Color.SRGB{r: r / 255, g: g / 255, b: b / 255}
+
+    # Both conversions are arithmetic on the struct's numbers and always
+    # return `{:ok, color}`, so these matches cannot fail.
     {:ok, xyz} = Color.SRGB.to_xyz(srgb)
     {:ok, %Color.Oklab{l: l, a: a, b: b}} = Color.Oklab.from_xyz(xyz)
     {l, a, b}

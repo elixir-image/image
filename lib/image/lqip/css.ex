@@ -108,11 +108,10 @@ defmodule Image.Lqip.Css do
          {:ok, image} <- Image.thumbnail(image, "3x3", resize: :force),
          {:ok, [r0, g0, b0 | _]} <- Image.get_pixel(image, 0, 0),
          {:ok, [r1, g1, b1 | _]} <- Image.get_pixel(image, 1, 1),
-         {:ok, [r2, g2, b2 | _]} <- Image.get_pixel(image, 2, 2) do
-      c0 = nearest({r0, g0, b0}, @table_11)
-      c1 = nearest({r1, g1, b1}, @table_11)
-      c2 = nearest({r2, g2, b2}, @table_10)
-
+         {:ok, [r2, g2, b2 | _]} <- Image.get_pixel(image, 2, 2),
+         {:ok, c0} <- nearest({r0, g0, b0}, @table_11),
+         {:ok, c1} <- nearest({r1, g1, b1}, @table_11),
+         {:ok, c2} <- nearest({r2, g2, b2}, @table_10) do
       packed = <<c0::11, c1::11, c2::10>>
       {:ok, "#" <> Base.encode16(packed, case: :lower)}
     end
@@ -142,13 +141,26 @@ defmodule Image.Lqip.Css do
   end
 
   # Returns the packed value perceptually nearest to `{r, g, b}` in CIELAB using
-  # the precompiled table
+  # the precompiled table. The thumbnail's pixels are 8-bit, so the channels
+  # are always in range today; a channel outside 0..255 returns an error.
   defp nearest({r, g, b}, table) do
-    {:ok, lab} = Color.convert([r / 255, g / 255, b / 255], Color.Lab)
+    case Color.convert([r / 255, g / 255, b / 255], Color.Lab) do
+      {:ok, lab} ->
+        {packed, _lab} =
+          Enum.min_by(table, fn {_packed, candidate} ->
+            Color.Distance.delta_e_2000(lab, candidate)
+          end)
 
-    {packed, _lab} =
-      Enum.min_by(table, fn {_packed, candidate} -> Color.Distance.delta_e_2000(lab, candidate) end)
+        {:ok, packed}
 
-    packed
+      {:error, error} ->
+        {:error,
+         %Image.Error{
+           reason: :invalid_color,
+           operation: :lqip_css,
+           value: [r, g, b],
+           message: Exception.message(error)
+         }}
+    end
   end
 end
