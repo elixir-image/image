@@ -2716,15 +2716,12 @@ defmodule Image do
     # band is split off and the color is truncated to match.
     {color_image, _alpha} = split_alpha(image)
 
-    with {:ok, color} <- maybe_calculate_color(image, color) do
-      color = Pixel.strip_alpha(color, image)
-
-      color_image
-      |> Math.subtract!(color)
-      |> Math.pow!(2)
-      |> Operation.bandmean!()
-      |> Math.greater_than!(3 * threshold ** 2)
-      |> wrap(:ok)
+    with {:ok, color} <- maybe_calculate_color(image, color),
+         color = Pixel.strip_alpha(color, image),
+         {:ok, difference} <- Math.subtract(color_image, color),
+         {:ok, squared} <- Math.pow(difference, 2),
+         {:ok, mean} <- Operation.bandmean(squared) do
+      Math.greater_than(mean, 3 * threshold ** 2)
     end
   end
 
@@ -3421,9 +3418,12 @@ defmodule Image do
          }}
 
       bands(image) == 1 ->
-        crop!(image, margin, margin, width(image) - 2 * margin, height(image) - 2 * margin)
-        |> Operation.embed!(margin, margin, width(image), height(image))
-        |> do_blur(options)
+        with {:ok, cropped} <-
+               crop(image, margin, margin, width(image) - 2 * margin, height(image) - 2 * margin),
+             {:ok, embedded} <-
+               Operation.embed(cropped, margin, margin, width(image), height(image)) do
+          do_blur(embedded, options)
+        end
 
       true ->
         {:error,
@@ -3537,7 +3537,7 @@ defmodule Image do
     case band_averages(color, alpha) do
       {:ok, averages} ->
         case band_format(color) do
-          {:f, _bits} -> {:ok, averages}
+          {type, _bits} when type in [:f, :c] -> {:ok, averages}
           _integer_format -> {:ok, Enum.map(averages, &round/1)}
         end
 
@@ -4978,8 +4978,8 @@ defmodule Image do
 
   * `{min_value, max_value}` where `min_value` and
     `max_value` are integers for unsigned images and
-    floats for signed images. Float-format images have
-    a nominal range of `{0.0, 1.0}`.
+    floats for signed images. Float and complex images
+    have a nominal range of `{0.0, 1.0}`.
 
   ### Examples
 
@@ -4997,6 +4997,7 @@ defmodule Image do
       {:u, bits} -> {0, 2 ** bits - 1}
       {:s, bits} -> {-1.0 * 2 ** (bits - 1), 2 ** (bits - 1) - 1.0}
       {:f, _bits} -> {0.0, 1.0}
+      {:c, _bits} -> {0.0, 1.0}
     end
   end
 
@@ -5307,12 +5308,11 @@ defmodule Image do
       # transparent edges into the colour bands; un-premultiply
       # and recast back to the source's band format afterwards.
       band_format = Vix.Vips.Image.format(image)
-      premultiplied = Operation.premultiply!(image)
 
-      with {:ok, resized} <- Operation.resize(premultiplied, scale, options) do
-        resized
-        |> Operation.unpremultiply!()
-        |> Operation.cast(band_format)
+      with {:ok, premultiplied} <- Operation.premultiply(image),
+           {:ok, resized} <- Operation.resize(premultiplied, scale, options),
+           {:ok, unpremultiplied} <- Operation.unpremultiply(resized) do
+        Operation.cast(unpremultiplied, band_format)
       end
     else
       Operation.resize(image, scale, options)
@@ -5420,9 +5420,9 @@ defmodule Image do
   def pixelate(image, scale \\ @pixelate_scale)
 
   def pixelate(%Vimage{} = image, scale) when is_number(scale) and scale > 0 do
-    image
-    |> resize!(scale)
-    |> resize(1 / scale, interpolate: :nearest)
+    with {:ok, small} <- resize(image, scale) do
+      resize(small, 1 / scale, interpolate: :nearest)
+    end
   end
 
   def pixelate(%Vimage{} = _image, scale) do
@@ -8864,10 +8864,14 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
 
   def linear_gradient(width, height, options)
-      when is_number(width) and width > 0 and is_number(height) and height > 0 do
+      when is_integer(width) and width > 0 and is_integer(height) and height > 0 do
     with {:ok, options} <- Image.Options.LinearGradient.validate_options(options) do
       linear_gradient(width, height, options.start_color, options.finish_color, options.angle)
     end
+  end
+
+  def linear_gradient(width, height, _options) do
+    invalid_size(:linear_gradient, width, height)
   end
 
   # Three basic transforms are defined for 90, 180 and 270 degrees
@@ -9146,13 +9150,17 @@ defmodule Image do
         ) ::
           {:ok, Vimage.t()} | {:error, error()}
 
-  def radial_gradient(width, height, options \\ []) do
+  def radial_gradient(width, height, options \\ [])
+
+  def radial_gradient(width, height, options)
+      when is_integer(width) and width > 0 and is_integer(height) and height > 0 do
     use Image.Math
 
-    with {:ok, options} <- Options.RadialGradient.validate_options(options) do
+    with {:ok, options} <- Options.RadialGradient.validate_options(options),
+         {:ok, xyz} <- Operation.xyz(width, height) do
       center_x = gradient_center(options.x, width)
       center_y = gradient_center(options.y, height)
-      xyz = Operation.xyz!(width, height) - [center_x, center_y]
+      xyz = xyz - [center_x, center_y]
       extent = gradient_extent(options, width, height)
       distance = (xyz[0] ** 2 + xyz[1] ** 2) ** 0.5 / extent
 
@@ -9166,6 +9174,10 @@ defmodule Image do
 
       Operation.copy(radial_gradient, interpretation: :VIPS_INTERPRETATION_sRGB)
     end
+  end
+
+  def radial_gradient(width, height, _options) do
+    invalid_size(:radial_gradient, width, height)
   end
 
   # The distance from the centre, in pixels, at which the gradient
@@ -15227,7 +15239,7 @@ defmodule Image do
       {:lch, _format} -> [100.0, 128.0, 360.0]
       {_interpretation, {:u, bits}} -> List.duplicate(:math.pow(2, bits) - 1, bands)
       {_interpretation, {:s, bits}} -> List.duplicate(:math.pow(2, bits - 1) - 1, bands)
-      {_interpretation, {:f, _bits}} -> List.duplicate(1.0, bands)
+      {_interpretation, {type, _bits}} when type in [:f, :c] -> List.duplicate(1.0, bands)
     end
   end
 
@@ -16852,6 +16864,16 @@ defmodule Image do
   # such function reports an invalid argument the same way: a reason the
   # caller can match on, the offending value, and a message naming what
   # was expected.
+  defp invalid_size(operation, width, height) do
+    {:error,
+     %Image.Error{
+       reason: :invalid_argument,
+       operation: operation,
+       value: {width, height},
+       message: "Invalid width and height #{inspect({width, height})}. Must be positive integers"
+     }}
+  end
+
   defp invalid_argument(reason, name, value, expected) do
     {:error,
      %Image.Error{

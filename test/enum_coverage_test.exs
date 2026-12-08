@@ -250,7 +250,21 @@ defmodule Image.EnumCoverageTest do
       formats = Image.BandFormat.known_band_formats()
       assert {:u, 8} in formats
       assert {:f, 64} in formats
-      assert length(formats) == 10
+      assert {:c, 64} in formats
+      assert {:c, 128} in formats
+      assert length(formats) == 12
+    end
+
+    test "complex images report their band format, range and average" do
+      image = Image.new!(4, 4, color: 100)
+
+      for {vips_format, format} <- [VIPS_FORMAT_COMPLEX: {:c, 64}, VIPS_FORMAT_DPCOMPLEX: {:c, 128}] do
+        {:ok, complex} = Vix.Vips.Operation.cast(image, vips_format)
+        assert Image.band_format(complex) == format
+        assert Image.range(complex) == {0.0, 1.0}
+        assert {:ok, averages} = Image.average(complex)
+        assert Enum.all?(averages, &is_float/1)
+      end
     end
 
     test "every known band format validates" do

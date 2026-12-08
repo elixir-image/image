@@ -4,7 +4,7 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## In progress
 
-* [ ] **Rule 2 bang sweep** — 72 calls to `!` functions inside non-bang functions in `lib/image.ex` still to judge: a bang on values the library built itself is acceptable, one on caller input is not. Done so far: `Image.Math` (its 16 operators raise by design, as documented) and every other module.
+* [ ] **Rule 2 bang sweep** — 55 calls to `!` functions inside non-bang functions in `lib/image.ex` still to judge, from `dominant_color_alpha` (about line 9530) on: a bang on values the library built itself is acceptable, one on caller input is not. Done so far: `Image.Math` (its 16 operators raise by design, as documented), every other module, and `lib/image.ex` up to `radial_gradient`.
 
 * [ ] **Livebook smart cell** — a cell that composes an `Image` pipeline from a form, previews it and writes the equivalent source into the notebook. On `main` since `81980d1` for 0.74.0, awaiting live testing in a notebook before release. Design in [plans/livebook-smart-cell.md](plans/livebook-smart-cell.md), issue [#31](https://github.com/elixir-image/image/issues/31).
 

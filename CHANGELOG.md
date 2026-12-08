@@ -28,6 +28,10 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 
 * `Image.colorspace/1` no longer raises for an image in OKLab or OKLCh: `:oklab` and `:oklch` are known interpretations, so `Image.to_colorspace/2` accepts them too.
 
+* `Image.band_format/1`, `Image.range/1` and `Image.average/1` no longer raise for a complex image: `Image.BandFormat` knows `{:c, 64}` and `{:c, 128}`.
+
+* `Image.radial_gradient/3` and `Image.linear_gradient/3` return `:invalid_argument` for a width or height that is not a positive integer instead of raising.
+
 * `Image.Kino.show/2` returns an error for a `:max_height` that is not a positive number, and `Image.Text.add_background_padding/2` one for a colour it cannot resolve, instead of raising.
 
 * A perspective quadrilateral with three corners on one line returns `{:error, %Image.Error{reason: :degenerate_quadrilateral}}` instead of a meaningless image.

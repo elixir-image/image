@@ -8,6 +8,18 @@ defmodule Image.Options.Generation.Test do
   @white [255, 255, 255, 255]
   @black [0, 0, 0, 255]
 
+  describe "gradient sizes" do
+    test "a width or height that is not a positive integer returns an error" do
+      for {width, height} <- [{0, 10}, {10, -1}, {10.5, 10}, {"10", 10}, {nil, 10}] do
+        assert {:error, %Image.Error{reason: :invalid_argument, value: {^width, ^height}}} =
+                 Image.radial_gradient(width, height)
+
+        assert {:error, %Image.Error{reason: :invalid_argument, value: {^width, ^height}}} =
+                 Image.linear_gradient(width, height)
+      end
+    end
+  end
+
   describe "Image.radial_gradient/3 :radius in pixels and :fade" do
     # The first band along the top row of a gradient centred on the
     # top-left pixel, from white at the centre to black at 100 pixels.

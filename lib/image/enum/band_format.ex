@@ -18,6 +18,8 @@ defmodule Image.BandFormat do
           | {:s, 64}
           | {:f, 32}
           | {:f, 64}
+          | {:c, 64}
+          | {:c, 128}
 
   @long_format_map %{
     {:u, 8} => :VIPS_FORMAT_UCHAR,
@@ -29,7 +31,9 @@ defmodule Image.BandFormat do
     {:u, 64} => :VIPS_FORMAT_UINT,
     {:s, 64} => :VIPS_FORMAT_INT,
     {:f, 32} => :VIPS_FORMAT_FLOAT,
-    {:f, 64} => :VIPS_FORMAT_DOUBLE
+    {:f, 64} => :VIPS_FORMAT_DOUBLE,
+    {:c, 64} => :VIPS_FORMAT_COMPLEX,
+    {:c, 128} => :VIPS_FORMAT_DPCOMPLEX
   }
 
   @short_format_map @long_format_map
