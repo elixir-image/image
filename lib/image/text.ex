@@ -1892,12 +1892,31 @@ defmodule Image.Text do
     {:ok, string}
   end
 
-  defp escape_html_text(string) do
-    string =
-      string
-      |> Phoenix.HTML.html_escape()
-      |> Phoenix.HTML.safe_to_string()
+  defp escape_html_text(string) when is_list(string) do
+    invalid_text(string)
+  end
 
-    {:ok, string}
+  defp escape_html_text(string) do
+    if is_nil(Phoenix.HTML.Safe.impl_for(string)) do
+      invalid_text(string)
+    else
+      string =
+        string
+        |> Phoenix.HTML.html_escape()
+        |> Phoenix.HTML.safe_to_string()
+
+      {:ok, string}
+    end
+  end
+
+  defp invalid_text(text) do
+    {:error,
+     %Image.Error{
+       reason: :invalid_argument,
+       operation: :text,
+       value: text,
+       message:
+         "Invalid text #{inspect(text, limit: 4)}. Must be a string or Phoenix.HTML.raw/1 markup"
+     }}
   end
 end

@@ -101,7 +101,10 @@ defmodule Image.Shape do
   @spec rect(width :: pos_integer(), height :: pos_integer(), options :: Keyword.t()) ::
           {:ok, Vimage.t()} | {:error, Image.error()}
 
-  def rect(width, height, options \\ []) do
+  def rect(width, height, options \\ [])
+
+  def rect(width, height, options)
+      when is_number(width) and width > 0 and is_number(height) and height > 0 do
     validated = Image.Options.Shape.validate_polygon_options(options)
 
     with {:ok, options} <- Image.Error.put_operation(validated, :rect) do
@@ -124,6 +127,10 @@ defmodule Image.Shape do
         {:error, reason} -> {:error, reason}
       end
     end
+  end
+
+  def rect(width, height, _options) do
+    argument_error(:rect, "dimensions", {width, height}, "two positive numbers")
   end
 
   @doc """
@@ -296,6 +303,15 @@ defmodule Image.Shape do
     |> polygon(options)
   end
 
+  def polygon(sides, _options) when not is_list(sides) do
+    argument_error(
+      :polygon,
+      "points",
+      sides,
+      "a list of points, a points string or an integer above 2"
+    )
+  end
+
   defp do_polygon(points, options) do
     {width, height} = dimensions_from(points, options[:width], options[:height])
 
@@ -455,7 +471,9 @@ defmodule Image.Shape do
   @spec star(points :: pos_integer(), options :: Keyword.t()) ::
           {:ok, Vimage.t()} | {:error, Image.error()}
 
-  def star(points \\ @default_star_points, options \\ []) when points >= 3 do
+  def star(points \\ @default_star_points, options \\ [])
+
+  def star(points, options) when is_integer(points) and points >= 3 do
     {inner_radius, options} = Keyword.pop(options, :inner_radius, @default_star_inner_radius)
     {outer_radius, options} = Keyword.pop(options, :outer_radius, @default_star_outer_radius)
     {rotation, options} = Keyword.pop(options, :rotation, @default_star_rotation)
@@ -482,6 +500,10 @@ defmodule Image.Shape do
       [outer, inner | polygon]
     end)
     |> polygon(options)
+  end
+
+  def star(points, _options) do
+    argument_error(:star, "number of points", points, "an integer of 3 or more")
   end
 
   @doc """
@@ -570,7 +592,9 @@ defmodule Image.Shape do
   @spec circle(radius :: pos_integer(), options :: Keyword.t()) ::
           {:ok, Vimage.t()} | {:error, Image.error()}
 
-  def circle(radius, options \\ []) when is_integer(radius) and radius > 0 do
+  def circle(radius, options \\ [])
+
+  def circle(radius, options) when is_integer(radius) and radius > 0 do
     validated = Image.Options.Shape.validate_polygon_options(options)
 
     with {:ok, options} <- Image.Error.put_operation(validated, :circle) do
@@ -596,6 +620,10 @@ defmodule Image.Shape do
         {:error, reason} -> {:error, reason}
       end
     end
+  end
+
+  def circle(radius, _options) do
+    argument_error(:circle, "radius", radius, "a positive integer")
   end
 
   @doc """
@@ -639,7 +667,7 @@ defmodule Image.Shape do
   @spec circle!(radius :: pos_integer(), options :: Keyword.t()) ::
           Vimage.t() | no_return()
 
-  def circle!(radius, options \\ []) when is_integer(radius) and radius > 0 do
+  def circle!(radius, options \\ []) do
     case circle(radius, options) do
       {:ok, circle} -> circle
       {:error, reason} -> raise Image.Error, reason
@@ -692,6 +720,8 @@ defmodule Image.Shape do
           {:ok, Vimage.t()} | {:error, Image.error()}
 
   def ellipse(x_radius, y_radius, options \\ [])
+
+  def ellipse(x_radius, y_radius, options)
       when is_integer(x_radius) and x_radius > 0 and is_integer(y_radius) and y_radius > 0 do
     validated = Image.Options.Shape.validate_polygon_options(options)
 
@@ -718,6 +748,10 @@ defmodule Image.Shape do
         {:error, reason} -> {:error, reason}
       end
     end
+  end
+
+  def ellipse(x_radius, y_radius, _options) do
+    argument_error(:ellipse, "radii", {x_radius, y_radius}, "two positive integers")
   end
 
   @doc """
@@ -830,7 +864,8 @@ defmodule Image.Shape do
           {:ok, Vimage.t()} | {:error, Image.error()}
 
   def line(x1, y1, x2, y2, options \\ [])
-      when is_line(x1, y1, x2, y2) do
+
+  def line(x1, y1, x2, y2, options) when is_line(x1, y1, x2, y2) do
     validated = Image.Options.Shape.validate_polygon_options(options)
 
     with {:ok, options} <- Image.Error.put_operation(validated, :line) do
@@ -856,6 +891,10 @@ defmodule Image.Shape do
         {:error, reason} -> {:error, reason}
       end
     end
+  end
+
+  def line(x1, y1, x2, y2, _options) do
+    argument_error(:line, "line", {x1, y1, x2, y2}, "four non-negative integers")
   end
 
   @doc """
@@ -912,8 +951,7 @@ defmodule Image.Shape do
         ) ::
           Vimage.t() | no_return()
 
-  def line!(x1, y1, x2, y2, options \\ [])
-      when is_line(x1, y1, x2, y2) do
+  def line!(x1, y1, x2, y2, options \\ []) do
     case line(x1, y1, x2, y2, options) do
       {:ok, line} -> line
       {:error, reason} -> raise Image.Error, reason
@@ -1053,6 +1091,16 @@ defmodule Image.Shape do
   defp degenerate_extent?(points) do
     {x_min, x_max, y_min, y_max} = polygon_scale(points)
     x_min == x_max or y_min == y_max
+  end
+
+  defp argument_error(operation, name, value, expected) do
+    {:error,
+     %Image.Error{
+       reason: :invalid_argument,
+       operation: operation,
+       value: value,
+       message: "Invalid #{name} #{inspect(value, limit: 4)}. Must be #{expected}"
+     }}
   end
 
   defp shape_error(reason, value, message) do

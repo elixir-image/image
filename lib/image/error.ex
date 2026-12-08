@@ -203,6 +203,18 @@ defmodule Image.Error do
     )
   end
 
+  # Vix raises ArgumentError for an argument of the wrong type or outside
+  # the range libvips accepts; the proxies in Image.Vips return it as this.
+  @doc false
+  @spec invalid_argument(ArgumentError.t(), atom()) :: t()
+  def invalid_argument(%ArgumentError{message: message}, operation) do
+    %__MODULE__{
+      reason: :invalid_argument,
+      operation: operation,
+      message: "Invalid argument to #{operation}: #{message}"
+    }
+  end
+
   # An options validator that several functions share names one of them in
   # its errors; each caller puts its own name in their place.
   @doc false

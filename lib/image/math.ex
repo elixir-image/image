@@ -1032,7 +1032,11 @@ defmodule Image.Math do
   end
 
   def subtract(%Vimage{} = image, value) when is_list(value) do
-    Operation.linear(image, [1.0], Enum.map(value, &(-&1)))
+    if Enum.all?(value, &is_number/1) do
+      Operation.linear(image, [1.0], Enum.map(value, &(-&1)))
+    else
+      invalid_operands(:subtract, [image, value])
+    end
   end
 
   def subtract(value, %Vimage{} = image) when is_pixel(value) do
@@ -1109,6 +1113,9 @@ defmodule Image.Math do
   Divides one image by another, an image by a number or a list of numbers, or a number by an image, pixel by pixel.
 
   When both arguments are numbers the result is that of `Kernel.//2`.
+  Dividing by a zero number, or by a list holding one, returns an
+  error. Dividing by an image whose pixels are zero gives zero in
+  those pixels, as libvips does.
 
   ### Arguments
 
@@ -1146,7 +1153,16 @@ defmodule Image.Math do
   end
 
   def divide(%Vimage{} = image, value) when is_list(value) do
-    Operation.linear(image, Enum.map(value, &(1.0 / &1)), [0.0])
+    cond do
+      not Enum.all?(value, &is_number/1) ->
+        invalid_operands(:divide, [image, value])
+
+      Enum.any?(value, &Kernel.==(&1, 0)) ->
+        division_by_zero([image, value])
+
+      true ->
+        Operation.linear(image, Enum.map(value, &(1.0 / &1)), [0.0])
+    end
   end
 
   # See https://github.com/libvips/libvips/blob/master/cplusplus/VImage.cpp#L1062-L1066
@@ -1154,6 +1170,10 @@ defmodule Image.Math do
     with {:ok, reciprocal} <- pow(image, -1.0) do
       multiply(reciprocal, value)
     end
+  end
+
+  def divide(a, b) when is_number(a) and is_number(b) and Kernel.==(b, 0) do
+    division_by_zero([a, b])
   end
 
   def divide(a, b) when is_number(a) and is_number(b) do
@@ -2715,6 +2735,16 @@ defmodule Image.Math do
 
   defp unwrap!({:error, reason}) do
     raise Image.Error, reason
+  end
+
+  defp division_by_zero(arguments) do
+    {:error,
+     %Image.Error{
+       reason: :invalid_argument,
+       operation: :divide,
+       value: arguments,
+       message: "Image.Math.divide cannot divide by zero"
+     }}
   end
 
   defp invalid_operands(function, arguments) do

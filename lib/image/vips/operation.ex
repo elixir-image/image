@@ -14,6 +14,11 @@ defmodule Image.Vips.Operation do
   # * Bang functions re-raise the Vix exceptions as `Image.Error` so the
   #   raising contract of `Image.*!` functions is a single exception type.
   #
+  # * Vix raises `ArgumentError` for an argument of the wrong type or
+  #   outside the range libvips accepts. Non-bang functions return it as
+  #   an `:invalid_argument` error and bang functions re-raise it as an
+  #   `Image.Error`.
+  #
   # This module is the designated `try/rescue` boundary for the Vix NIF
   # wrapper library.
 
@@ -29,6 +34,9 @@ defmodule Image.Vips.Operation do
         error in [Vix.Vips.Operation.Error, Vix.Vips.Image.Error] ->
           reraise Image.Error.wrap(error.message, operation: unquote(base_name)),
                   __STACKTRACE__
+
+        error in ArgumentError ->
+          reraise Image.Error.invalid_argument(error, unquote(base_name)), __STACKTRACE__
       end
     else
       def unquote(name)(unquote_splicing(args)) do
@@ -36,6 +44,11 @@ defmodule Image.Vips.Operation do
           {:error, reason} -> {:error, Image.Error.wrap(reason, operation: unquote(name))}
           other -> other
         end
+      rescue
+        # Vix raises when an argument has the wrong type or is outside
+        # the range libvips accepts.
+        error in ArgumentError ->
+          {:error, Image.Error.invalid_argument(error, unquote(name))}
       end
     end
   end

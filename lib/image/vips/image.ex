@@ -52,13 +52,34 @@ defmodule Image.Vips.Image do
         error in [Vix.Vips.Operation.Error, Vix.Vips.Image.Error] ->
           reraise Image.Error.wrap(error.message, operation: unquote(base_name)),
                   __STACKTRACE__
+
+        error in ArgumentError ->
+          reraise Image.Error.invalid_argument(error, unquote(base_name)), __STACKTRACE__
       end
     else
-      def unquote(name)(unquote_splicing(args)) do
-        case Vix.Vips.Image.unquote(name)(unquote_splicing(args)) do
-          {:error, %Image.Error{}} = error -> error
-          {:error, reason} -> {:error, Image.Error.wrap(reason, operation: unquote(name))}
-          other -> other
+      if name == :mutate do
+        # The callback runs inside mutate/2, so an ArgumentError raised by
+        # the caller's own code is not rescued here. `Image.mutate/2`
+        # checks the value the callback returns instead.
+        def unquote(name)(unquote_splicing(args)) do
+          case Vix.Vips.Image.unquote(name)(unquote_splicing(args)) do
+            {:error, %Image.Error{}} = error -> error
+            {:error, reason} -> {:error, Image.Error.wrap(reason, operation: unquote(name))}
+            other -> other
+          end
+        end
+      else
+        def unquote(name)(unquote_splicing(args)) do
+          case Vix.Vips.Image.unquote(name)(unquote_splicing(args)) do
+            {:error, %Image.Error{}} = error -> error
+            {:error, reason} -> {:error, Image.Error.wrap(reason, operation: unquote(name))}
+            other -> other
+          end
+        rescue
+          # Vix raises when an argument has the wrong type or is outside
+          # the range libvips accepts.
+          error in ArgumentError ->
+            {:error, Image.Error.invalid_argument(error, unquote(name))}
         end
       end
     end

@@ -120,6 +120,10 @@ defmodule Image.Draw do
     end
   end
 
+  def point(%image_type{} = _image, left, top, _options) when is_image(image_type) do
+    invalid_argument(:point, "position", {left, top}, "two non-negative integers")
+  end
+
   @doc """
   Draw a point on a mutable image returning
   the mutated image or raising an exception.
@@ -270,6 +274,15 @@ defmodule Image.Draw do
       %{stroke_width: stroke_width, fill: fill} = options
       rect(image, left, top, width, height, options.color, stroke_width, fill)
     end
+  end
+
+  def rect(%image_type{} = _image, left, top, width, height, _options) when is_image(image_type) do
+    invalid_argument(
+      :rect,
+      "rectangle",
+      {left, top, width, height},
+      "non-negative integer offsets and positive integer dimensions"
+    )
   end
 
   # If the stroke width is 1 then use the underlying Vips call.
@@ -468,12 +481,23 @@ defmodule Image.Draw do
         ) ::
           {:ok, Vimage.t() | MutableImage.t()} | {:error, Image.error()}
 
-  def circle(%image_type{} = image, cx, cy, radius, options \\ [])
+  def circle(image, cx, cy, radius, options \\ [])
+
+  def circle(%image_type{} = image, cx, cy, radius, options)
       when is_image(image_type) and is_circle(cx, cy, radius) do
     with {:ok, options} <- Options.Draw.validate_options(image, :circle, options) do
       %{stroke_width: stroke_width, fill: fill, color: color} = options
       circle(image, cx, cy, radius, color, stroke_width, fill)
     end
+  end
+
+  def circle(%image_type{} = _image, cx, cy, radius, _options) when is_image(image_type) do
+    invalid_argument(
+      :circle,
+      "circle",
+      {cx, cy, radius},
+      "a non-negative integer centre and a positive integer radius"
+    )
   end
 
   # When drawing a circle with a stroke_wiodth of > 1 then
@@ -668,6 +692,10 @@ defmodule Image.Draw do
     end
   end
 
+  def line(%image_type{} = _image, x1, y1, x2, y2, _options) when is_image(image_type) do
+    invalid_argument(:line, "line", {x1, y1, x2, y2}, "four non-negative integers")
+  end
+
   defp do_line(%MutableImage{} = image, x1, y1, x2, y2, options) do
     with :ok <- MutableOperation.draw_line(image, options.color, x1, y1, x2, y2) do
       {:ok, image}
@@ -831,6 +859,15 @@ defmodule Image.Draw do
     end
   end
 
+  def image(%image_type{} = _image, sub_image, top, left, _options) when is_image(image_type) do
+    invalid_argument(
+      :image,
+      "image placement",
+      {sub_image, top, left},
+      "an image and two non-negative integers"
+    )
+  end
+
   defp do_image(%MutableImage{} = image, %Vimage{} = sub_image, top, left, options) do
     with :ok <- MutableOperation.draw_image(image, sub_image, top, left, Map.to_list(options)) do
       {:ok, image}
@@ -984,11 +1021,17 @@ defmodule Image.Draw do
         ) ::
           {:ok, {Vimage.t() | MutableImage.t(), box()}} | {:error, Image.error()}
 
-  def flood(%image_type{} = image, left, top, options \\ [])
+  def flood(image, left, top, options \\ [])
+
+  def flood(%image_type{} = image, left, top, options)
       when is_image(image_type) and is_point(left, top) do
     with {:ok, options} <- Options.Draw.validate_options(image, :flood, options) do
       flood(image, left, top, options.color, options.equal)
     end
+  end
+
+  def flood(%image_type{} = _image, left, top, _options) when is_image(image_type) do
+    invalid_argument(:flood, "position", {left, top}, "two non-negative integers")
   end
 
   defp flood(%Vimage{} = image, left, top, color, equal) do
@@ -1163,6 +1206,15 @@ defmodule Image.Draw do
     end
   end
 
+  def mask(%image_type{} = _image, mask, x, y, _options) when is_image(image_type) do
+    invalid_argument(
+      :mask,
+      "mask placement",
+      {mask, x, y},
+      "a single-band image and two non-negative integers"
+    )
+  end
+
   @doc """
   Smudge a section of an image.
 
@@ -1233,5 +1285,25 @@ defmodule Image.Draw do
          :ok <- MutableOperation.draw_smudge(image, left, top, width, height) do
       {:ok, image}
     end
+  end
+
+  def smudge(%image_type{} = _image, left, top, width, height, _options)
+      when is_image(image_type) do
+    invalid_argument(
+      :smudge,
+      "area",
+      {left, top, width, height},
+      "non-negative integer offsets and positive integer dimensions"
+    )
+  end
+
+  defp invalid_argument(operation, name, value, expected) do
+    {:error,
+     %Image.Error{
+       reason: :invalid_argument,
+       operation: operation,
+       value: value,
+       message: "Invalid #{name} #{inspect(value, limit: 4)}. Must be #{expected}"
+     }}
   end
 end

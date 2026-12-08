@@ -191,13 +191,12 @@ defmodule ImageGapCoverageTest do
       assert {:ok, %Vimage{}} = Image.compose(base, overlay, x: :center, y: 2)
     end
 
-    test "invalid offset atom raises ArgumentError" do
+    test "invalid offset atom returns an invalid option error" do
       base = Image.new!(20, 20, color: :white)
       overlay = Image.new!(5, 5, color: :red)
 
-      assert_raise ArgumentError, fn ->
-        Image.compose(base, overlay, x: :bogus, y: :bogus)
-      end
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:x, :bogus}}} =
+               Image.compose(base, overlay, x: :bogus, y: :bogus)
     end
   end
 

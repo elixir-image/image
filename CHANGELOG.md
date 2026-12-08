@@ -48,6 +48,12 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 ### Fixed
 
+* A non-bang function no longer raises when libvips rejects an argument for its type or range, such as `Image.get_pixel(image, -1, 0)`. It returns `:invalid_argument` naming the libvips operation, and bang functions raise `Image.Error`.
+
+* `Image.Math.divide/2` by zero, `Image.embed/4`, `Image.reduce_noise/2`, `Image.compose/3` offsets, `Image.open(nil)` and unknown `Image.to_nx/2` options return an error instead of raising, as do invalid positions and sizes in `Image.Draw` and `Image.Shape`.
+
+* `Image.Text.text/2` with a value that cannot be HTML-escaped and `Image.Iptc.remove_datasets/2` with names that are not a list return an error. `Image.mutate/2` returns `{:ok, {image, term}}` for any `{:ok, term}` and an error for an unexpected callback result.
+
 * `Image.hamming_distance/3` works for any `Image.dhash/2` hash size, including hashes that are not a whole number of bytes, and returns an error for mismatched arguments instead of raising.
 
 * `Image.preview/1` returns the image it was given rather than the resized preview, and an error rather than `{:ok, {:error, reason}}`. `Image.to_evision/2` and `Image.from_evision/1` return an `Image.Error` for an eVision failure.

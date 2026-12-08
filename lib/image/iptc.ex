@@ -176,21 +176,33 @@ defmodule Image.Iptc do
   # Photoshop's IPTC digest is recomputed.
   @spec remove_datasets(binary(), [atom() | {byte(), byte()}]) ::
           {:ok, binary() | nil} | {:error, Image.Error.t()}
-  def remove_datasets(<<@photoshop_header, resources::binary>>, names) do
+  def remove_datasets(<<@photoshop_header, resources::binary>>, names) when is_list(names) do
     with {:ok, rewritten} <- remove_from_resources(resources, names) do
       {:ok, rewritten && @photoshop_header <> rewritten}
     end
   end
 
   def remove_datasets(<<signature::binary-size(4), _rest::binary>> = resources, names)
-      when signature in @resource_signatures do
+      when signature in @resource_signatures and is_list(names) do
     remove_from_resources(resources, names)
   end
 
-  def remove_datasets(iim, names) when is_binary(iim) do
+  def remove_datasets(iim, names) when is_binary(iim) and is_list(names) do
     with {:ok, datasets} <- datasets(iim, []) do
       {:ok, encode_iim(drop_datasets(datasets, dataset_keys(names)))}
     end
+  end
+
+  def remove_datasets(iptc, names) do
+    {:error,
+     %Image.Error{
+       reason: :invalid_argument,
+       operation: :remove_datasets,
+       value: {iptc, names},
+       message:
+         "Invalid IPTC data or dataset names #{inspect({iptc, names}, limit: 4)}. " <>
+           "Must be a binary and a list of dataset names"
+     }}
   end
 
   defp remove_from_resources(resources, names) do

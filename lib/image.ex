@@ -1145,10 +1145,30 @@ defmodule Image do
 
   # Any other stream
   defp open_source(image_stream, options) do
-    with {:ok, options} <- Options.Open.validate_options(options) do
-      options = loader_options(options)
-      open_enum(image_stream, options)
+    if stream?(image_stream) do
+      with {:ok, options} <- Options.Open.validate_options(options) do
+        options = loader_options(options)
+        open_enum(image_stream, options)
+      end
+    else
+      {:error,
+       %Image.Error{
+         reason: :invalid_argument,
+         operation: :open,
+         value: image_stream,
+         message:
+           "Invalid image source #{inspect(image_stream, limit: 4)}. " <>
+             "Must be a path, an image binary or a stream"
+       }}
     end
+  end
+
+  defp stream?(%_struct{} = value) do
+    not is_nil(Enumerable.impl_for(value))
+  end
+
+  defp stream?(value) do
+    is_list(value) or is_function(value)
   end
 
   defp do_open([path], options) do
@@ -4227,7 +4247,9 @@ defmodule Image do
     blend_mode = Keyword.get(options, :blend_mode)
 
     with {:ok, blend_mode} <-
-           Image.Error.put_operation(Image.BlendMode.validate_blend_mode(blend_mode), :compose) do
+           Image.Error.put_operation(Image.BlendMode.validate_blend_mode(blend_mode), :compose),
+         {:ok, x} <- validate_offset(:x, x),
+         {:ok, y} <- validate_offset(:y, y) do
       {x, y} = xy_offset(base_image, overlay_image, x, y)
 
       # The overlay would take on the base image's HDR boost, so a gain map
@@ -6779,7 +6801,10 @@ defmodule Image do
         ) ::
           {:ok, Vimage.t()} | {:error, error()}
 
-  def embed(image, width, height, options \\ []) do
+  def embed(image, width, height, options \\ [])
+
+  def embed(%Vimage{} = image, width, height, options)
+      when is_integer(width) and is_integer(height) and width > 0 and height > 0 do
     with {:ok, options} <- Options.Embed.validate_options(image, width, height, options) do
       embed_options = embed_options(options)
       area = {options.x, options.y, width, height}
@@ -6788,6 +6813,10 @@ defmodule Image do
       |> Operation.embed(options.x, options.y, width, height, embed_options)
       |> GainMap.carry(image, &embed_gain_map(&1, &2, image, area, options.extend_mode))
     end
+  end
+
+  def embed(%Vimage{} = _image, width, height, _options) do
+    invalid_argument(:embed, "canvas size", {width, height}, "two positive integers")
   end
 
   # The gain map is embedded at the same position and canvas size scaled to
@@ -10710,13 +10739,13 @@ defmodule Image do
   to maintain thread safety.
 
   In order to perform multiple mutations without
-  coopying for each each mutation,`Image.mutate/2` takes
+  copying for each mutation,`Image.mutate/2` takes
   a function argument `fun` that is passed a
   `t:Vix.Vips.MutableImage.t/0` as a parameter. In that
-  way several mutations can be safely applied withouout
+  way several mutations can be safely applied without
   copying the image prior to each mutation.
 
-  Although the image is not copied before each mutuation,
+  Although the image is not copied before each mutation,
   each mutable operation is still serialized behind
   a genserver to ensure thread safety.
 
@@ -10734,13 +10763,19 @@ defmodule Image do
 
   * `fun` is any 1-arity function that receives
     a `t:Vix.Vips.MutableImage.t/0` parameter. This function
-    *must* return either `:ok` or `{:ok, term}`.
+    *must* return `:ok`, `{:ok, term}`, `{:error, reason}` or
+    the mutable image.
 
   ### Returns
 
-  * `{:ok, mutated_image}`, or
+  * `{:ok, mutated_image}` when `fun` returns `:ok`, the
+    mutable image or `{:ok, mutable_image}`, or
 
-  * `{:error, reason}`.
+  * `{:ok, {mutated_image, term}}` when `fun` returns
+    `{:ok, term}` or `{:ok, {mutable_image, term}}`, or
+
+  * `{:error, reason}` when `fun` returns an error or any
+    other value.
 
   ### Notes
 
@@ -10765,11 +10800,41 @@ defmodule Image do
           {:ok, Vimage.t()} | {:ok, {Vimage.t(), term()}} | {:error, error()}
 
   def mutate(%Vimage{} = image, fun) when is_function(fun, 1) do
-    case VipsImage.mutate(image, fun) do
+    case VipsImage.mutate(image, &checked_mutation(fun, &1)) do
       {:error, reason} -> {:error, reason}
       {:ok, {%Vimage{} = image, {%MutableImage{} = _mut, term}}} -> {:ok, {image, term}}
       {:ok, {%Vimage{} = image, %MutableImage{} = _mut}} -> {:ok, image}
+      {:ok, {%Vimage{} = image, term}} -> {:ok, {image, term}}
       {:ok, %Vimage{} = image} -> {:ok, image}
+    end
+  end
+
+  # Vix raises for a callback result outside its contract; it is
+  # returned as an error instead.
+  defp checked_mutation(fun, mutable_image) do
+    case fun.(mutable_image) do
+      %MutableImage{} = mutated ->
+        mutated
+
+      :ok ->
+        :ok
+
+      {:ok, _result} = ok ->
+        ok
+
+      {:error, _reason} = error ->
+        error
+
+      other ->
+        {:error,
+         %Image.Error{
+           reason: :invalid_argument,
+           operation: :mutate,
+           value: other,
+           message:
+             "The mutate function must return :ok, {:ok, term}, {:error, reason} " <>
+               "or the mutable image. Found #{inspect(other, limit: 4)}"
+         }}
     end
   end
 
@@ -13638,8 +13703,15 @@ defmodule Image do
   @spec reduce_noise(image :: Vimage.t(), window_size :: pos_integer()) ::
           {:ok, Vimage.t()} | {:error, error()}
 
-  def reduce_noise(%Vimage{} = image, window_size \\ @default_median_window_size) do
+  def reduce_noise(image, window_size \\ @default_median_window_size)
+
+  def reduce_noise(%Vimage{} = image, window_size)
+      when is_integer(window_size) and window_size > 0 do
     Operation.rank(image, window_size, window_size, div(window_size * window_size, 2))
+  end
+
+  def reduce_noise(%Vimage{} = _image, window_size) do
+    invalid_argument(:reduce_noise, "window size", window_size, "a positive integer")
   end
 
   @doc """
@@ -14356,9 +14428,8 @@ defmodule Image do
             {:ok, Nx.Tensor.t()} | {:error, error()}
 
     def to_nx(%Vimage{} = image, options \\ []) do
-      {to_shape, options} = Keyword.pop(options, :shape, @default_shape)
-
-      with {:ok, tensor} <- VipsImage.write_to_tensor(image) do
+      with {:ok, to_shape, options} <- validate_nx_options(options),
+           {:ok, tensor} <- VipsImage.write_to_tensor(image) do
         %Vix.Tensor{data: binary, type: type, shape: shape} = tensor
 
         # write_to_tensor writes in height, width, bands format.
@@ -14367,17 +14438,60 @@ defmodule Image do
           |> Nx.from_binary(type, options)
           |> Nx.reshape(shape, names: [:height, :width, :bands])
 
-        case to_shape do
-          hwc when hwc in [:hwc, :hwb] ->
-            {:ok, hwc_tensor}
-
-          whc when whc in [:whc, :whb] ->
-            {:ok, Nx.transpose(hwc_tensor, axes: [1, 0, 2])}
-
-          other ->
-            invalid_nx_shape_error(other)
+        if to_shape in [:hwc, :hwb] do
+          {:ok, hwc_tensor}
+        else
+          {:ok, Nx.transpose(hwc_tensor, axes: [1, 0, 2])}
         end
       end
+    end
+
+    # Options are checked before Nx sees them: Nx raises for an unknown
+    # key and for a backend module that does not exist.
+    defp validate_nx_options(options) do
+      {to_shape, options} = Keyword.pop(options, :shape, @default_shape)
+
+      if to_shape in [:hwc, :hwb, :whc, :whb] do
+        validate_nx_backend_options(to_shape, options)
+      else
+        invalid_nx_shape_error(to_shape)
+      end
+    end
+
+    defp validate_nx_backend_options(to_shape, options) do
+      invalid = Enum.find(options, &invalid_nx_option?/1)
+
+      if is_nil(invalid) do
+        {:ok, to_shape, options}
+      else
+        {:error,
+         %Image.Error{
+           reason: :invalid_option,
+           operation: :to_nx,
+           value: invalid,
+           message: "Invalid option or option value: #{inspect(invalid)}"
+         }}
+      end
+    end
+
+    defp invalid_nx_option?({:backend, backend}) do
+      not nx_backend?(backend)
+    end
+
+    defp invalid_nx_option?(_option) do
+      true
+    end
+
+    defp nx_backend?({module, backend_options}) when is_list(backend_options) do
+      nx_backend?(module)
+    end
+
+    defp nx_backend?(module) when is_atom(module) do
+      Code.ensure_loaded?(module) and function_exported?(module, :from_binary, 3)
+    end
+
+    defp nx_backend?(_other) do
+      false
     end
 
     defp invalid_nx_shape_error(shape) do
@@ -17467,11 +17581,21 @@ defmodule Image do
   defp offset_from(:bottom, base_size, overlay_size), do: base_size - overlay_size
   defp offset_from(:middle, base_size, overlay_size), do: div(base_size, 2) - div(overlay_size, 2)
 
-  defp offset_from(other, _base_size, _overlay_size) do
-    raise ArgumentError, """
-    Invalid offset position #{inspect(other)}.
-    Valid positions are :left, :right, :middle, :top, :bottom, :center
-    """
+  defp validate_offset(_axis, offset)
+       when is_number(offset) or offset in [:left, :right, :center, :top, :bottom, :middle] do
+    {:ok, offset}
+  end
+
+  defp validate_offset(axis, offset) do
+    {:error,
+     %Image.Error{
+       reason: :invalid_option,
+       operation: :compose,
+       value: {axis, offset},
+       message:
+         "Invalid offset position #{inspect(offset)}. " <>
+           "Valid positions are a number, :left, :right, :center, :top, :bottom and :middle"
+     }}
   end
 
   @doc false
