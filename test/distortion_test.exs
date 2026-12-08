@@ -4,6 +4,21 @@ defmodule Image.Distortion.Test do
 
   @background {[10, 20, 30], opacity: 40}
 
+  test "distort/4 returns an error for points that are not {x, y} numbers" do
+    image = Image.new!(20, 20, color: :red)
+
+    for {source, destination} <- [
+          {[{"a", 1}], [{1, 1}]},
+          {[{1, 1}, :x], [{1, 1}, {2, 2}]},
+          {[{1, 1}], [{1, nil}]},
+          {[{1, 1}], [{1, 1}, {2, 2}]},
+          {[], []}
+        ] do
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :distort}} =
+               Image.distort(image, source, destination)
+    end
+  end
+
   test "Image.distort/3" do
     image_file = "koala.gif"
     validate_file = "koala_distorted.png"

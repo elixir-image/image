@@ -333,6 +333,10 @@ defmodule Image.AnalysisCoverageTest do
       assert {:error, %Image.Error{}} = Image.delta_e(:red, broken)
     end
 
+    test "dhash/2 returns an error", %{broken: broken} do
+      assert {:error, %Image.Error{}} = Image.dhash(broken)
+    end
+
     test "equalize/2 with :luminance returns an error", %{broken: broken} do
       assert {:error, %Image.Error{}} = Image.equalize(broken, :luminance)
     end

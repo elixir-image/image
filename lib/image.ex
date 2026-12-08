@@ -4647,11 +4647,13 @@ defmodule Image do
   defp transform(text, :upcase), do: String.upcase(text)
   defp transform(text, :downcase), do: String.downcase(text)
 
-  # defp bandjoin(a, nil), do: {:ok, a}
-  defp bandjoin(a, b), do: Operation.bandjoin([a, b])
+  defp bandjoin(image, nil) do
+    {:ok, image}
+  end
 
-  defp bandjoin!(a, nil), do: a
-  defp bandjoin!(a, b), do: Operation.bandjoin!([a, b])
+  defp bandjoin(image, other) do
+    Operation.bandjoin([image, other])
+  end
 
   defp headline_location(image, text) do
     x = ((width(image) - width(text)) / 2) |> round()
@@ -12579,9 +12581,9 @@ defmodule Image do
     color = Keyword.get(options, :color, :black)
     dx = Keyword.get(options, :dx, 0)
 
-    with {:ok, {opacity, sigma}} <- validate_drop_shadow_args(options) do
+    with {:ok, {opacity, sigma}} <- validate_drop_shadow_args(options),
+         {:ok, image} <- ensure_alpha(image) do
       dy = Keyword.get(options, :dy, round(sigma * 2))
-      image = if has_alpha?(image), do: image, else: add_alpha!(image, :opaque)
       width = width(image)
       height = height(image)
       {_colour_bands, alpha} = split_alpha(image)
@@ -12719,12 +12721,15 @@ defmodule Image do
   # band. Adds an opaque alpha band first if the image has
   # none.
   defp apply_fade_mask(image, mask_u8) do
-    image =
-      if has_alpha?(image), do: image, else: add_alpha!(image, :opaque)
+    with {:ok, image} <- ensure_alpha(image) do
+      scale_alpha_by_mask(image, mask_u8)
+    end
+  end
+
+  defp scale_alpha_by_mask(image, mask_u8) do
+    use Image.Math
 
     {colour_bands, alpha} = split_alpha(image)
-
-    use Image.Math
     scaled_alpha = alpha * mask_u8 / 255.0
 
     # `mask_u8 / 255.0` is a 0.0..1.0 multiplier, so the product stays
@@ -12805,13 +12810,11 @@ defmodule Image do
       # Cast to integer first to perform the floor — the band
       # format is restored at the end so the output matches the
       # input pixel type.
-      quantized =
-        srgb
-        |> Operation.linear!([1.0 / step], [0.0])
-        |> Operation.cast!(:VIPS_FORMAT_UCHAR)
-        |> Operation.linear!([step], [0.0])
-
-      Operation.cast(quantized, band_format)
+      with {:ok, divided} <- Operation.linear(srgb, [1.0 / step], [0.0]),
+           {:ok, floored} <- Operation.cast(divided, :VIPS_FORMAT_UCHAR),
+           {:ok, quantized} <- Operation.linear(floored, [step], [0.0]) do
+        Operation.cast(quantized, band_format)
+      end
     end)
   end
 
@@ -12893,19 +12896,15 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
   def multiply_alpha(%Vimage{} = image, factor)
       when is_multiplier(factor) and factor <= 1.0 do
-    image =
-      if has_alpha?(image), do: image, else: add_alpha!(image, :opaque)
-
-    {colour_bands, alpha} = split_alpha(image)
-
     # `Operation.linear/3` promotes the band to float. Cast back to the
     # alpha band's own format so the result keeps the range the image's
     # interpretation defines: 0..255, 0..65_535 or 0.0..1.0. Casting to
     # uchar unconditionally saturates a 16-bit alpha and truncates a
     # float one to zero.
-    alpha_format = Vix.Vips.Image.format(alpha)
-
-    with {:ok, scaled_alpha} <- Operation.linear(alpha, [factor], [0.0]),
+    with {:ok, image} <- ensure_alpha(image),
+         {colour_bands, alpha} = split_alpha(image),
+         alpha_format = Vix.Vips.Image.format(alpha),
+         {:ok, scaled_alpha} <- Operation.linear(alpha, [factor], [0.0]),
          {:ok, scaled_alpha} <- Operation.cast(scaled_alpha, alpha_format) do
       add_alpha(colour_bands, scaled_alpha)
     end
@@ -13001,11 +13000,7 @@ defmodule Image do
       threshold = options.threshold * 1.0
       curve = logistic_curve_rhs(vibrance)
 
-      with_colorspace(image, :lch, fn image ->
-        g5 = 255 * image[1] / threshold
-        chroma = threshold * Operation.maplut!(g5, curve)
-        Image.join_bands([image[0], chroma, image[2]])
-      end)
+      with_colorspace(image, :lch, &apply_vibrance_curve(&1, curve, threshold))
     end
   end
 
@@ -13016,6 +13011,16 @@ defmodule Image do
       vibrance,
       "a number greater than or equal to 0"
     )
+  end
+
+  defp apply_vibrance_curve(image, curve, threshold) do
+    use Image.Math
+
+    g5 = 255 * image[1] / threshold
+
+    with {:ok, mapped} <- Operation.maplut(g5, curve) do
+      Image.join_bands([image[0], threshold * mapped, image[2]])
+    end
   end
 
   @doc """
@@ -13480,12 +13485,9 @@ defmodule Image do
     if has_alpha?(image) do
       band_format = Vix.Vips.Image.format(image)
 
-      options =
-        options
-        |> Keyword.replace_lazy(:background, &premultiply_pixel(image, &1))
-        |> Keyword.put(:premultiplied, true)
-
-      with {:ok, premultiplied} <- Operation.premultiply(image),
+      with {:ok, opaque_alpha} <- Pixel.alpha_for(image, :opaque),
+           options = premultiplied_options(options, opaque_alpha),
+           {:ok, premultiplied} <- Operation.premultiply(image),
            {:ok, transformed} <- transform.(premultiplied, options),
            {:ok, unpremultiplied} <- Operation.unpremultiply(transformed) do
         Operation.cast(unpremultiplied, band_format)
@@ -13493,6 +13495,12 @@ defmodule Image do
     else
       transform.(image, options)
     end
+  end
+
+  defp premultiplied_options(options, opaque_alpha) do
+    options
+    |> Keyword.replace_lazy(:background, &premultiply_pixel(&1, opaque_alpha))
+    |> Keyword.put(:premultiplied, true)
   end
 
   # The `mapim` transforms (perspective warps, distortion, ripple, polar
@@ -13522,15 +13530,19 @@ defmodule Image do
     end
   end
 
+  # `Image.Pixel` knows the opaque alpha only for the interpretations it can
+  # encode. For any other the background is treated as opaque, which leaves
+  # the premultiplication to libvips.
   defp opaque?(pixel, image) do
-    List.last(pixel) == Pixel.alpha_for!(image, :opaque)
+    case Pixel.alpha_for(image, :opaque) do
+      {:ok, opaque_alpha} -> List.last(pixel) == opaque_alpha
+      {:error, _reason} -> true
+    end
   end
 
-  defp premultiply_pixel(image, pixel) do
-    # The background premultiplication must use the same alpha scale as the
-    # operations above.
-    opaque_alpha = Pixel.alpha_for!(image, :opaque)
-
+  # The background premultiplication must use the same alpha scale as the
+  # premultiplied image.
+  defp premultiply_pixel(pixel, opaque_alpha) do
     {color_bands, [alpha]} = Enum.split(pixel, -1)
     Enum.map(color_bands, &(&1 * alpha / opaque_alpha)) ++ [alpha]
   end
@@ -14495,38 +14507,71 @@ defmodule Image do
         ) ::
           {:ok, Vimage.t()} | {:error, error()}
 
-  def distort(
-        %Vimage{} = image,
-        [{_x1, _y1} | _] = source,
-        [{_x2, _y2} | _] = destination,
-        options \\ []
-      )
+  def distort(image, source, destination, options \\ [])
+
+  def distort(%Vimage{} = image, [_ | _] = source, [_ | _] = destination, options)
       when length(source) == length(destination) do
     use Image.Math
 
     options = Keyword.put_new(options, :interpolate, :bicubic)
 
-    with {:ok, options} <- Options.Mapim.validate_options(image, options) do
-      index = Operation.xyz!(Image.width(image), Image.height(image))
-      couples = Enum.zip(source, destination)
-
-      {deltas, weights} =
-        Enum.reduce(couples, {[], []}, fn {p1, p2}, {deltas, weights} ->
-          {p1x, p1y} = p1
-          {p2x, p2y} = p2
-
-          diff = index - Tuple.to_list(p2)
-          distance = diff[0] ** 2 + diff[1] ** 2
-
-          weight = Image.if_then_else!(distance < 1.0, 1.0, 1.0 / distance)
-          delta = weight * [p1x - p2x, p1y - p2y]
-
-          {[delta | deltas], [weight | weights]}
-        end)
-
-      index = index + Operation.sum!(deltas) / Operation.sum!(weights)
-      mapim(image, index, options)
+    with {:ok, options} <- Options.Mapim.validate_options(image, options),
+         :ok <- validate_points(source, destination),
+         {:ok, index} <- Operation.xyz(Image.width(image), Image.height(image)),
+         {deltas, weights} = distortion_weights(index, Enum.zip(source, destination)),
+         {:ok, delta_sum} <- Operation.sum(deltas),
+         {:ok, weight_sum} <- Operation.sum(weights) do
+      mapim(image, index + delta_sum / weight_sum, options)
     end
+  end
+
+  def distort(%Vimage{} = _image, source, destination, _options) do
+    {:error, invalid_points_error(source, destination)}
+  end
+
+  # Each control point pulls the pixels near its destination towards its
+  # source, weighted by the inverse square of the distance. The weights
+  # and the weighted displacements are lazy libvips images built from the
+  # index image, so building them cannot fail.
+  defp distortion_weights(index, couples) do
+    use Image.Math
+
+    Enum.reduce(couples, {[], []}, fn {{p1x, p1y}, {p2x, p2y}}, {deltas, weights} ->
+      diff = index - [p2x, p2y]
+      distance = diff[0] ** 2 + diff[1] ** 2
+
+      weight = Image.if_then_else!(distance < 1.0, 1.0, 1.0 / distance)
+      delta = weight * [p1x - p2x, p1y - p2y]
+
+      {[delta | deltas], [weight | weights]}
+    end)
+  end
+
+  defp validate_points(source, destination) do
+    if Enum.all?(source, &point?/1) and Enum.all?(destination, &point?/1) do
+      :ok
+    else
+      {:error, invalid_points_error(source, destination)}
+    end
+  end
+
+  defp point?({x, y}) when is_number(x) and is_number(y) do
+    true
+  end
+
+  defp point?(_other) do
+    false
+  end
+
+  defp invalid_points_error(source, destination) do
+    %Image.Error{
+      reason: :invalid_argument,
+      operation: :distort,
+      value: {source, destination},
+      message:
+        "Invalid source and destination points #{inspect({source, destination})}. " <>
+          "Must be non-empty lists of {x, y} points of the same length."
+    }
   end
 
   @doc """
@@ -14594,7 +14639,7 @@ defmodule Image do
 
       case solve_linear_system(coefficients, values) do
         {:ok, homography} ->
-          {:ok, generate_map(Image.width(image), Image.height(image), homography)}
+          generate_map(Image.width(image), Image.height(image), homography)
 
         :singular ->
           {:error, degenerate_quadrilateral_error(source, destination)}
@@ -14619,10 +14664,14 @@ defmodule Image do
      }}
   end
 
-  defp generate_map(width, height, [t0, t1, t2, t3, t4, t5, t6, t7]) do
-    use Image.Math
+  defp generate_map(width, height, homography) do
+    with {:ok, index} <- Operation.xyz(width, height) do
+      map_index(index, homography)
+    end
+  end
 
-    index = Operation.xyz!(width, height)
+  defp map_index(index, [t0, t1, t2, t3, t4, t5, t6, t7]) do
+    use Image.Math
 
     x =
       (
@@ -14646,7 +14695,7 @@ defmodule Image do
         y_a / y_b
       )
 
-    Operation.bandjoin!([x, y])
+    Operation.bandjoin([x, y])
   end
 
   # Solves the square system `coefficients · x = values` by Gaussian
@@ -15116,9 +15165,9 @@ defmodule Image do
   # mse = ((a - b) ** 2).avg()
 
   defp compare_by_metric(_image_1, _image_2, difference, :mse) do
-    difference
-    |> Math.pow!(2)
-    |> Operation.avg()
+    with {:ok, squared} <- Math.pow(difference, 2) do
+      Operation.avg(squared)
+    end
   end
 
   # Root mean square error, fit to the range of
@@ -15361,23 +15410,23 @@ defmodule Image do
   end
 
   defp dhash_pixels(image, convolution, hash_size) do
-    image
-    |> pixelate_for_hash(hash_size)
-    |> Operation.cast!(:VIPS_FORMAT_INT)
-    |> Operation.conv!(convolution)
-    |> crop!(1, 0, hash_size, hash_size)
-    |> Math.greater_than!(0)
-    |> Math.divide!(255.0)
-    |> Operation.cast!(:VIPS_FORMAT_UCHAR)
-    |> VipsImage.write_to_binary()
+    with {:ok, pixelated} <- pixelate_for_hash(image, hash_size),
+         {:ok, integers} <- Operation.cast(pixelated, :VIPS_FORMAT_INT),
+         {:ok, gradients} <- Operation.conv(integers, convolution),
+         {:ok, cropped} <- crop(gradients, 1, 0, hash_size, hash_size),
+         {:ok, increasing} <- Math.greater_than(cropped, 0),
+         {:ok, bits} <- Math.divide(increasing, 255.0),
+         {:ok, bytes} <- Operation.cast(bits, :VIPS_FORMAT_UCHAR) do
+      VipsImage.write_to_binary(bytes)
+    end
   end
 
   defp pixelate_for_hash(%Vimage{} = image, hash_size) do
-    image
-    |> thumbnail!(hash_size + 1, height: hash_size, resize: :force)
-    |> flatten!()
-    |> to_colorspace!(:bw)
-    |> Operation.extract_band!(0)
+    with {:ok, thumbnail} <- thumbnail(image, hash_size + 1, height: hash_size, resize: :force),
+         {:ok, flattened} <- flatten(thumbnail),
+         {:ok, grey} <- to_colorspace(flattened, :bw) do
+      Operation.extract_band(grey, 0)
+    end
   end
 
   @doc false
@@ -15482,11 +15531,11 @@ defmodule Image do
 
     @spec fft(Vimage.t()) :: {:ok, Vimage.t()} | {:error, error()}
     def fft(%Vimage{} = image) do
-      image
-      |> to_colorspace!(:bw)
-      |> Operation.fwfft!()
-      |> Operation.wrap!()
-      |> Operation.abs()
+      with {:ok, grey} <- to_colorspace(image, :bw),
+           {:ok, transformed} <- Operation.fwfft(grey),
+           {:ok, wrapped} <- Operation.wrap(transformed) do
+        Operation.abs(wrapped)
+      end
     end
 
     @doc """
@@ -16179,7 +16228,7 @@ defmodule Image do
     {without_alpha, alpha} = split_alpha(image)
 
     case fun.(without_alpha) do
-      {:ok, image} -> {:ok, bandjoin!(image, alpha)}
+      {:ok, image} -> bandjoin(image, alpha)
       {:error, reason} -> {:error, reason}
     end
   end

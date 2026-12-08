@@ -4,11 +4,11 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Open
 
+* [ ] **Every libvips colourspace in `Image.Pixel`** — colours cannot be converted for images in `:oklab`, `:oklch`, `:xyz`, `:yxy`, `:cmc` or `:labq`, so a `:background` or `:color` option on such an image returns `:unsupported_interpretation`. The `color` library has Oklab, Oklch, XYZ and xyY; CMC and LabQ need their own encoders (user, 2026-12-08).
+
 * [ ] **Rule 2 match-bangs** — about 19 `{:ok, _} = ...` and `:ok = ...` matches in library code (8 in `Image.Draw`, others in `lib/image.ex`, `Image.ColorHistogram`, `Image.LQIP.CSS` and five more modules) raise `MatchError` when the call fails. Each needs a `case` or a `with` step, or a note that it cannot fail.
 
 ## In progress
-
-* [ ] **Rule 2 bang sweep** — 35 calls to `!` functions inside non-bang functions in `lib/image.ex` still to judge, from `drop_shadow` (about line 12570) on: a bang on values the library built itself is acceptable, one on caller input is not. Done so far: `Image.Math` (its 16 operators raise by design, as documented), every other module, and `lib/image.ex` up to `normalize_if_possible`.
 
 * [ ] **Livebook smart cell** — a cell that composes an `Image` pipeline from a form, previews it and writes the equivalent source into the notebook. On `main` since `81980d1` for 0.74.0, awaiting live testing in a notebook before release. Design in [plans/livebook-smart-cell.md](plans/livebook-smart-cell.md), issue [#31](https://github.com/elixir-image/image/issues/31).
 
@@ -21,6 +21,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 * [ ] **Maker notes in the privacy scan** — camera makers' proprietary EXIF blocks can hold body serial numbers and owner names (Canon's `OwnerName` and `InternalSerialNumber`, for example), and `Image.Privacy.scan/1` does not read them. Needs a parser per maker, starting with Canon, Nikon, Sony and Apple, and sample photos to test against. `Image.remove_metadata(image, :exif)` and `strip_metadata: true` already remove them. Detail in [plans/privacy-scan.md](plans/privacy-scan.md).
 
 ## Done
+
+* [x] **Rule 2 bang sweep** — every `!` call inside a non-bang function judged: calls that read pixels or take caller input now return errors (14 public functions fixed); lazy pipelines over images the library built, guarded lookups and the `Image.Math` operators keep theirs. 2026-12-08, 1.0.0.
 
 * [x] **Value attributes moved to the top of each module** — 45 attributes in nine modules (24 in `lib/image.ex`) moved, with their comments, into the block before the first function. 2026-12-08, 1.0.0.
 

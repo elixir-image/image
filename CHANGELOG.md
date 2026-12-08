@@ -30,6 +30,8 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 
 * `Image.band_format/1`, `Image.range/1` and `Image.average/1` no longer raise for a complex image: `Image.BandFormat` knows `{:c, 64}` and `{:c, 128}`.
 
+* `Image.distort/4` returns `:invalid_argument` for points that are not `{x, y}` numbers or lists of different lengths, and `Image.dhash/2` an error for an image whose pixels cannot be read, instead of raising.
+
 * `Image.dominant_color/2`, `Image.delta_e/3` and `Image.equalize/2` with `:luminance` return an error for an image whose pixels cannot be read instead of raising, and `Image.vignette/2` no longer raises for a 1×1 image.
 
 * `Image.radial_gradient/3` and `Image.linear_gradient/3` return `:invalid_argument` for a width or height that is not a positive integer instead of raising.
