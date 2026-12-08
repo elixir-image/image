@@ -36,6 +36,8 @@ defmodule Image.Histogram do
   """
 
   alias Vix.Vips.Image, as: Vimage
+
+  alias Image.Vips.Image, as: VipsImage
   alias Image.Vips.Operation
   alias Image.Options
 
@@ -314,7 +316,7 @@ defmodule Image.Histogram do
   end
 
   defp generate_histogram(image, max, color) do
-    with {:ok, tensor} <- Vix.Vips.Image.write_to_tensor(image) do
+    with {:ok, tensor} <- VipsImage.write_to_tensor(image) do
       {:ok, histogram_paths(decode_binary(tensor, max), color)}
     end
   end

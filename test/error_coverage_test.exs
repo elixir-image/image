@@ -101,7 +101,22 @@ defmodule Image.ErrorCoverageTest do
       assert wrapped.operation == :open
       assert wrapped.path == "/tmp/a.jpg"
       assert wrapped.value == 1
-      assert wrapped.message == "boom"
+    end
+
+    test "a libvips message names the new operation and path" do
+      error = Error.wrap("boom", operation: :write_to_file)
+      assert error.message == "write_to_file: boom"
+
+      wrapped = Error.wrap(error, operation: :write, path: "/tmp/a.jpg")
+      assert wrapped.message == Error.wrap("boom", operation: :write, path: "/tmp/a.jpg").message
+      assert wrapped.message == "write /tmp/a.jpg: boom"
+    end
+
+    test "an atom reason keeps its message" do
+      error = %Error{message: "Invalid thing", reason: :invalid_option}
+      wrapped = Error.wrap(error, operation: :open)
+      assert wrapped.operation == :open
+      assert wrapped.message == "Invalid thing"
     end
 
     test "nil context values are ignored" do

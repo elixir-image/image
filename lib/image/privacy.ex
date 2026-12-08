@@ -46,7 +46,8 @@ defmodule Image.Privacy do
   alias Image.Exif.Gps
   alias Image.{Iptc, Xmp}
   alias Image.Privacy.{Finding, Jpeg, Png}
-  alias Vix.Vips.MutableImage
+  alias Image.Vips.MutableImage, as: VipsMutableImage
+  alias Image.Vips.Image, as: VipsImage
   alias Vix.Vips.Image, as: Vimage
 
   # IPTC datasets that identify, with the kind of each.
@@ -324,7 +325,7 @@ defmodule Image.Privacy do
   end
 
   defp remove_iptc_datasets(image, datasets) do
-    case Vimage.header_value(image, "iptc-data") do
+    case VipsImage.header_value(image, "iptc-data") do
       {:ok, iptc} -> rewrite_iptc(image, Iptc.remove_datasets(iptc, datasets))
       {:error, _no_iptc} -> {:ok, image}
     end
@@ -335,7 +336,7 @@ defmodule Image.Privacy do
   end
 
   defp rewrite_iptc(image, {:ok, iptc}) do
-    case Vimage.mutate(image, &MutableImage.set(&1, "iptc-data", :VipsBlob, iptc)) do
+    case VipsImage.mutate(image, &VipsMutableImage.set(&1, "iptc-data", :VipsBlob, iptc)) do
       {:ok, image} -> {:ok, image}
       {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :remove)}
     end
@@ -350,14 +351,14 @@ defmodule Image.Privacy do
   end
 
   defp remove_xmp_properties(image, fields) do
-    case Vimage.header_value(image, "xmp-data") do
+    case VipsImage.header_value(image, "xmp-data") do
       {:ok, xmp} -> rewrite_xmp(image, Xmp.remove_properties(xmp, fields))
       {:error, _no_xmp} -> {:ok, image}
     end
   end
 
   defp rewrite_xmp(image, {:ok, xmp}) do
-    case Vimage.mutate(image, &MutableImage.set(&1, "xmp-data", :VipsBlob, xmp)) do
+    case VipsImage.mutate(image, &VipsMutableImage.set(&1, "xmp-data", :VipsBlob, xmp)) do
       {:ok, image} -> {:ok, image}
       {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :remove)}
     end
@@ -448,7 +449,7 @@ defmodule Image.Privacy do
   end
 
   defp header_fields(image) do
-    case Vimage.header_field_names(image) do
+    case VipsImage.header_field_names(image) do
       {:ok, fields} -> fields
       {:error, _reason} -> []
     end
@@ -553,7 +554,7 @@ defmodule Image.Privacy do
   # editor updates, so it can show the image before it was cropped or
   # retouched. libvips exposes a JPEG thumbnail's bytes.
   defp thumbnail_findings(image) do
-    case Vimage.header_value(image, "jpeg-thumbnail-data") do
+    case VipsImage.header_value(image, "jpeg-thumbnail-data") do
       {:ok, data} when is_binary(data) and byte_size(data) > 0 ->
         [finding(:exif, :thumbnail, thumbnail_value(data), :hidden_data)]
 
@@ -632,7 +633,7 @@ defmodule Image.Privacy do
   end
 
   defp png_text_findings(image) do
-    case Vimage.header_field_names(image) do
+    case VipsImage.header_field_names(image) do
       {:ok, fields} -> Enum.flat_map(fields, &png_text_finding(image, &1))
       {:error, _reason} -> []
     end
@@ -650,7 +651,7 @@ defmodule Image.Privacy do
   end
 
   defp png_text(image, field, keyword) do
-    case Vimage.header_value(image, field) do
+    case VipsImage.header_value(image, field) do
       {:ok, text} when is_binary(text) and text != "" ->
         [finding(:png_text, keyword, text, :embedded_text)]
 

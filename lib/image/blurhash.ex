@@ -22,6 +22,8 @@ defmodule Image.Blurhash do
 
   alias Vix.Vips.Image, as: Vimage
 
+  alias Image.Vips.Image, as: VipsImage
+
   @doc """
   Encodes an image as a [blurhash](https://blurha.sh).
 
@@ -87,7 +89,7 @@ defmodule Image.Blurhash do
 
   def encode(%Vimage{} = image, options \\ []) do
     with {:ok, options} <- Image.Options.Blurhash.validate_options(image, options),
-         {:ok, binary} <- Vimage.write_to_binary(image) do
+         {:ok, binary} <- VipsImage.write_to_binary(image) do
       {width, height, _bands} = Image.shape(image)
 
       Image.Blurhash.Encoder.encode(
@@ -145,7 +147,7 @@ defmodule Image.Blurhash do
            Image.Blurhash.Decoder.decode(blurhash, width, height) do
       pixel_binary = IO.iodata_to_binary(pixel_iodata)
 
-      Vix.Vips.Image.new_from_binary(
+      VipsImage.new_from_binary(
         pixel_binary,
         width,
         height,

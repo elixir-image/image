@@ -30,6 +30,8 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 
 * `Image.Palette.extract/2` errors carry an atom `:reason` (`:invalid_option` or `:no_opaque_pixels`) instead of the message string.
 
+* Errors from `Vix.Vips.Image` and `Vix.Vips.MutableImage` are wrapped in `Image.Error` like every other libvips error, so functions such as `Image.from_kino/2` no longer return a bare string.
+
 * `Image.crop/5` with a non-numeric width or height returns `:invalid_argument` instead of claiming the region is larger than the image, and an `Image.embed/4` offset that cannot fit returns an `Image.Error` instead of a bare string.
 
 * `Image.delta_e/3`, `Image.to_nx/2`, `Image.from_nx/1` and `Image.from_evision/1` errors carry an atom `:reason` (`:invalid_argument`, `:invalid_option` or `:invalid_tensor_shape`) with the offending input in `:value`.

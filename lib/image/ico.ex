@@ -10,6 +10,8 @@ defmodule Image.Ico do
   # not written.
 
   alias Vix.Vips.Image, as: Vimage
+
+  alias Image.Vips.Image, as: VipsImage
   alias Image.Vips.Operation
 
   @default_sizes [16, 32, 48]
@@ -80,7 +82,7 @@ defmodule Image.Ico do
   defp first_frame(image) do
     height = Image.height(image)
 
-    case Vimage.header_value(image, "page-height") do
+    case VipsImage.header_value(image, "page-height") do
       {:ok, page_height} when page_height > 0 and page_height < height ->
         Operation.extract_area(image, 0, 0, Image.width(image), page_height)
 

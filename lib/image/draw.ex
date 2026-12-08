@@ -11,6 +11,8 @@ defmodule Image.Draw do
   """
 
   alias Vix.Vips.Image, as: Vimage
+
+  alias Image.Vips.Image, as: VipsImage
   alias Vix.Vips.MutableImage
   alias Image.Vips.MutableOperation
   alias Image.Options
@@ -103,7 +105,7 @@ defmodule Image.Draw do
   def point(%Vimage{} = image, left, top, options)
       when is_integer(left) and is_integer(top) and left >= 0 and top >= 0 do
     with {:ok, options} <- Options.Draw.validate_options(image, :point, options) do
-      Vimage.mutate(image, fn mut_img ->
+      VipsImage.mutate(image, fn mut_img ->
         MutableOperation.draw_rect(mut_img, options.color, left, top, 1, 1)
       end)
     end

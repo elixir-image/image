@@ -145,7 +145,9 @@ defmodule Image.Error do
 
   * `context` is a keyword list of context fields to attach. The
     accepted keys are `:operation`, `:path`, `:value`, and
-    `:reason` (to override the auto-derived reason).
+    `:reason` (to override the auto-derived reason). When `raw` is
+    already an `Image.Error` with a libvips message as its reason,
+    the message is derived again from the merged context.
 
   ### Returns
 
@@ -176,12 +178,17 @@ defmodule Image.Error do
   @spec wrap(term(), keyword()) :: t()
   def wrap(raw, context \\ [])
 
+  # A libvips message names the low-level operation that failed. When a
+  # higher-level function adds its own context, the message is derived
+  # again so that it names that function and path, just as wrapping the
+  # raw message with the same context would.
+  def wrap(%__MODULE__{reason: reason} = error, context) when is_binary(reason) do
+    error = merge_context(error, context)
+    %{error | message: format_message(error)}
+  end
+
   def wrap(%__MODULE__{} = error, context) do
-    Enum.reduce(context, error, fn
-      {_key, nil}, acc -> acc
-      {key, value}, acc when key in [:reason, :operation, :path, :value] -> Map.put(acc, key, value)
-      _, acc -> acc
-    end)
+    merge_context(error, context)
   end
 
   # Build with exception/1 so that one function derives the message
@@ -196,6 +203,14 @@ defmodule Image.Error do
   end
 
   ## Internals --------------------------------------------------------------
+
+  defp merge_context(error, context) do
+    Enum.reduce(context, error, fn
+      {_key, nil}, acc -> acc
+      {key, value}, acc when key in [:reason, :operation, :path, :value] -> Map.put(acc, key, value)
+      _, acc -> acc
+    end)
+  end
 
   defp format_message(%__MODULE__{} = error) do
     cond do

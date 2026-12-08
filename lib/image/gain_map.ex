@@ -32,7 +32,10 @@ defmodule Image.GainMap do
   """
 
   alias Vix.Vips.Image, as: Vimage
-  alias Vix.Vips.MutableImage
+
+  alias Image.Vips.MutableImage, as: VipsMutableImage
+
+  alias Image.Vips.Image, as: VipsImage
   alias Vix.Vips.Operation
 
   @typedoc """
@@ -93,7 +96,7 @@ defmodule Image.GainMap do
   @doc since: "0.74.0"
   @spec gain_map?(image :: Vimage.t()) :: boolean()
   def gain_map?(%Vimage{} = image) do
-    case Vimage.header_field_names(image) do
+    case VipsImage.header_field_names(image) do
       {:ok, names} -> "gainmap" in names or "gainmap-data" in names
       {:error, _reason} -> false
     end
@@ -133,14 +136,14 @@ defmodule Image.GainMap do
   @doc since: "0.74.0"
   @spec gain_map(image :: Vimage.t()) :: {:ok, Vimage.t() | nil} | {:error, Image.Error.t()}
   def gain_map(%Vimage{} = image) do
-    case Vimage.header_value(image, "gainmap") do
+    case VipsImage.header_value(image, "gainmap") do
       {:ok, %Vimage{} = gain_map} -> {:ok, gain_map}
       _other -> decode_gain_map_data(image)
     end
   end
 
   defp decode_gain_map_data(image) do
-    case Vimage.header_value(image, "gainmap-data") do
+    case VipsImage.header_value(image, "gainmap-data") do
       {:ok, data} when is_binary(data) -> decode(data)
       _other -> {:ok, nil}
     end
@@ -211,7 +214,7 @@ defmodule Image.GainMap do
   end
 
   defp field(image, name) do
-    case Vimage.header_value(image, name) do
+    case VipsImage.header_value(image, name) do
       {:ok, value} -> value
       {:error, _reason} -> nil
     end
@@ -260,7 +263,7 @@ defmodule Image.GainMap do
   end
 
   defp field_names(image) do
-    case Vimage.header_field_names(image) do
+    case VipsImage.header_field_names(image) do
       {:ok, names} -> {:ok, names}
       {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :remove_gain_map)}
     end
@@ -272,7 +275,7 @@ defmodule Image.GainMap do
   end
 
   defp remove_fields(image, [_ | _] = fields) do
-    case Vimage.mutate(image, &remove_each(&1, fields)) do
+    case VipsImage.mutate(image, &remove_each(&1, fields)) do
       {:ok, image} -> {:ok, image}
       {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :remove_gain_map)}
     end
@@ -349,7 +352,7 @@ defmodule Image.GainMap do
 
   defp remove_each(mutable, fields) do
     Enum.reduce_while(fields, :ok, fn field, :ok ->
-      case MutableImage.remove(mutable, field) do
+      case VipsMutableImage.remove(mutable, field) do
         :ok -> {:cont, :ok}
         {:error, reason} -> {:halt, {:error, reason}}
       end
@@ -389,7 +392,7 @@ defmodule Image.GainMap do
   end
 
   defp attach(output, {:ok, %Vimage{} = gain_map}) do
-    case Vimage.mutate(output, &MutableImage.set(&1, "gainmap", :VipsImage, gain_map)) do
+    case VipsImage.mutate(output, &VipsMutableImage.set(&1, "gainmap", :VipsImage, gain_map)) do
       {:ok, image} -> {:ok, image}
       {:error, _reason} -> remove(output)
     end

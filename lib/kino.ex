@@ -13,6 +13,7 @@ if match?({:module, _module}, Code.ensure_compiled(Kino)) do
 
     alias Image.Vips.Operation
     alias Vix.Vips.Image, as: Vimage
+    alias Image.Vips.Image, as: VipsImage
 
     @default_max_height 200
 
@@ -55,7 +56,7 @@ if match?({:module, _module}, Code.ensure_compiled(Kino)) do
     def show(%Vimage{} = image, opts \\ []) do
       image = maybe_resize_image(image, opts)
 
-      with {:ok, image_bin} <- Vimage.write_to_buffer(image, ".png") do
+      with {:ok, image_bin} <- VipsImage.write_to_buffer(image, ".png") do
         Kino.Image.new(image_bin, "image/png")
       end
     end

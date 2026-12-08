@@ -55,6 +55,8 @@ defmodule Image.YUV do
   #  https://wiki.multimedia.cx/index.php/YUV4MPEG2#Frame_data
 
   alias Vix.Vips.Image, as: Vimage
+
+  alias Image.Vips.Image, as: VipsImage
   alias Image.Vips.Operation
 
   # ---- YUV -> RGB inverse coefficients ------------------------------------
@@ -456,7 +458,7 @@ defmodule Image.YUV do
 
   def to_rgb(%Vimage{} = image, colorspace, range \\ :limited)
       when colorspace in @valid_colorspace and range in @valid_ranges do
-    with {:ok, transform} <- Vimage.new_from_list(@to_rgb[{colorspace, range}]),
+    with {:ok, transform} <- VipsImage.new_from_list(@to_rgb[{colorspace, range}]),
          {:ok, recombed} <- Operation.recomb(image, transform),
          {:ok, rgb} <- Image.cast(recombed, {:u, 8}) do
       Operation.copy(rgb, interpretation: :VIPS_INTERPRETATION_sRGB)
@@ -597,7 +599,7 @@ defmodule Image.YUV do
       when encoding in @valid_encodings and colorspace in @valid_colorspace and
              range in @valid_ranges do
     with {:ok, image} <- Image.flatten(image),
-         {:ok, transform} <- Vimage.new_from_list(@to_yuv[{colorspace, range}]),
+         {:ok, transform} <- VipsImage.new_from_list(@to_yuv[{colorspace, range}]),
          {:ok, divided} <- Image.Math.divide(transform, 256.0),
          {:ok, recombed} <- Operation.recomb(image, divided),
          {:ok, offset} <- Image.Math.add(recombed, @offsets[range]),
@@ -642,27 +644,27 @@ defmodule Image.YUV do
           {:ok, yuv_list()} | {:error, Image.error()}
 
   def encode(%Vimage{} = image, :C444) do
-    with {:ok, y} <- Vimage.write_to_binary(image[0]),
-         {:ok, u} <- Vimage.write_to_binary(image[1]),
-         {:ok, v} <- Vimage.write_to_binary(image[2]) do
+    with {:ok, y} <- VipsImage.write_to_binary(image[0]),
+         {:ok, u} <- VipsImage.write_to_binary(image[1]),
+         {:ok, v} <- VipsImage.write_to_binary(image[2]) do
       {:ok, [y, u, v]}
     end
   end
 
   def encode(%Vimage{} = image, :C422) do
     with {:ok, subsampled} <- Operation.subsample(image, 2, 1),
-         {:ok, y} <- Vimage.write_to_binary(image[0]),
-         {:ok, u} <- Vimage.write_to_binary(subsampled[1]),
-         {:ok, v} <- Vimage.write_to_binary(subsampled[2]) do
+         {:ok, y} <- VipsImage.write_to_binary(image[0]),
+         {:ok, u} <- VipsImage.write_to_binary(subsampled[1]),
+         {:ok, v} <- VipsImage.write_to_binary(subsampled[2]) do
       {:ok, [y, u, v]}
     end
   end
 
   def encode(%Vimage{} = image, :C420) do
     with {:ok, subsampled} <- Operation.subsample(image, 2, 2),
-         {:ok, y} <- Vimage.write_to_binary(image[0]),
-         {:ok, u} <- Vimage.write_to_binary(subsampled[1]),
-         {:ok, v} <- Vimage.write_to_binary(subsampled[2]) do
+         {:ok, y} <- VipsImage.write_to_binary(image[0]),
+         {:ok, u} <- VipsImage.write_to_binary(subsampled[1]),
+         {:ok, v} <- VipsImage.write_to_binary(subsampled[2]) do
       {:ok, [y, u, v]}
     end
   end
@@ -761,7 +763,7 @@ defmodule Image.YUV do
 
   defp new_scaled_image(data, width, height, x_scale, y_scale)
        when x_scale == 1.0 and y_scale == 1.0 do
-    Vimage.new_from_binary(data, width, height, 1, :VIPS_FORMAT_UCHAR)
+    VipsImage.new_from_binary(data, width, height, 1, :VIPS_FORMAT_UCHAR)
   end
 
   defp new_scaled_image(data, width, height, x_scale, y_scale) do
@@ -772,7 +774,7 @@ defmodule Image.YUV do
     plane_height = max(div(height, round(y_scale)), 1)
 
     with {:ok, image} <-
-           Vimage.new_from_binary(data, plane_width, plane_height, 1, :VIPS_FORMAT_UCHAR) do
+           VipsImage.new_from_binary(data, plane_width, plane_height, 1, :VIPS_FORMAT_UCHAR) do
       Operation.resize(image, width / plane_width,
         vscale: height / plane_height,
         kernel: :VIPS_KERNEL_LINEAR

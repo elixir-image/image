@@ -23,6 +23,8 @@ defmodule Image.ColorHistogram do
   import Bitwise, only: [<<<: 2, >>>: 2, &&&: 2]
 
   alias Vix.Vips.Image, as: Vimage
+
+  alias Image.Vips.Image, as: VipsImage
   alias Vix.Vips.Operation
 
   @bits 5
@@ -75,7 +77,7 @@ defmodule Image.ColorHistogram do
          {:ok, index} <- bin_index(srgb),
          {:ok, values} <- weighted_values(srgb),
          {:ok, sums} <- Operation.hist_find_indexed(values, index, combine: :VIPS_COMBINE_SUM),
-         {:ok, binary} <- Vimage.write_to_binary(sums) do
+         {:ok, binary} <- VipsImage.write_to_binary(sums) do
       bins = decode_sums(binary, 0, [])
       {:ok, %{bins: bins, pixels: pixel_count(bins)}}
     end

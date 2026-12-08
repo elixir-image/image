@@ -4,6 +4,9 @@ defmodule Image.Exif do
   data.
 
   """
+
+  alias Image.Vips.Image, as: VipsImage
+  alias Image.Vips.MutableImage, as: VipsMutableImage
   alias Image.Exif.{Decode, Tag}
   alias Image.Exif.{Gps, Thumbnail}
 
@@ -85,9 +88,9 @@ defmodule Image.Exif do
 
   @doc false
   def get_metadata(image, header) do
-    case Vix.Vips.Image.header_value(image, field(header)) do
+    case VipsImage.header_value(image, field(header)) do
       {:ok, value} -> {:ok, value}
-      {:error, "No such field"} -> {:ok, nil}
+      {:error, %Image.Error{reason: "No such field"}} -> {:ok, nil}
       {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :get_metadata)}
     end
   end
@@ -97,7 +100,7 @@ defmodule Image.Exif do
   def put_metadata(_mut_img, _field, ""), do: :ok
 
   def put_metadata(mut_img, field, value) do
-    Vix.Vips.MutableImage.set(mut_img, field(field), :gchararray, value)
+    VipsMutableImage.set(mut_img, field(field), :gchararray, value)
   end
 
   @doc """

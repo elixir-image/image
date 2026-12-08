@@ -50,6 +50,8 @@ defmodule Image.Text do
   """
 
   alias Vix.Vips.Image, as: Vimage
+
+  alias Image.Vips.Image, as: VipsImage
   alias Image.Vips.Operation
   alias Image.Options
 
@@ -1409,7 +1411,7 @@ defmodule Image.Text do
 
   defp same_pixels?(image, other) do
     Image.shape(image) == Image.shape(other) and
-      Vimage.write_to_binary(image) == Vimage.write_to_binary(other)
+      VipsImage.write_to_binary(image) == VipsImage.write_to_binary(other)
   end
 
   # The largest size at which the text fits, else the smallest size with

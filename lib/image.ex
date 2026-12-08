@@ -17,6 +17,8 @@ defmodule Image do
 
   alias Image.Vips.Operation
   alias Vix.Vips.MutableImage
+  alias Image.Vips.MutableImage, as: VipsMutableImage
+  alias Image.Vips.Image, as: VipsImage
   alias Vix.Vips.Image, as: Vimage
 
   alias Image.{
@@ -958,7 +960,7 @@ defmodule Image do
   end
 
   defp open_path(path, options) do
-    case Vimage.new_from_file(path, options) do
+    case VipsImage.new_from_file(path, options) do
       {:ok, image} -> {:ok, image}
       {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :open, path: path)}
     end
@@ -974,7 +976,7 @@ defmodule Image do
   end
 
   defp open_enum(image_stream, options) do
-    case Vix.Vips.Image.new_from_enum(image_stream, options) do
+    case VipsImage.new_from_enum(image_stream, options) do
       {:ok, image} -> {:ok, image}
       {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :open)}
     end
@@ -1310,7 +1312,7 @@ defmodule Image do
     with {:ok, options} <- Options.Open.validate_options(options) do
       options = Keyword.delete(options, :access)
 
-      case Vimage.new_from_buffer(binary, options) do
+      case VipsImage.new_from_buffer(binary, options) do
         {:ok, image} -> {:ok, image}
         {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :from_binary)}
       end
@@ -1426,7 +1428,7 @@ defmodule Image do
       file_path = Kino.Input.file_path(ref)
 
       with {:ok, binary} <- File.read(file_path) do
-        Vix.Vips.Image.new_from_binary(binary, width, height, @kino_bands, @kino_format)
+        VipsImage.new_from_binary(binary, width, height, @kino_bands, @kino_format)
       end
     end
 
@@ -1807,7 +1809,7 @@ defmodule Image do
       {suffix, options} = Keyword.pop(options, :suffix)
       options = suffix <> loader_options(options)
 
-      case Vimage.write_to_buffer(image, options) do
+      case VipsImage.write_to_buffer(image, options) do
         {:ok, binary} -> {:ok, binary}
         {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :write)}
       end
@@ -1905,14 +1907,14 @@ defmodule Image do
   end
 
   defp write_path([image_path], image, options) do
-    case Vimage.write_to_file(image, image_path, options) do
+    case VipsImage.write_to_file(image, image_path, options) do
       :ok -> {:ok, image}
       {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :write, path: image_path)}
     end
   end
 
   defp write_path([image_path, _open_options], image, options) do
-    case Vimage.write_to_file(image, image_path, options) do
+    case VipsImage.write_to_file(image, image_path, options) do
       :ok -> {:ok, image}
       {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :write, path: image_path)}
     end
@@ -2016,7 +2018,7 @@ defmodule Image do
           end
         )
 
-      Vix.Vips.Image.new_from_enum(body_stream)
+      VipsImage.new_from_enum(body_stream)
     catch
       {:image_req_timeout, timeout} ->
         message = "Timed out after #{timeout}ms waiting for the image stream"
@@ -4683,7 +4685,7 @@ defmodule Image do
 
   @spec exif(Vimage.t()) :: {:ok, map()} | {:error, error()}
   def exif(%Vimage{} = image) do
-    case Vimage.header_value(image, "exif-data") do
+    case VipsImage.header_value(image, "exif-data") do
       {:ok, exif_blob} -> exif_from_blob(exif_blob)
       {:error, reason} -> metadata_error(reason, :no_exif, :exif, "EXIF")
     end
@@ -4717,7 +4719,7 @@ defmodule Image do
   end
 
   # libvips reports a field the image does not have as "No such field".
-  defp metadata_error("No such field", reason, operation, name) do
+  defp metadata_error(%Image.Error{reason: "No such field"}, reason, operation, name) do
     {:error,
      Image.Error.exception(
        reason: reason,
@@ -4763,7 +4765,7 @@ defmodule Image do
 
   @spec xmp(Vimage.t()) :: {:ok, map()} | {:error, error()}
   def xmp(%Vimage{} = image) do
-    case Vimage.header_value_as_string(image, "xmp-data") do
+    case VipsImage.header_value_as_string(image, "xmp-data") do
       {:ok, xmp_blob} -> xmp_from_blob(xmp_blob)
       {:error, reason} -> metadata_error(reason, :no_xmp, :xmp, "XMP")
     end
@@ -4828,7 +4830,7 @@ defmodule Image do
 
   @spec iptc(Vimage.t()) :: {:ok, map()} | {:error, error()}
   def iptc(%Vimage{} = image) do
-    case Vimage.header_value(image, "iptc-data") do
+    case VipsImage.header_value(image, "iptc-data") do
       {:ok, iptc_blob} -> Iptc.extract_iptc(iptc_blob)
       {:error, reason} -> metadata_error(reason, :no_iptc, :iptc, "IPTC")
     end
@@ -5010,7 +5012,7 @@ defmodule Image do
 
   @spec pages(image :: Vimage.t()) :: pos_integer()
   def pages(%Vimage{} = image) do
-    case Vix.Vips.Image.header_value(image, "n-pages") do
+    case VipsImage.header_value(image, "n-pages") do
       {:ok, pages} -> pages
       {:error, _reason} -> 1
     end
@@ -5697,7 +5699,7 @@ defmodule Image do
 
   @spec copy_memory(image :: Vimage.t()) :: {:ok, Vimage.t()} | {:error, error()}
   def copy_memory(%Vimage{} = image) do
-    Vimage.copy_memory(image)
+    VipsImage.copy_memory(image)
   end
 
   @doc """
@@ -7657,16 +7659,16 @@ defmodule Image do
   # The gain map is given the source image's orientation and rotated by
   # `autorot` as well, so it gets exactly the same rotation and flip.
   defp autorotate_gain_map(gain_map, _scale, image) do
-    case Vimage.header_value(image, "orientation") do
+    case VipsImage.header_value(image, "orientation") do
       {:ok, orientation} -> orient_gain_map(gain_map, orientation)
       {:error, _reason} -> {:ok, gain_map}
     end
   end
 
   defp orient_gain_map(gain_map, orientation) do
-    set_orientation = &MutableImage.set(&1, "orientation", :gint, orientation)
+    set_orientation = &VipsMutableImage.set(&1, "orientation", :gint, orientation)
 
-    with {:ok, oriented} <- Vimage.mutate(gain_map, set_orientation),
+    with {:ok, oriented} <- VipsImage.mutate(gain_map, set_orientation),
          {:ok, {rotated, _flags}} <- Operation.autorot(oriented) do
       {:ok, rotated}
     end
@@ -7768,8 +7770,8 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
   def set_orientation(%Vimage{} = image, orientation)
       when is_integer(orientation) and orientation in 1..8 do
-    Vimage.mutate(image, fn mut_img ->
-      Vix.Vips.MutableImage.set(mut_img, "orientation", :gint, orientation)
+    VipsImage.mutate(image, fn mut_img ->
+      VipsMutableImage.set(mut_img, "orientation", :gint, orientation)
     end)
   end
 
@@ -8425,7 +8427,7 @@ defmodule Image do
   end
 
   defp put_copyright_and_artist(image, exif) do
-    Vimage.mutate(image, fn mut_img ->
+    VipsImage.mutate(image, fn mut_img ->
       if exif[:copyright], do: Exif.put_metadata(mut_img, :copyright, exif[:copyright])
       if exif[:artist], do: Exif.put_metadata(mut_img, :artist, exif[:artist])
       :ok
@@ -8549,7 +8551,7 @@ defmodule Image do
   defp put_kept_metadata(image, _exif, []), do: {:ok, image}
 
   defp put_kept_metadata(image, exif, keep) when is_list(keep) do
-    Vimage.mutate(image, fn mut_img ->
+    VipsImage.mutate(image, fn mut_img ->
       Enum.each(keep, fn field ->
         if value = Map.get(exif, field) do
           Exif.put_metadata(mut_img, field, value)
@@ -8601,7 +8603,7 @@ defmodule Image do
 
   * The available field names (ie. metadata fields)
     in an image can be returned with a call to
-    `Vix.Vips.Image.header_field_names/1`.
+    `VipsImage.header_field_names/1`.
 
   * Errors removing metadata fields are not propagated
     into the return for this function. Errors might occur
@@ -8634,7 +8636,7 @@ defmodule Image do
   end
 
   def remove_metadata(image, []) do
-    with {:ok, fields} <- Vimage.header_field_names(image) do
+    with {:ok, fields} <- VipsImage.header_field_names(image) do
       remove_metadata(image, fields)
     end
   end
@@ -8642,8 +8644,8 @@ defmodule Image do
   def remove_metadata(%Vimage{} = image, fields) when is_list(fields) do
     fields = Enum.flat_map(fields, &metadata_field_names(image, &1))
 
-    Vimage.mutate(image, fn mut_img ->
-      Enum.each(fields, &MutableImage.remove(mut_img, &1))
+    VipsImage.mutate(image, fn mut_img ->
+      Enum.each(fields, &VipsMutableImage.remove(mut_img, &1))
     end)
   end
 
@@ -8652,7 +8654,7 @@ defmodule Image do
   # so removing EXIF removes them and the EXIF thumbnail too. The
   # orientation field is kept, so the image still displays upright.
   defp metadata_field_names(image, :exif) do
-    case Vimage.header_field_names(image) do
+    case VipsImage.header_field_names(image) do
       {:ok, names} ->
         [
           "exif-data",
@@ -8705,7 +8707,7 @@ defmodule Image do
 
   * The available field names (ie. metadata fields)
     in an image can be returned with a call to
-    `Vix.Vips.Image.header_field_names/1`.
+    `VipsImage.header_field_names/1`.
 
   * Errors removing metadata fields are not propagated
     into the return for this function. Errors might occur
@@ -10119,7 +10121,7 @@ defmodule Image do
         Map.get_lazy(occupied, index, fn -> empty.(index) end)
       end
 
-    Vimage.new_from_binary(lut, Image.ColorHistogram.bin_count(), 1, 3, :VIPS_FORMAT_UCHAR)
+    VipsImage.new_from_binary(lut, Image.ColorHistogram.bin_count(), 1, 3, :VIPS_FORMAT_UCHAR)
   end
 
   defp empty_bin_color(true, palette, ab_weight) do
@@ -10364,7 +10366,7 @@ defmodule Image do
           {:ok, Vimage.t()} | {:ok, {Vimage.t(), term()}} | {:error, error()}
 
   def mutate(%Vimage{} = image, fun) when is_function(fun, 1) do
-    case Vimage.mutate(image, fun) do
+    case VipsImage.mutate(image, fun) do
       {:error, reason} -> {:error, reason}
       {:ok, {%Vimage{} = image, {%MutableImage{} = _mut, term}}} -> {:ok, {image, term}}
       {:ok, {%Vimage{} = image, %MutableImage{} = _mut}} -> {:ok, image}
@@ -12157,7 +12159,7 @@ defmodule Image do
     matrix = blend_with_identity(@sepia_matrix, strength)
 
     without_alpha_band(image, fn srgb ->
-      with {:ok, m} <- Vix.Vips.Image.new_matrix_from_array(3, 3, matrix) do
+      with {:ok, m} <- VipsImage.new_matrix_from_array(3, 3, matrix) do
         Operation.recomb(srgb, m)
       end
     end)
@@ -12250,7 +12252,7 @@ defmodule Image do
       ]
 
       without_alpha_band(image, fn srgb ->
-        with {:ok, m} <- Vix.Vips.Image.new_matrix_from_array(3, 3, matrix) do
+        with {:ok, m} <- VipsImage.new_matrix_from_array(3, 3, matrix) do
           Operation.recomb(srgb, m)
         end
       end)
@@ -13213,7 +13215,7 @@ defmodule Image do
           {:ok, list()} | {:error, error()}
 
   def to_list(%Vimage{} = image) do
-    with {:ok, tensor} <- Vix.Vips.Image.write_to_tensor(image),
+    with {:ok, tensor} <- VipsImage.write_to_tensor(image),
          %{data: binary, type: type, shape: {_height, width, bands}} = tensor,
          {:ok, pixels} <- Image.Pixels.pixels_from_binary(binary, type, bands) do
       rows = Enum.chunk_every(pixels, width)
@@ -13823,7 +13825,7 @@ defmodule Image do
     def to_nx(%Vimage{} = image, options \\ []) do
       {to_shape, options} = Keyword.pop(options, :shape, @default_shape)
 
-      with {:ok, tensor} <- Vix.Vips.Image.write_to_tensor(image) do
+      with {:ok, tensor} <- VipsImage.write_to_tensor(image) do
         %Vix.Tensor{data: binary, type: type, shape: shape} = tensor
 
         # write_to_tensor writes in height, width, bands format.
@@ -13968,7 +13970,7 @@ defmodule Image do
             hwc_tensor = transpose_to_hwc(tensor)
             {height, width, bands} = Nx.shape(hwc_tensor)
             binary = Nx.to_binary(hwc_tensor)
-            Vix.Vips.Image.new_from_binary(binary, width, height, bands, tensor_format)
+            VipsImage.new_from_binary(binary, width, height, bands, tensor_format)
 
           shape ->
             shape_error(shape)
@@ -15100,7 +15102,7 @@ defmodule Image do
          # differ only in, say, the blue band, which made the default
          # metric report a match for images that plainly do not match.
          {:ok, any_band} <- Operation.bandbool(non_zero, :VIPS_OPERATION_BOOLEAN_OR),
-         {:ok, binary} <- Vimage.write_to_binary(any_band),
+         {:ok, binary} <- VipsImage.write_to_binary(any_band),
          {:ok, non_zero_pixel_count} <- non_zero_pixel_count(binary) do
       image_1_size = Image.width(image_1) * Image.height(image_1)
       image_2_size = Image.width(image_2) * Image.height(image_2)
@@ -15323,7 +15325,7 @@ defmodule Image do
     |> Math.greater_than!(0)
     |> Math.divide!(255.0)
     |> Operation.cast!(:VIPS_FORMAT_UCHAR)
-    |> Vimage.write_to_binary()
+    |> VipsImage.write_to_binary()
   end
 
   defp pixelate_for_hash(%Vimage{} = image, hash_size) do
@@ -16311,7 +16313,7 @@ defmodule Image do
          {:ok, new_image} <- join(Enum.reverse(new_pages), across: 1) do
       new_page_height = Image.height(hd(new_pages))
 
-      case mutate(new_image, &MutableImage.set(&1, "page-height", :gint, new_page_height)) do
+      case mutate(new_image, &VipsMutableImage.set(&1, "page-height", :gint, new_page_height)) do
         {:ok, updated_image} ->
           {:ok, updated_image}
 
@@ -16328,7 +16330,7 @@ defmodule Image do
   end
 
   defp page_height(image) do
-    case Vix.Vips.Image.header_value(image, "page-height") do
+    case VipsImage.header_value(image, "page-height") do
       {:ok, page_height} ->
         {:ok, page_height}
 
@@ -16499,7 +16501,7 @@ defmodule Image do
   def preview(%Vimage{} = image) do
     with {:ok, "iTerm2"} <- supported_terminal(System.get_env("LC_TERMINAL")),
          {:ok, resized} <- maybe_resize_to_fit(image, shape(image)),
-         {:ok, binary} <- Vix.Vips.Image.write_to_buffer(resized, ".png") do
+         {:ok, binary} <- VipsImage.write_to_buffer(resized, ".png") do
       {prelude, epilog} = get_prelude_epilog_for_term(System.get_env("TERM"))
       encoded_image = Base.encode64(binary, padding: true)
       bin_size = byte_size(binary)

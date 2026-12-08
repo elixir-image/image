@@ -1,13 +1,15 @@
 defmodule Image.Matrix do
   @moduledoc false
 
+  alias Image.Vips.Image, as: VipsImage
+
   # Adapted from [Nx.tensor/2](https://hexdocs.pm/nx/Nx.html#tensor/2)
 
   def image_from_matrix(list) when is_list(list) do
     with {:ok, type} <- infer_type(list),
          {:ok, [width, height]} <- dimensions(list),
          {:ok, format} <- Image.BandFormat.image_format_from_nx(type),
-         {:ok, image} <- Vix.Vips.Image.new_matrix_from_array(width, height, list) do
+         {:ok, image} <- VipsImage.new_matrix_from_array(width, height, list) do
       Image.Vips.Operation.cast(image, format)
     end
   end

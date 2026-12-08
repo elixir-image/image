@@ -1,0 +1,67 @@
+defmodule Image.Vips.Image do
+  @moduledoc false
+
+  # A thin proxy over the fallible functions of `Vix.Vips.Image` that
+  # normalizes errors at the libvips boundary, mirroring
+  # `Image.Vips.Operation`. See that module for the rationale.
+  #
+  # The struct, the type and the infallible accessors (`width/1`,
+  # `format/1` and so on) stay with `Vix.Vips.Image`, so callers alias
+  # this module separately (`VipsImage`) and keep `Vimage` for
+  # `%Vimage{}` patterns and `Vimage.t()`.
+  #
+  # An error that is already an `Image.Error` is returned unchanged:
+  # `mutate/2` returns whatever its callback returned, and wrapping
+  # that again would replace the operation it names.
+
+  @fallible [
+    :build_image,
+    :build_image!,
+    :copy_memory,
+    :get_pixel,
+    :get_pixel!,
+    :header_field_names,
+    :header_value,
+    :header_value_as_string,
+    :headers,
+    :mutate,
+    :new_from_binary,
+    :new_from_buffer,
+    :new_from_enum,
+    :new_from_file,
+    :new_from_image,
+    :new_from_list,
+    :new_matrix_from_array,
+    :new_temp_file,
+    :to_list,
+    :to_list!,
+    :write_to_binary,
+    :write_to_buffer,
+    :write_to_file,
+    :write_to_tensor
+  ]
+
+  for {name, arity} <- Vix.Vips.Image.__info__(:functions), name in @fallible do
+    args = Macro.generate_arguments(arity, __MODULE__)
+
+    if name |> Atom.to_string() |> String.ends_with?("!") do
+      base_name = name |> Atom.to_string() |> String.trim_trailing("!") |> String.to_atom()
+
+      def unquote(name)(unquote_splicing(args)) do
+        Vix.Vips.Image.unquote(name)(unquote_splicing(args))
+      rescue
+        error in [Vix.Vips.Operation.Error, Vix.Vips.Image.Error] ->
+          reraise Image.Error.wrap(error.message, operation: unquote(base_name)),
+                  __STACKTRACE__
+      end
+    else
+      def unquote(name)(unquote_splicing(args)) do
+        case Vix.Vips.Image.unquote(name)(unquote_splicing(args)) do
+          {:error, %Image.Error{}} = error -> error
+          {:error, reason} -> {:error, Image.Error.wrap(reason, operation: unquote(name))}
+          other -> other
+        end
+      end
+    end
+  end
+end

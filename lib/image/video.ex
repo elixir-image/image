@@ -57,6 +57,7 @@ if Image.xav_configured?() do
     """
 
     alias Vix.Vips.Image, as: Vimage
+    alias Image.Vips.Image, as: VipsImage
 
     @typedoc """
     The valid options for `Image.Video.seek/2` and
@@ -715,7 +716,7 @@ if Image.xav_configured?() do
         when format in [:rgb24, :bgr24] do
       bands = 3
 
-      case Vix.Vips.Image.new_from_binary(data, width, height, bands, :VIPS_FORMAT_UCHAR) do
+      case VipsImage.new_from_binary(data, width, height, bands, :VIPS_FORMAT_UCHAR) do
         {:ok, image} ->
           if format == :bgr24 do
             Image.Vips.Operation.bandjoin([image[2], image[1], image[0]])
