@@ -55,6 +55,8 @@ defmodule Image.Text do
   alias Image.Vips.Operation
   alias Image.Options
 
+  @span_params [:letter_spacing, :font_weight]
+
   @typedoc """
   How `text_with_fit/2` set the text: the font size it chose, the
   text it shows and whether that text was cut short.
@@ -1649,8 +1651,6 @@ defmodule Image.Text do
       Operation.bandjoin([color_layer, text_mask])
     end
   end
-
-  @span_params [:letter_spacing, :font_weight]
 
   # If the text starts with a span then we assume the user is
   # determining the text format

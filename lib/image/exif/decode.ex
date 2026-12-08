@@ -6,6 +6,8 @@ defmodule Image.Exif.Decode do
 
   alias Image.Exif.Gps
 
+  @comp_conf {"-", "Y", "Cb", "Cr", "R", "G", "B"}
+
   @doc "Returns the decoded and humanized tag out of raw exif representation."
 
   @spec tag(atom(), non_neg_integer(), value) :: {atom | <<_::64, _::_*8>>, value}
@@ -345,8 +347,6 @@ defmodule Image.Exif.Decode do
     do: "Standard Output Sensitivity, Recommended Exposure Index and ISO Speed"
 
   defp sensitivity_type(other), do: "Unknown (#{other})"
-
-  @comp_conf {"-", "Y", "Cb", "Cr", "R", "G", "B"}
 
   @spec component_configuration([non_neg_integer()]) :: binary()
   defp component_configuration(components) when is_list(components) do

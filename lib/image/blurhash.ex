@@ -24,6 +24,9 @@ defmodule Image.Blurhash do
 
   alias Image.Vips.Image, as: VipsImage
 
+  @bands_in_blurhash 3
+  @blurhash_band_format :VIPS_FORMAT_UCHAR
+
   @doc """
   Encodes an image as a [blurhash](https://blurha.sh).
 
@@ -131,9 +134,6 @@ defmodule Image.Blurhash do
       {:error, %Image.Error{reason: :invalid_blurhash, message: "Invalid blurhash"}}
 
   """
-
-  @bands_in_blurhash 3
-  @blurhash_band_format :VIPS_FORMAT_UCHAR
 
   @doc subject: "Operation", since: "0.44.0"
 

@@ -18,6 +18,8 @@ defmodule Image.Options.New do
 
   @default_bands 3
 
+  @numeric_options [:x_res, :y_res, :x_offset, :y_offset, :bands]
+
   defp default_options do
     [
       format: {:u, 8},
@@ -107,7 +109,6 @@ defmodule Image.Options.New do
     end
   end
 
-  @numeric_options [:x_res, :y_res, :x_offset, :y_offset, :bands]
   defp validate_option({option, value}, options)
        when option in @numeric_options and is_number(value) and value >= 0 do
     {:cont, options}

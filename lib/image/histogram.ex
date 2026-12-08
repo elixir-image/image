@@ -52,6 +52,8 @@ defmodule Image.Histogram do
   # expand the scale to cover 0..@max_value
   @number_of_luminance_values 100
 
+  @close_the_area "L #{@max_value} #{@max_value} L 0 #{@max_value} Z"
+
   @doc """
   Returns an [svg](https://en.wikipedia.org/wiki/SVG) string
   representing a red, green, blue and luminance histogram
@@ -380,8 +382,6 @@ defmodule Image.Histogram do
     end)
     |> :erlang.iolist_to_binary()
   end
-
-  @close_the_area "L #{@max_value} #{@max_value} L 0 #{@max_value} Z"
 
   defp generate_fill(values) do
     Enum.with_index(values, fn

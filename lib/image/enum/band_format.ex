@@ -48,6 +48,9 @@ defmodule Image.BandFormat do
                            |> Enum.map(fn {code, enum} -> {enum, code} end)
                            |> Map.new()
 
+  @known_band_formats Map.keys(@long_format_map)
+  @vips_band_formats Map.values(@long_format_map)
+
   defp band_format_map do
     @band_format_map
   end
@@ -55,9 +58,6 @@ defmodule Image.BandFormat do
   defp inverse_band_format_map do
     @inverse_band_format_map
   end
-
-  @known_band_formats Map.keys(@long_format_map)
-  @vips_band_formats Map.values(@long_format_map)
 
   @doc """
   Returns a list of the known band formats.

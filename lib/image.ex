@@ -288,6 +288,78 @@ defmodule Image do
   # range for the radius parameter.
   @rank_radius_range 1..100
 
+  # 'heic': the usual HEIF images
+  # 'heix': 10bit images, or anything that uses h265 with range extension
+  # 'hevc', 'hevx': brands for image sequences
+  # 'heim': multiview
+  # 'heis': scalable
+  # 'hevm': multiview sequence
+  # 'hevs': scalable sequence
+  @heic_types ["heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "avif"]
+
+  @kino_bands 3
+  @kino_format :VIPS_FORMAT_UCHAR
+
+  @default_req_timeout 5000
+
+  @headline_distance_from_top 0.03
+  @text_distance_from_bottom 0.03
+
+  @rotation_encoding %{
+    VIPS_ANGLE_D0: 0,
+    VIPS_ANGLE_D90: 90,
+    VIPS_ANGLE_D180: 180,
+    VIPS_ANGLE_D270: 270
+  }
+
+  @metadata_fields %{
+    exif: "exif-data",
+    xmp: "xmp-data",
+    iptc: "iptc-data"
+  }
+
+  @metadata_names Map.keys(@metadata_fields)
+
+  @y_band 1
+  @x_band 0
+
+  # Max value for an sRGB image
+  @max_rgb_band_value 256
+
+  @delta_e_versions [:de76, :de00, :decmc]
+  @default_delta_e_version :de00
+
+  # The standard Microsoft / Adobe sepia matrix. Applied via
+  # libvips `recomb`, which multiplies each pixel by a 3x3
+  # matrix. `Image.sepia/2` blends this matrix with the
+  # identity according to the requested strength.
+  @sepia_matrix [
+    [0.393, 0.769, 0.189],
+    [0.349, 0.686, 0.168],
+    [0.272, 0.534, 0.131]
+  ]
+
+  # ITU-R BT.601 luma weights — the standard "perceived
+  # lightness" projection from sRGB to greyscale.
+  @luma_r 0.299
+  @luma_g 0.587
+  @luma_b 0.114
+
+  @valid_fade_edges [:top, :bottom, :left, :right]
+
+  @default_shape :hwb
+
+  # The iTerm2 Image Preview protocol is:
+  # ESC ] 1337 ; File = [arguments] : base-64 encoded file contents ^G
+
+  # Decimal 27
+  @esc <<0x1B>>
+  # Decimal 7
+  @ctrl_g <<0x07>>
+
+  @default_max_width "1000"
+  @max_width_env_key "IMAGE_PREVIEW_MAX_WIDTH"
+
   @doc """
   Guards whether the given struct is an image type
   either `Vix.Vips.Image` or `Vix.Vips.MutableImage`.
@@ -884,16 +956,6 @@ defmodule Image do
     open_binary(image, options)
   end
 
-  # 'heic': the usual HEIF images
-  # 'heix': 10bit images, or anything that uses h265 with range extension
-  # 'hevc', 'hevx': brands for image sequences
-  # 'heim': multiview
-  # 'heis': scalable
-  # 'hevm': multiview sequence
-  # 'hevs': sc
-
-  @heic_types ["heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "avif"]
-
   defp open_source(<<_::bytes-4, "ftyp", type::bytes-4, _rest::binary>> = image, options)
        when type in @heic_types do
     open_binary(image, options)
@@ -1419,9 +1481,6 @@ defmodule Image do
     @spec from_kino(image :: kino_image(), options :: Keyword.t()) ::
             {:ok, Vimage.t()} | {:error, error()}
 
-    @kino_bands 3
-    @kino_format :VIPS_FORMAT_UCHAR
-
     def from_kino(kino_image, options \\ [])
 
     def from_kino(%{file_ref: ref, width: width, height: height, format: :rgb}, _options) do
@@ -1921,8 +1980,6 @@ defmodule Image do
   end
 
   if Code.ensure_loaded?(Req) do
-    @default_req_timeout 5000
-
     @doc """
     Opens an image as a stream from a URL that will be retrieved
     by [Req](https://github.com/wojtekmach/req) request.
@@ -4597,9 +4654,6 @@ defmodule Image do
 
   defp bandjoin!(a, nil), do: a
   defp bandjoin!(a, b), do: Operation.bandjoin!([a, b])
-
-  @headline_distance_from_top 0.03
-  @text_distance_from_bottom 0.03
 
   defp headline_location(image, text) do
     x = ((width(image) - width(text)) / 2) |> round()
@@ -7674,13 +7728,6 @@ defmodule Image do
     end
   end
 
-  @rotation_encoding %{
-    VIPS_ANGLE_D0: 0,
-    VIPS_ANGLE_D90: 90,
-    VIPS_ANGLE_D180: 180,
-    VIPS_ANGLE_D270: 270
-  }
-
   defp decode_rotation_flags(flags) do
     angle = Map.fetch!(flags, :angle)
     angle = Map.fetch!(@rotation_encoding, angle)
@@ -8562,14 +8609,6 @@ defmodule Image do
     end)
   end
 
-  @metadata_fields %{
-    exif: "exif-data",
-    xmp: "xmp-data",
-    iptc: "iptc-data"
-  }
-
-  @metadata_names Map.keys(@metadata_fields)
-
   @doc """
   Remove metadata from an image returning
   an updated image or raising an exception.
@@ -8797,9 +8836,6 @@ defmodule Image do
       iex> Image.linear_gradient(100, 100, start_color: :red, finish_color: :blue, angle: 42)
 
   """
-
-  @y_band 1
-  @x_band 0
 
   @doc subject: "Generator"
 
@@ -9500,9 +9536,6 @@ defmodule Image do
     end
   end
 
-  # Max value for an sRGB image
-  @max_rgb_band_value 256
-
   defp find_maximum(histogram, bins, count) do
     bin_size = @max_rgb_band_value / bins
 
@@ -9684,9 +9717,6 @@ defmodule Image do
   def histogram(%Vimage{} = image) do
     Operation.hist_find(image)
   end
-
-  @delta_e_versions [:de76, :de00, :decmc]
-  @default_delta_e_version :de00
 
   @doc """
   Returns the [color difference](https://en.wikipedia.org/wiki/Color_difference)
@@ -12108,16 +12138,6 @@ defmodule Image do
     end
   end
 
-  # The standard Microsoft / Adobe sepia matrix. Applied via
-  # libvips `recomb`, which multiplies each pixel by a 3x3
-  # matrix. `Image.sepia/2` blends this matrix with the
-  # identity according to the requested strength.
-  @sepia_matrix [
-    [0.393, 0.769, 0.189],
-    [0.349, 0.686, 0.168],
-    [0.272, 0.534, 0.131]
-  ]
-
   @doc """
   Applies a sepia tone to an image.
 
@@ -12231,11 +12251,6 @@ defmodule Image do
 
   @spec tint(image :: Vimage.t(), color :: Image.Pixel.t() | binary() | atom()) ::
           {:ok, Vimage.t()} | {:error, error()}
-  # ITU-R BT.601 luma weights — the standard "perceived
-  # lightness" projection from sRGB to greyscale.
-  @luma_r 0.299
-  @luma_g 0.587
-  @luma_b 0.114
 
   def tint(%Vimage{} = image, color) do
     with {:ok, [r, g, b | _]} <- Image.Pixel.to_pixel(image, color) do
@@ -12283,8 +12298,6 @@ defmodule Image do
       {:error, reason} -> raise Image.Error, reason
     end
   end
-
-  @valid_fade_edges [:top, :bottom, :left, :right]
 
   @doc """
   Applies an alpha-gradient fade-out to one or more edges of
@@ -13814,8 +13827,6 @@ defmodule Image do
             type: {:u, 8}, names: [:height, :width, :bands], backend: Nx.BinaryBackend)}
 
     """
-
-    @default_shape :hwb
 
     @doc subject: "Matrix", since: "0.5.0"
 
@@ -16436,17 +16447,6 @@ defmodule Image do
       end
     end
   end
-
-  # The iTerm2 Image Preview protocol is:
-  # ESC ] 1337 ; File = [arguments] : base-64 encoded file contents ^G
-
-  # Decimal 27
-  @esc <<0x1B>>
-  # Decimal 7
-  @ctrl_g <<0x07>>
-
-  @default_max_width "1000"
-  @max_width_env_key "IMAGE_PREVIEW_MAX_WIDTH"
 
   @doc """
   Outputs an inline preview of an image to

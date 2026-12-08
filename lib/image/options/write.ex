@@ -11,6 +11,58 @@ defmodule Image.Options.Write do
   alias Vix.Vips.Image, as: Vimage
   import ICCProfile, only: [is_inbuilt: 1]
 
+  @suffix_map %{
+    ".jpg" => :jpg,
+    ".jpeg" => :jpg,
+    ".png" => :png,
+    ".tif" => :tif,
+    ".tiff" => :tif,
+    ".heif" => :heif,
+    ".heic" => :heif,
+    ".avif" => :avif,
+    ".gif" => :gif,
+    ".webp" => :webp
+  }
+
+  @heif_compression_map %{
+    hevc: :VIPS_FOREIGN_HEIF_COMPRESSION_HEVC,
+    av1: :VIPS_FOREIGN_HEIF_COMPRESSION_AV1
+  }
+
+  @avif_compression_map %{
+    av1: :VIPS_FOREIGN_HEIF_COMPRESSION_AV1,
+    avc: :VIPS_FOREIGN_HEIF_COMPRESSION_AVC,
+    jpeg: :VIPS_FOREIGN_HEIF_COMPRESSION_JPEG
+  }
+
+  @suffix_keys Map.keys(@suffix_map)
+  @suffix_values @suffix_map
+                 |> Map.values()
+                 |> Enum.uniq()
+
+  # `:chroma_subsampling` selects the chroma layout for encoders
+  # that support sub-sampling. Maps to libvips'
+  # `subsample-mode` enum:
+  #
+  #   * `:auto` (default for libvips)  — let libvips pick.
+  #   * `:on`                          — force 4:2:0 (the
+  #                                      classic JPEG chroma
+  #                                      sub-sample). Smaller
+  #                                      files; fine for
+  #                                      photographs.
+  #   * `:off`                         — force 4:4:4 (full
+  #                                      chroma resolution).
+  #                                      Larger files; needed
+  #                                      for sharp text and
+  #                                      vibrant solid colours.
+  #
+  # Supported on JPEG and AVIF. Rejected on other formats.
+  @subsample_mode_map %{
+    auto: :VIPS_FOREIGN_SUBSAMPLE_AUTO,
+    on: :VIPS_FOREIGN_SUBSAMPLE_ON,
+    off: :VIPS_FOREIGN_SUBSAMPLE_OFF
+  }
+
   @typedoc "Options for writing an image to a file with `Image.write/2`."
   @type image_write_options :: [
           {:quality, 1..100}
@@ -82,33 +134,6 @@ defmodule Image.Options.Write do
   defguardp is_avif(image_type) when image_type == ".avif"
 
   defguardp is_gif(image_type) when image_type in [".gif", ".GIF"]
-
-  @suffix_map %{
-    ".jpg" => :jpg,
-    ".jpeg" => :jpg,
-    ".png" => :png,
-    ".tif" => :tif,
-    ".tiff" => :tif,
-    ".heif" => :heif,
-    ".heic" => :heif,
-    ".avif" => :avif,
-    ".gif" => :gif,
-    ".webp" => :webp
-  }
-
-  @heif_compression_map %{
-    hevc: :VIPS_FOREIGN_HEIF_COMPRESSION_HEVC,
-    av1: :VIPS_FOREIGN_HEIF_COMPRESSION_AV1
-  }
-
-  @avif_compression_map %{
-    av1: :VIPS_FOREIGN_HEIF_COMPRESSION_AV1,
-    avc: :VIPS_FOREIGN_HEIF_COMPRESSION_AVC,
-    jpeg: :VIPS_FOREIGN_HEIF_COMPRESSION_JPEG
-  }
-
-  @suffix_keys Map.keys(@suffix_map)
-  @suffix_values Map.values(@suffix_map) |> Enum.uniq()
 
   @doc false
   def validate_options(%Vimage{} = image, options, :require_suffix) when is_list(options) do
@@ -372,29 +397,6 @@ defmodule Image.Options.Write do
 
     {:cont, options}
   end
-
-  # `:chroma_subsampling` selects the chroma layout for encoders
-  # that support sub-sampling. Maps to libvips'
-  # `subsample-mode` enum:
-  #
-  #   * `:auto` (default for libvips)  — let libvips pick.
-  #   * `:on`                          — force 4:2:0 (the
-  #                                      classic JPEG chroma
-  #                                      sub-sample). Smaller
-  #                                      files; fine for
-  #                                      photographs.
-  #   * `:off`                         — force 4:4:4 (full
-  #                                      chroma resolution).
-  #                                      Larger files; needed
-  #                                      for sharp text and
-  #                                      vibrant solid colours.
-  #
-  # Supported on JPEG and AVIF. Rejected on other formats.
-  @subsample_mode_map %{
-    auto: :VIPS_FOREIGN_SUBSAMPLE_AUTO,
-    on: :VIPS_FOREIGN_SUBSAMPLE_ON,
-    off: :VIPS_FOREIGN_SUBSAMPLE_OFF
-  }
 
   defp validate_option({:chroma_subsampling, mode}, options, _image, image_type)
        when (is_jpg(image_type) or is_avif(image_type)) and is_map_key(@subsample_mode_map, mode) do

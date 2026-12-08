@@ -28,6 +28,15 @@ defmodule Image.Shape do
   alias Vix.Vips.Image, as: Vimage
   alias Image.Vips.Operation
 
+  @default_width 500
+  @default_radius 100
+  @default_rotation 180
+
+  @default_star_points 5
+  @default_star_inner_radius 60
+  @default_star_outer_radius 150
+  @default_star_rotation 0
+
   defguardp is_line(x1, y1, x2, y2)
             when is_integer(x1) and x1 >= 0 and is_integer(y1) and y1 >= 0 and
                    is_integer(x2) and x2 >= 0 and is_integer(y2) and y2 >= 0
@@ -45,15 +54,6 @@ defmodule Image.Shape do
 
   """
   @type path :: String.t() | [point(), ...]
-
-  @default_width 500
-  @default_radius 100
-  @default_rotation 180
-
-  @default_star_points 5
-  @default_star_inner_radius 60
-  @default_star_outer_radius 150
-  @default_star_rotation 0
 
   @doc """
   Creates an image of a rectangle.
