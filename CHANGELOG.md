@@ -42,6 +42,8 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 ### Fixed
 
+* Using Image as a path or git dependency on OTP 26 no longer fails with `Unknown dependency json_polyfill`. On OTP 26, add `json_polyfill` to the application's own dependencies, as the README describes.
+
 * `Image.Draw.mask/5` is documented correctly (`0` leaves the image unchanged, `255` paints the color) and its `@spec` returns the image it actually returns.
 
 * Every error `Image` builds names the function that was called in `:operation`. A shared validator such as `Image.Pixel.to_pixel/3` names itself when called directly, and the calling function otherwise.

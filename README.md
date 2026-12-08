@@ -62,6 +62,8 @@ Documentation can be found at [hexdocs.pm/image](https://hexdocs.pm/image).
 
 `Image` supports **Elixir 1.17** and later on **OTP 26** and later, and is tested on every Elixir release from 1.17 to 1.20 with each OTP release it supports.
 
+On OTP 26, also add the [json_polyfill](https://hex.pm/packages/json_polyfill) package, `{:json_polyfill, "~> 0.2 or ~> 1.0"}`: it provides the OTP 27 `:json` module that the `color` dependency uses. OTP 27 and later need no extra dependency.
+
 ## Installation
 
 Add `:image` to your dependencies:

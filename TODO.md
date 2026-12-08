@@ -14,6 +14,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
+* [x] **`json_polyfill` on OTP 26** — scoped to dev and test, so a path or git dependency on Image no longer fails on OTP 26; OTP 26 applications add it themselves, as for Localize. 2026-12-08, 1.0.0.
+
 * [x] **Livebook smart cell moved to `kino_image`** — `Image.SmartCell.Transform`, its catalogue and its JavaScript client leave `image` before 1.0, so the untested client can change at 0.x; `Image.Kino` stays. 2026-12-08, 1.0.0.
 
 * [x] **CI row for Nx 1.x** — the latest-dependencies row again without xav, whose requirement holds Nx at 0.x; it fails if Nx 1.x is not resolved. 2026-12-08, 1.0.0.
