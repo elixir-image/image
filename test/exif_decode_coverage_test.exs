@@ -109,7 +109,8 @@ defmodule Image.ExifDecodeCoverageTest do
         {4, 5, 3, {:data, <<2::32, 1::32, 11::32, 1::32, 49_584::32, 1000::32>>}}
       ]
 
-      {:ok, result: Exif.extract_exif(blob(tiff, exif, gps))}
+      {:ok, result} = Exif.extract_exif(blob(tiff, exif, gps))
+      {:ok, result: result}
     end
 
     test "decodes top-level tiff tags", %{result: result} do
@@ -193,44 +194,44 @@ defmodule Image.ExifDecodeCoverageTest do
         <<0x49, 0x49, 42::little-16, 8::little-32, 1::little-16, 0x0112::little-16, 3::little-16,
           1::little-32, 3::little-16, 0::16>>
 
-      assert Exif.extract_exif(little) == %{orientation: "Rotate 180"}
+      assert Exif.extract_exif(little) == {:ok, %{orientation: "Rotate 180"}}
     end
 
     test "an unknown tag is reported with its hex id and inspected value" do
       tiff = fn _, _ -> [{0xEEEE, 3, 1, {:inline, <<7::16>>}}] end
-      assert Exif.extract_exif(blob(tiff)) == %{"tiff tag(0xEEEE)" => "7"}
+      assert Exif.extract_exif(blob(tiff)) == {:ok, %{"tiff tag(0xEEEE)" => "7"}}
     end
 
     test "an unknown tag format produces a nil value" do
       tiff = fn _, _ -> [{0x0100, 99, 1, {:inline, <<7::16>>}}] end
-      assert Exif.extract_exif(blob(tiff)) == %{image_width: nil}
+      assert Exif.extract_exif(blob(tiff)) == {:ok, %{image_width: nil}}
     end
 
     test "a truncated IFD returns the tags read so far" do
       truncated =
         <<0x4D, 0x4D, 42::16, 8::32, 5::16, 0x0112::16, 3::16, 1::32, 3::16, 0::16>>
 
-      assert Exif.extract_exif(truncated) == %{orientation: "Rotate 180"}
+      assert Exif.extract_exif(truncated) == {:ok, %{orientation: "Rotate 180"}}
     end
 
     test "an exif pointer past the end of the blob yields an empty exif map" do
       tiff = fn _, _ -> [{0x8769, 4, 1, {:inline, <<0xFFFF::32>>}}] end
-      assert Exif.extract_exif(blob(tiff)) == %{exif: %{}}
+      assert Exif.extract_exif(blob(tiff)) == {:ok, %{exif: %{}}}
     end
 
     test "an exif pointer with an undecodable format yields an empty exif map" do
       tiff = fn _, _ -> [{0x8769, 99, 1, {:inline, <<0::32>>}}] end
-      assert Exif.extract_exif(blob(tiff)) == %{exif: %{}}
+      assert Exif.extract_exif(blob(tiff)) == {:ok, %{exif: %{}}}
     end
 
     test "a gps pointer past the end of the blob yields an empty Gps struct" do
       tiff = fn _, _ -> [{0x8825, 4, 1, {:inline, <<0xFFFF::32>>}}] end
-      assert Exif.extract_exif(blob(tiff)) == %{gps: %Gps{}}
+      assert Exif.extract_exif(blob(tiff)) == {:ok, %{gps: %Gps{}}}
     end
 
     test "a gps pointer with an undecodable format yields an empty Gps struct" do
       tiff = fn _, _ -> [{0x8825, 99, 1, {:inline, <<0::32>>}}] end
-      assert Exif.extract_exif(blob(tiff)) == %{gps: %Gps{}}
+      assert Exif.extract_exif(blob(tiff)) == {:ok, %{gps: %Gps{}}}
     end
   end
 
@@ -269,7 +270,7 @@ defmodule Image.ExifDecodeCoverageTest do
         tiff.(0, 0) ++ [{0x8769, 4, 1, {:inline, <<exif_offset::32>>}}]
       end
 
-      result = Exif.extract_exif(blob(tiff_with_exif, exif))
+      {:ok, result} = Exif.extract_exif(blob(tiff_with_exif, exif))
 
       assert result.orientation == "Unknown (9)"
       assert result.resolution_units == "Unknown (9)"
@@ -301,7 +302,7 @@ defmodule Image.ExifDecodeCoverageTest do
       ]
 
       tiff = fn exif_offset, _ -> [{0x8769, 4, 1, {:inline, <<exif_offset::32>>}}] end
-      result = Exif.extract_exif(blob(tiff, exif))
+      {:ok, result} = Exif.extract_exif(blob(tiff, exif))
 
       assert result.exif.color_space == "Adobe RGB"
       assert result.exif.file_source == "Sigma Digital Camera"
@@ -309,24 +310,24 @@ defmodule Image.ExifDecodeCoverageTest do
 
     test "an all-null string value is trimmed to nil" do
       tiff = fn _, _ -> [{0x010E, 2, 4, {:inline, <<0, 0, 0, 0>>}}] end
-      assert Exif.extract_exif(blob(tiff)) == %{image_description: nil}
+      assert Exif.extract_exif(blob(tiff)) == {:ok, %{image_description: nil}}
     end
 
     test "an unparseable datetime is returned as a string" do
       tiff = fn _, _ -> [{0x0132, 2, 20, {:data, "2004:99:99 99:99:99" <> <<0>>}}] end
-      assert Exif.extract_exif(blob(tiff)) == %{modify_date: "2004:99:99 99:99:99"}
+      assert Exif.extract_exif(blob(tiff)) == {:ok, %{modify_date: "2004:99:99 99:99:99"}}
     end
 
     test "a non-datetime string is returned as-is" do
       tiff = fn _, _ -> [{0x0132, 2, 11, {:data, "not a date" <> <<0>>}}] end
-      assert Exif.extract_exif(blob(tiff)) == %{modify_date: "not a date"}
+      assert Exif.extract_exif(blob(tiff)) == {:ok, %{modify_date: "not a date"}}
     end
 
     test "a malformed version value decodes to Unknown" do
       exif = [{0x9000, 7, 2, {:inline, <<1, 2>>}}]
       tiff = fn exif_offset, _ -> [{0x8769, 4, 1, {:inline, <<exif_offset::32>>}}] end
 
-      result = Exif.extract_exif(blob(tiff, exif))
+      {:ok, result} = Exif.extract_exif(blob(tiff, exif))
       assert result.exif.exif_version == "Unknown [1, 2]"
     end
 
@@ -334,7 +335,7 @@ defmodule Image.ExifDecodeCoverageTest do
       exif = [{0x9000, 7, 4, {:inline, "1230"}}]
       tiff = fn exif_offset, _ -> [{0x8769, 4, 1, {:inline, <<exif_offset::32>>}}] end
 
-      result = Exif.extract_exif(blob(tiff, exif))
+      {:ok, result} = Exif.extract_exif(blob(tiff, exif))
       assert result.exif.exif_version == "12.30"
     end
 
@@ -342,7 +343,7 @@ defmodule Image.ExifDecodeCoverageTest do
       exif = [{0x9101, 7, 4, {:inline, <<9, 2, 3, 0>>}}]
       tiff = fn exif_offset, _ -> [{0x8769, 4, 1, {:inline, <<exif_offset::32>>}}] end
 
-      result = Exif.extract_exif(blob(tiff, exif))
+      {:ok, result} = Exif.extract_exif(blob(tiff, exif))
       assert result.exif.component_configuration == "Unknown [9, 2, 3, 0]"
     end
 
@@ -350,7 +351,7 @@ defmodule Image.ExifDecodeCoverageTest do
       exif = [{0x9101, 3, 1, {:inline, <<1::16>>}}]
       tiff = fn exif_offset, _ -> [{0x8769, 4, 1, {:inline, <<exif_offset::32>>}}] end
 
-      result = Exif.extract_exif(blob(tiff, exif))
+      {:ok, result} = Exif.extract_exif(blob(tiff, exif))
       assert result.exif.component_configuration == "Unknown 1"
     end
   end

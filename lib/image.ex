@@ -5011,10 +5011,9 @@ defmodule Image do
   end
 
   defp exif_from_tiff(exif) do
-    case Exif.extract_exif(exif) do
-      exif_map when is_map(exif_map) -> {:ok, exif_map}
-      {:error, :invalid_exif} -> invalid_exif()
-    end
+    exif
+    |> Exif.extract_exif()
+    |> Image.Error.put_operation(:exif)
   end
 
   defp invalid_exif do
@@ -5082,10 +5081,9 @@ defmodule Image do
   end
 
   defp xmp_from_packet(xmp_binary) do
-    case Xmp.extract_xmp(xmp_binary) do
-      {:error, :invalid_xmp} -> invalid_xmp("Invalid XMP data")
-      xmp_map -> {:ok, xmp_map}
-    end
+    xmp_binary
+    |> Xmp.extract_xmp()
+    |> Image.Error.put_operation(:xmp)
   end
 
   defp invalid_xmp(message) do

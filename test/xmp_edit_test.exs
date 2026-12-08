@@ -91,7 +91,8 @@ defmodule Image.Xmp.EditTest do
     end
 
     test "an invalid packet is an error" do
-      assert {:error, :invalid_xmp} = Image.Xmp.remove_properties("<not xml", [:artist])
+      assert {:error, %Image.Error{reason: :invalid_xmp}} =
+               Image.Xmp.remove_properties("<not xml", [:artist])
     end
   end
 

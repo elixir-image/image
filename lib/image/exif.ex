@@ -113,25 +113,24 @@ defmodule Image.Exif do
 
   ### Returns
 
-  * a map of EXIF fields, or
+  * `{:ok, exif}` where `exif` is a map of EXIF fields, or
 
-  * `{:error, :invalid_exif}` if the payload is truncated or
-    malformed. EXIF payloads come from untrusted files, so a
-    corrupt blob returns an error rather than raising.
+  * `{:error, %Image.Error{reason: :invalid_exif}}` if the payload
+    is truncated or malformed. EXIF payloads come from untrusted
+    files, so a corrupt blob returns an error rather than raising.
 
   ### Examples
 
       iex> image = Image.open!("./test/support/images/Kip_small.jpg")
       iex> {:ok, <<"Exif", 0::16, blob::binary>>} = Vix.Vips.Image.header_value(image, "exif-data")
-      iex> exif = Image.Exif.extract_exif(blob)
-      iex> is_map(exif) and is_map_key(exif, :artist) and is_map_key(exif, :make)
+      iex> {:ok, exif} = Image.Exif.extract_exif(blob)
+      iex> is_map_key(exif, :artist) and is_map_key(exif, :make)
       true
 
-      iex> Image.Exif.extract_exif(<<1, 2, 3>>)
-      {:error, :invalid_exif}
+      iex> {:error, %Image.Error{reason: :invalid_exif}} = Image.Exif.extract_exif(<<1, 2, 3>>)
 
   """
-  @spec extract_exif(binary()) :: map() | {:error, :invalid_exif}
+  @spec extract_exif(binary()) :: {:ok, map()} | {:error, Image.Error.t()}
   def extract_exif(exif) do
     # EXIF payloads come from untrusted image files so a truncated or
     # corrupt blob must produce an error, never a crash.
@@ -139,7 +138,7 @@ defmodule Image.Exif do
          {:ok, read_unsigned} <- byte_order_decoder(byte_order),
          :ok <- check_tiff_magic(read_unsigned.(magic)) do
       offset = read_unsigned.(offset)
-      reshape(read_ifd({exif, offset, read_unsigned}))
+      {:ok, reshape(read_ifd({exif, offset, read_unsigned}))}
     end
   end
 
@@ -147,14 +146,35 @@ defmodule Image.Exif do
     {:ok, byte_order, magic, offset}
   end
 
-  defp tiff_header(_other), do: {:error, :invalid_exif}
+  defp tiff_header(_other) do
+    invalid_exif()
+  end
 
-  defp check_tiff_magic(42), do: :ok
-  defp check_tiff_magic(_other), do: {:error, :invalid_exif}
+  defp check_tiff_magic(42) do
+    :ok
+  end
 
-  defp byte_order_decoder(0x4949), do: {:ok, &:binary.decode_unsigned(&1, :little)}
-  defp byte_order_decoder(0x4D4D), do: {:ok, &:binary.decode_unsigned(&1, :big)}
-  defp byte_order_decoder(_other), do: {:error, :invalid_exif}
+  defp check_tiff_magic(_other) do
+    invalid_exif()
+  end
+
+  defp byte_order_decoder(0x4949) do
+    {:ok, &:binary.decode_unsigned(&1, :little)}
+  end
+
+  defp byte_order_decoder(0x4D4D) do
+    {:ok, &:binary.decode_unsigned(&1, :big)}
+  end
+
+  defp byte_order_decoder(_other) do
+    invalid_exif()
+  end
+
+  # The payload is not kept in the error: an EXIF block can be large.
+  defp invalid_exif do
+    {:error,
+     %Image.Error{reason: :invalid_exif, operation: :extract_exif, message: "Invalid Exif data"}}
+  end
 
   @spec read_ifd(context :: context()) :: map()
   defp read_ifd({exif, offset, ru} = context) do

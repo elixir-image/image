@@ -61,7 +61,7 @@ defmodule Image.ExitTest do
     end
 
     test "is absent when there is no IFD1" do
-      exif = Image.Exif.extract_exif(tiff(0, []))
+      {:ok, exif} = Image.Exif.extract_exif(tiff(0, []))
 
       assert is_map(exif)
       refute Map.has_key?(exif, :thumbnail)
@@ -70,13 +70,13 @@ defmodule Image.ExitTest do
     test "is read from hand-built EXIF data" do
       exif = tiff(14, [{0x0201, 100}, {0x0202, 20}])
 
-      assert %{thumbnail: %Image.Exif.Thumbnail{thumbnail_offset: 100, thumbnail_size: 20}} =
+      assert {:ok, %{thumbnail: %Image.Exif.Thumbnail{thumbnail_offset: 100, thumbnail_size: 20}}} =
                Image.Exif.extract_exif(exif)
     end
 
     test "an IFD1 offset into the header, at IFD0 or past the end is ignored" do
       for offset <- [4, 8, 10_000] do
-        exif = Image.Exif.extract_exif(tiff(offset, [{0x0201, 100}, {0x0202, 20}]))
+        {:ok, exif} = Image.Exif.extract_exif(tiff(offset, [{0x0201, 100}, {0x0202, 20}]))
 
         assert is_map(exif)
         refute Map.has_key?(exif, :thumbnail)
@@ -84,7 +84,7 @@ defmodule Image.ExitTest do
     end
 
     test "an IFD1 without both thumbnail tags has no thumbnail" do
-      exif = Image.Exif.extract_exif(tiff(14, [{0x0201, 100}]))
+      {:ok, exif} = Image.Exif.extract_exif(tiff(14, [{0x0201, 100}]))
 
       refute Map.has_key?(exif, :thumbnail)
     end

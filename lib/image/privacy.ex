@@ -364,7 +364,7 @@ defmodule Image.Privacy do
     end
   end
 
-  defp rewrite_xmp(_image, {:error, :invalid_xmp}) do
+  defp rewrite_xmp(_image, {:error, %Image.Error{reason: :invalid_xmp}}) do
     {:error,
      Image.Error.exception(
        reason: :invalid_xmp,

@@ -76,7 +76,8 @@ defmodule Image.XmpCoverageTest do
 
   describe "Image.Xmp.extract_xmp/1 with a full synthetic payload" do
     setup do
-      {:ok, xmp: Xmp.extract_xmp(@full_xmp)}
+      {:ok, xmp} = Xmp.extract_xmp(@full_xmp)
+      {:ok, xmp: xmp}
     end
 
     test "extracts the artist", %{xmp: xmp} do
@@ -119,7 +120,8 @@ defmodule Image.XmpCoverageTest do
 
   describe "Image.Xmp.extract_xmp/1 with a minimal payload" do
     setup do
-      {:ok, xmp: Xmp.extract_xmp(@minimal_xmp)}
+      {:ok, xmp} = Xmp.extract_xmp(@minimal_xmp)
+      {:ok, xmp: xmp}
     end
 
     test "missing string fields are nil", %{xmp: xmp} do
@@ -145,7 +147,7 @@ defmodule Image.XmpCoverageTest do
 
   describe "Image.Xmp.extract_xmp/1 value edge cases" do
     test "a non-ISO8601 create date is returned as the raw string" do
-      xmp =
+      {:ok, xmp} =
         @minimal_xmp
         |> String.replace(~s(rdf:about=""), ~s(rdf:about="" xmp:CreateDate="2020:01:02"))
         |> String.replace(
@@ -158,7 +160,7 @@ defmodule Image.XmpCoverageTest do
     end
 
     test "a non-integer rating is nil" do
-      xmp =
+      {:ok, xmp} =
         @minimal_xmp
         |> String.replace(~s(rdf:about=""), ~s(rdf:about="" xmp:Rating="4.5"))
         |> String.replace(
@@ -204,7 +206,7 @@ defmodule Image.XmpCoverageTest do
   describe "Image.Xmp.extract_xmp/1 invalid packets" do
     test "malformed XML is an error" do
       for xml <- ["<not xml", "", "plain text", <<0xFF, 0xFE>>, "<a><b></a>"] do
-        assert Xmp.extract_xmp(xml) == {:error, :invalid_xmp}
+        assert {:error, %Image.Error{reason: :invalid_xmp}} = Xmp.extract_xmp(xml)
       end
     end
 
@@ -214,16 +216,16 @@ defmodule Image.XmpCoverageTest do
       <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">&b;</rdf:RDF>
       """
 
-      assert Xmp.extract_xmp(xml) == {:error, :invalid_xmp}
+      assert {:error, %Image.Error{reason: :invalid_xmp}} = Xmp.extract_xmp(xml)
     end
 
     test "well-formed XML with no rdf:RDF element is an error" do
-      assert Xmp.extract_xmp(~s(<x:xmpmeta xmlns:x="adobe:ns:meta/"></x:xmpmeta>)) ==
-               {:error, :invalid_xmp}
+      assert {:error, %Image.Error{reason: :invalid_xmp}} =
+               Xmp.extract_xmp(~s(<x:xmpmeta xmlns:x="adobe:ns:meta/"></x:xmpmeta>))
     end
 
     test "a value that is not a binary is an error" do
-      assert Xmp.extract_xmp(nil) == {:error, :invalid_xmp}
+      assert {:error, %Image.Error{reason: :invalid_xmp}} = Xmp.extract_xmp(nil)
     end
 
     test "Image.xmp/1 returns an Image.Error for malformed XMP" do
@@ -244,13 +246,13 @@ defmodule Image.XmpCoverageTest do
       </rdf:RDF>
       """
 
-      assert %{rating: 3} = Xmp.extract_xmp(xml)
+      assert {:ok, %{rating: 3}} = Xmp.extract_xmp(xml)
     end
 
     test "rdf:RDF with no rdf:Description has every property missing" do
       xml = ~s(<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/>)
 
-      assert %{artist: nil, keywords: [], title: nil, location: %{city: nil}} =
+      assert {:ok, %{artist: nil, keywords: [], title: nil, location: %{city: nil}}} =
                Xmp.extract_xmp(xml)
     end
 
@@ -267,7 +269,7 @@ defmodule Image.XmpCoverageTest do
       </rdf:RDF>
       """
 
-      assert %{created_at: ~N[2020-01-02 03:04:05], rating: 5, location: %{city: "Hanoi"}} =
+      assert {:ok, %{created_at: ~N[2020-01-02 03:04:05], rating: 5, location: %{city: "Hanoi"}}} =
                Xmp.extract_xmp(xml)
     end
 
@@ -281,7 +283,7 @@ defmodule Image.XmpCoverageTest do
       </rdf:RDF>
       """
 
-      assert %{location: %{city: "Hanoi", territory_code: "VN"}} = Xmp.extract_xmp(xml)
+      assert {:ok, %{location: %{city: "Hanoi", territory_code: "VN"}}} = Xmp.extract_xmp(xml)
     end
 
     test "properties are matched by namespace, not prefix" do
@@ -293,7 +295,7 @@ defmodule Image.XmpCoverageTest do
       </rdf:RDF>
       """
 
-      assert %{artist: "Ann"} = Xmp.extract_xmp(xml)
+      assert {:ok, %{artist: "Ann"}} = Xmp.extract_xmp(xml)
     end
 
     test "an alternative without xml:lang is given x-default" do
@@ -305,7 +307,7 @@ defmodule Image.XmpCoverageTest do
       </rdf:RDF>
       """
 
-      assert %{title: %{"x-default" => "Untagged"}} = Xmp.extract_xmp(xml)
+      assert {:ok, %{title: %{"x-default" => "Untagged"}}} = Xmp.extract_xmp(xml)
     end
 
     test "non-ASCII text is kept" do
@@ -316,7 +318,7 @@ defmodule Image.XmpCoverageTest do
       </rdf:RDF>
       """
 
-      assert %{location: %{city: "Zürich"}} = Xmp.extract_xmp(xml)
+      assert {:ok, %{location: %{city: "Zürich"}}} = Xmp.extract_xmp(xml)
     end
   end
 
@@ -330,7 +332,9 @@ defmodule Image.XmpCoverageTest do
         </rdf:li></rdf:Bag></Iptc4xmpExt:PersonInImageWDetails>
         """)
 
-      assert Xmp.extract_xmp(xmp).people_in_image == ["Ann", "Bob"]
+      {:ok, extracted} = Xmp.extract_xmp(xmp)
+
+      assert extracted.people_in_image == ["Ann", "Bob"]
     end
 
     test "face region names from MWG and Microsoft regions" do
@@ -346,7 +350,9 @@ defmodule Image.XmpCoverageTest do
         </rdf:Bag></MPRI:Regions></MP:RegionInfo>
         """)
 
-      assert Xmp.extract_xmp(xmp).region_names == ["Carol", "Dan", "Erin"]
+      {:ok, extracted} = Xmp.extract_xmp(xmp)
+
+      assert extracted.region_names == ["Carol", "Dan", "Erin"]
     end
 
     test "creator contact details as elements" do
@@ -359,8 +365,10 @@ defmodule Image.XmpCoverageTest do
         </Iptc4xmpCore:CreatorContactInfo>
         """)
 
+      {:ok, extracted} = Xmp.extract_xmp(xmp)
+
       assert %{phone: "+84 123", address: "1 Main St", postal_code: "10000", email: nil} =
-               Xmp.extract_xmp(xmp).creator_contact
+               extracted.creator_contact
     end
 
     test "creator contact details from a real file" do
@@ -387,7 +395,7 @@ defmodule Image.XmpCoverageTest do
         </Iptc4xmpExt:LocationCreated>
         """)
 
-      result = Xmp.extract_xmp(xmp)
+      {:ok, result} = Xmp.extract_xmp(xmp)
 
       assert result.locations_shown == [
                %{city: "Hanoi", gps_latitude: "21,1.5N"},
@@ -411,7 +419,9 @@ defmodule Image.XmpCoverageTest do
         </rdf:Seq></xmpMM:History>
         """)
 
-      assert Xmp.extract_xmp(xmp).document_history == [
+      {:ok, extracted} = Xmp.extract_xmp(xmp)
+
+      assert extracted.document_history == [
                "xmp.iid:one",
                "xmp.did:two",
                "xmp.iid:three"
@@ -425,7 +435,7 @@ defmodule Image.XmpCoverageTest do
     end
 
     test "a packet without them has empty lists and an empty contact" do
-      result = Xmp.extract_xmp(packet(""))
+      {:ok, result} = Xmp.extract_xmp(packet(""))
 
       assert result.people_in_image == []
       assert result.region_names == []
@@ -457,7 +467,7 @@ defmodule Image.XmpAtomTest do
       ~s(<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">) <> names <> "</rdf:RDF>"
 
     before = :erlang.system_info(:atom_count)
-    assert %{artist: nil} = Image.Xmp.extract_xmp(xml)
+    assert {:ok, %{artist: nil}} = Image.Xmp.extract_xmp(xml)
     assert :erlang.system_info(:atom_count) - before < 50
   end
 end

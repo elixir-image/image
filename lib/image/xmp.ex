@@ -172,8 +172,9 @@ defmodule Image.Xmp do
 
   ### Returns
 
-  * A map with the keys `:artist`, `:keywords`, `:created_at`,
-    `:rating`, `:copyright`, `:title`, `:description`, `:location`,
+  * `{:ok, xmp}` where `xmp` is a map with the keys `:artist`,
+    `:keywords`, `:created_at`, `:rating`, `:copyright`, `:title`,
+    `:description`, `:location`,
     `:gps_latitude`, `:gps_longitude`, `:digital_source_type`,
     `:document_id`, `:instance_id`, `:original_document_id`,
     `:document_ancestors`, `:people_in_image`, `:region_names`,
@@ -188,45 +189,47 @@ defmodule Image.Xmp do
     is `nil`, except the lists, which are empty, and the fields of
     `:location` and `:creator_contact`, which are each `nil`, or
 
-  * `{:error, :invalid_xmp}` if the packet is not well-formed XML,
-    declares a DTD, or has no `rdf:RDF` element.
+  * `{:error, %Image.Error{reason: :invalid_xmp}}` if the packet is
+    not well-formed XML, declares a DTD, or has no `rdf:RDF` element.
 
   ### Examples
 
       iex> image = Image.open!("./test/support/images/Kip_small.jpg")
       iex> {:ok, xmp} = Vix.Vips.Image.header_value(image, "xmp-data")
-      iex> xmp_map = Image.Xmp.extract_xmp(xmp)
+      iex> {:ok, xmp_map} = Image.Xmp.extract_xmp(xmp)
       iex> xmp_map.artist
       "Kip Cole"
       iex> xmp_map.created_at
       ~N[2004-09-11 16:06:57]
 
-      iex> Image.Xmp.extract_xmp("<not xml")
-      {:error, :invalid_xmp}
+      iex> {:error, %Image.Error{reason: :invalid_xmp}} = Image.Xmp.extract_xmp("<not xml")
 
   """
-  @spec extract_xmp(binary()) :: map() | {:error, :invalid_xmp}
+  @spec extract_xmp(binary()) :: {:ok, map()} | {:error, Image.Error.t()}
   def extract_xmp(xmp) when is_binary(xmp) do
     if String.contains?(xmp, "<!DOCTYPE") do
-      {:error, :invalid_xmp}
+      invalid_xmp()
     else
       parse(xmp)
     end
   end
 
   def extract_xmp(_other) do
-    {:error, :invalid_xmp}
+    invalid_xmp()
   end
 
   @doc false
   # Removes the properties behind the given fields of `extract_xmp/1` from
   # the packet in place, keeping every other byte. The result is parsed
   # again before it is returned.
-  @spec remove_properties(binary(), [atom()]) :: {:ok, binary()} | {:error, :invalid_xmp}
+  @spec remove_properties(binary(), [atom()]) :: {:ok, binary()} | {:error, Image.Error.t()}
   def remove_properties(xmp, fields) when is_binary(xmp) do
     case extract_xmp(xmp) do
-      {:error, :invalid_xmp} = error -> error
-      _xmp -> cut_properties(xmp, Enum.flat_map(fields, &Map.get(@removal_properties, &1, [])))
+      {:ok, _xmp} ->
+        cut_properties(xmp, Enum.flat_map(fields, &Map.get(@removal_properties, &1, [])))
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -237,14 +240,14 @@ defmodule Image.Xmp do
         checked(Edit.cut(xmp, spans))
 
       :error ->
-        {:error, :invalid_xmp}
+        invalid_xmp()
     end
   end
 
   defp checked(xmp) do
     case extract_xmp(xmp) do
-      {:error, :invalid_xmp} = error -> error
-      _xmp -> {:ok, xmp}
+      {:ok, _xmp} -> {:ok, xmp}
+      {:error, _reason} = error -> error
     end
   end
 
@@ -261,8 +264,8 @@ defmodule Image.Xmp do
     options = [event_fun: &event/3, event_state: state, external_entities: :none]
 
     case :xmerl_sax_parser.stream(xmp, options) do
-      {:ok, %{rdf?: true, values: values}, _rest} -> to_map(values)
-      _other -> {:error, :invalid_xmp}
+      {:ok, %{rdf?: true, values: values}, _rest} -> {:ok, to_map(values)}
+      _other -> invalid_xmp()
     end
   end
 
@@ -546,6 +549,12 @@ defmodule Image.Xmp do
       {integer, ""} -> integer
       _other -> nil
     end
+  end
+
+  # The packet is not kept in the error: an XMP packet can be large.
+  defp invalid_xmp do
+    {:error,
+     %Image.Error{reason: :invalid_xmp, operation: :extract_xmp, message: "Invalid XMP data"}}
   end
 
   defp to_map(values) do
