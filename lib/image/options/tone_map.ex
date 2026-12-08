@@ -152,6 +152,7 @@ defmodule Image.Options.ToneCurve do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :apply_tone_curve,
       value: option,
       message: "Invalid option or option value: #{inspect(option)}"
     }

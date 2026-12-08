@@ -2267,6 +2267,7 @@ defmodule Image do
       {:error,
        %Image.Error{
          reason: :invalid_option,
+         operation: :to_ico,
          value: {:sizes, [512]},
          message: "Invalid option :sizes: [512] must be a list of integers in 1..256"
        }}
@@ -2864,7 +2865,9 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
 
   def chroma_mask(%Vimage{} = image, options \\ []) do
-    with {:ok, options} <- Options.ChromaKey.validate_options(image, options) do
+    validated = Options.ChromaKey.validate_options(image, options)
+
+    with {:ok, options} <- Image.Error.put_operation(validated, :chroma_mask) do
       do_chroma_mask(image, options)
     end
   end
@@ -3545,7 +3548,9 @@ defmodule Image do
     # Feathering keeps the image's frame, but the single-band path crops and
     # re-embeds it, which would leave a cropped gain map, so the source's gain
     # map is reattached.
-    with {:ok, options} <- Options.Blur.validate_options(options) do
+    validated = Options.Blur.validate_options(options)
+
+    with {:ok, options} <- Image.Error.put_operation(validated, :feather) do
       image
       |> do_feather(options)
       |> GainMap.keep(image)
@@ -8085,8 +8090,9 @@ defmodule Image do
     # and an angle in degrees. The sine of the distance scaled by 1/distance
     # makes the ripple, and converting back to rectangular coordinates gives
     # vectors that displace the original index image.
-    with {:ok, options} <-
-           Options.Mapim.validate_options(image, options, [:interpolate, :background]),
+    validated = Options.Mapim.validate_options(image, options, [:interpolate, :background])
+
+    with {:ok, options} <- Image.Error.put_operation(validated, :ripple),
          {:ok, index} <- Operation.xyz(width, height),
          {:ok, polar} <- Complex.polar(index - [width / 2, height / 2]),
          ripple = 10_000 * sin!(polar[0] * 3) / (1 + polar[0]),
@@ -8464,7 +8470,7 @@ defmodule Image do
   defp mask(:rounded_corners, width, height, options) do
     radius = Keyword.get(options, :radius, @default_round_corner_radius)
 
-    with {:ok, radius} <- corner_radius(radius, min(width, height)) do
+    with {:ok, radius} <- corner_radius(radius, min(width, height), :rounded) do
       shape_mask(width, height, radius, 2)
     end
   end
@@ -8475,7 +8481,7 @@ defmodule Image do
     radius = Keyword.get(options, :radius, default_radius)
     exponent = Keyword.get(options, :exponent, @default_squircle_exponent)
 
-    with {:ok, radius} <- corner_radius(radius, shorter),
+    with {:ok, radius} <- corner_radius(radius, shorter, :squircle),
          {:ok, exponent} <- squircle_exponent(exponent) do
       shape_mask(width, height, radius, exponent)
     end
@@ -8483,14 +8489,15 @@ defmodule Image do
 
   # A radius larger than half the shorter side would make the corners
   # overlap, so it is reduced to that.
-  defp corner_radius(radius, shorter) when is_number(radius) and radius >= 0 do
+  defp corner_radius(radius, shorter, _operation) when is_number(radius) and radius >= 0 do
     {:ok, min(radius, shorter / 2)}
   end
 
-  defp corner_radius(radius, _shorter) do
+  defp corner_radius(radius, _shorter, operation) do
     {:error,
      %Image.Error{
        reason: :invalid_option,
+       operation: operation,
        value: {:radius, radius},
        message: ":radius must be a non-negative number. Found #{inspect(radius)}"
      }}
@@ -8504,6 +8511,7 @@ defmodule Image do
     {:error,
      %Image.Error{
        reason: :invalid_option,
+       operation: :squircle,
        value: {:exponent, exponent},
        message: ":exponent must be a positive number. Found #{inspect(exponent)}"
      }}
@@ -10873,8 +10881,9 @@ defmodule Image do
   def to_polar_coordinates(%Vimage{} = image, options \\ []) do
     use Image.Math
 
-    with {:ok, options} <-
-           Options.Mapim.validate_options(image, options, [:interpolate, :background]) do
+    validated = Options.Mapim.validate_options(image, options, [:interpolate, :background])
+
+    with {:ok, options} <- Image.Error.put_operation(validated, :to_polar_coordinates) do
       width = width(image)
       height = height(image)
       scale = Kernel./(min(width, height), width)
@@ -10972,7 +10981,9 @@ defmodule Image do
   def to_rectangular_coordinates(%Vimage{} = image, options \\ []) do
     use Image.Math
 
-    with {:ok, options} <- Options.Mapim.validate_options(image, options, [:interpolate]) do
+    validated = Options.Mapim.validate_options(image, options, [:interpolate])
+
+    with {:ok, options} <- Image.Error.put_operation(validated, :to_rectangular_coordinates) do
       width = width(image)
       height = height(image)
       scale = Kernel./(min(width, height), width)
@@ -12844,6 +12855,7 @@ defmodule Image do
         {:error,
          %Image.Error{
            reason: :invalid_option,
+           operation: :drop_shadow,
            value: {:opacity, opacity},
            message:
              ":opacity must be a float in 0.0..1.0, an integer in 0..255, " <>
@@ -12860,6 +12872,7 @@ defmodule Image do
     {:error,
      %Image.Error{
        reason: :invalid_option,
+       operation: :drop_shadow,
        value: {:sigma, sigma},
        message: ":sigma must be a positive number. Found #{inspect(sigma)}"
      }}
@@ -14365,7 +14378,9 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
 
   def warp_perspective(%Vimage{} = image, source, destination, options \\ []) do
-    with {:ok, options} <- Options.Mapim.validate_options(image, options),
+    validated = Options.Mapim.validate_options(image, options)
+
+    with {:ok, options} <- Image.Error.put_operation(validated, :warp_perspective),
          {:ok, transform_map} <- transform_matrix(image, source, destination) do
       mapim(image, transform_map, options)
     end
@@ -14674,8 +14689,9 @@ defmodule Image do
     use Image.Math
 
     options = Keyword.put_new(options, :interpolate, :bicubic)
+    validated = Options.Mapim.validate_options(image, options)
 
-    with {:ok, options} <- Options.Mapim.validate_options(image, options),
+    with {:ok, options} <- Image.Error.put_operation(validated, :distort),
          :ok <- validate_points(source, destination),
          {:ok, index} <- Operation.xyz(Image.width(image), Image.height(image)),
          {deltas, weights} = distortion_weights(index, Enum.zip(source, destination)),

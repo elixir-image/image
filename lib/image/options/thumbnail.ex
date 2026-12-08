@@ -200,6 +200,7 @@ defmodule Image.Options.Thumbnail do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :thumbnail,
       value: option,
       message: "Invalid Image.thumbnail option or option value: #{inspect(option)}"
     }

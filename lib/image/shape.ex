@@ -102,7 +102,9 @@ defmodule Image.Shape do
           {:ok, Vimage.t()} | {:error, Image.error()}
 
   def rect(width, height, options \\ []) do
-    with {:ok, options} <- Image.Options.Shape.validate_polygon_options(options) do
+    validated = Image.Options.Shape.validate_polygon_options(options)
+
+    with {:ok, options} <- Image.Error.put_operation(validated, :rect) do
       svg = """
       <svg viewBox="0 0 #{width} #{height}">
         <style type="text/css">
@@ -262,7 +264,9 @@ defmodule Image.Shape do
   end
 
   def polygon(points, options) when is_list(points) and is_list(options) do
-    with {:ok, options} <- Image.Options.Shape.validate_polygon_options(options) do
+    validated = Image.Options.Shape.validate_polygon_options(options)
+
+    with {:ok, options} <- Image.Error.put_operation(validated, :polygon) do
       polygon(points, options)
     end
   end
@@ -567,7 +571,9 @@ defmodule Image.Shape do
           {:ok, Vimage.t()} | {:error, Image.error()}
 
   def circle(radius, options \\ []) when is_integer(radius) and radius > 0 do
-    with {:ok, options} <- Image.Options.Shape.validate_polygon_options(options) do
+    validated = Image.Options.Shape.validate_polygon_options(options)
+
+    with {:ok, options} <- Image.Error.put_operation(validated, :circle) do
       diameter = 2 * radius
       cx = cy = radius
 
@@ -687,7 +693,9 @@ defmodule Image.Shape do
 
   def ellipse(x_radius, y_radius, options \\ [])
       when is_integer(x_radius) and x_radius > 0 and is_integer(y_radius) and y_radius > 0 do
-    with {:ok, options} <- Image.Options.Shape.validate_polygon_options(options) do
+    validated = Image.Options.Shape.validate_polygon_options(options)
+
+    with {:ok, options} <- Image.Error.put_operation(validated, :ellipse) do
       x_diameter = 2 * x_radius
       y_diameter = 2 * y_radius
 
@@ -823,7 +831,9 @@ defmodule Image.Shape do
 
   def line(x1, y1, x2, y2, options \\ [])
       when is_line(x1, y1, x2, y2) do
-    with {:ok, options} <- Image.Options.Shape.validate_polygon_options(options) do
+    validated = Image.Options.Shape.validate_polygon_options(options)
+
+    with {:ok, options} <- Image.Error.put_operation(validated, :line) do
       width = max(x1, x2) + div(options.stroke_width, 2)
       height = max(y1, y2) + div(options.stroke_width, 2)
 

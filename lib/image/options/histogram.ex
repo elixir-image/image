@@ -80,6 +80,7 @@ defmodule Image.Options.Histogram do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :histogram_as_svg,
       value: option,
       message: "Invalid option or option value: #{inspect(option)}"
     }

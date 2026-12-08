@@ -200,6 +200,7 @@ defmodule Image.Options.Open do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :open,
       value: option,
       message: "Invalid option or option value: #{inspect(option)}"
     }

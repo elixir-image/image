@@ -67,6 +67,7 @@ defmodule Image.Options.Vibrance do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :vibrance,
       value: option,
       message: "Invalid option or option value: #{inspect(option)}"
     }

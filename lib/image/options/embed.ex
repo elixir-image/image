@@ -183,6 +183,7 @@ defmodule Image.Options.Embed do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :embed,
       value: option,
       message: "Invalid option or option value: #{inspect(option)}"
     }
@@ -220,6 +221,7 @@ defmodule Image.Options.Embed do
     {:error,
      %Image.Error{
        reason: :invalid_option,
+       operation: :embed,
        value: {:extend_mode, extend_mode},
        message:
          "extend_mode: #{inspect(extend_mode)} generates the border from the image " <>

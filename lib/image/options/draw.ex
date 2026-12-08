@@ -206,7 +206,13 @@ defmodule Image.Options.Draw do
 
   defp invalid_option(type, option, value) do
     message = "Invalid option or option value for draw_#{type}: #{option}: #{inspect(value)}"
-    %Image.Error{reason: :invalid_option, value: value, message: message}
+
+    %Image.Error{
+      reason: :invalid_option,
+      operation: type,
+      value: {option, value},
+      message: message
+    }
   end
 
   defp wrap(term, atom) do

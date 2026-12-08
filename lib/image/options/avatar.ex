@@ -74,6 +74,7 @@ defmodule Image.Options.Avatar do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :avatar,
       value: option,
       message: "Invalid Image.avatar option or option value: #{inspect(option)}"
     }

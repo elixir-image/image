@@ -108,6 +108,7 @@ defmodule Image.Options.RadialGradient do
       {:error,
        %Image.Error{
          reason: :invalid_option,
+         operation: :radial_gradient,
          value: {:feather, Keyword.get(options, :feather)},
          message: ":feather cannot be combined with a radius in pixels; use :fade instead"
        }}
@@ -177,6 +178,7 @@ defmodule Image.Options.RadialGradient do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :radial_gradient,
       value: option,
       message: "Invalid option or option value: #{inspect(option)}"
     }

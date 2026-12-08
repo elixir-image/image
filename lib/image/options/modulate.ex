@@ -82,6 +82,7 @@ defmodule Image.Options.Modulate do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :modulate,
       value: option,
       message: "Invalid option or option value: #{inspect(option)}"
     }

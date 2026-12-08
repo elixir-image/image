@@ -415,6 +415,7 @@ defmodule Image.Options.Write do
   defp invalid_option(option, image_type) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :write,
       value: option,
       message:
         "Invalid option or option value: #{inspect(option)} " <>

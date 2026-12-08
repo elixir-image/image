@@ -151,6 +151,7 @@ defmodule Image.Options.Meme do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :meme,
       value: option,
       message: "Invalid option or option value: #{inspect(option)}"
     }

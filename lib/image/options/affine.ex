@@ -176,6 +176,7 @@ defmodule Image.Options.Affine do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :affine,
       value: option,
       message: "Invalid option or option value: #{inspect(option)}"
     }

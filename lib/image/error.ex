@@ -202,6 +202,18 @@ defmodule Image.Error do
     )
   end
 
+  # An options validator that several functions share names one of them in
+  # its errors; each caller puts its own name in their place.
+  @doc false
+  @spec put_operation({:ok, term()} | {:error, t()}, atom()) :: {:ok, term()} | {:error, t()}
+  def put_operation({:error, %__MODULE__{} = error}, operation) do
+    {:error, %{error | operation: operation}}
+  end
+
+  def put_operation(result, _operation) do
+    result
+  end
+
   ## Internals --------------------------------------------------------------
 
   defp merge_context(error, context) do

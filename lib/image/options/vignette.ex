@@ -75,6 +75,7 @@ defmodule Image.Options.Vignette do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :vignette,
       value: option,
       message: "Invalid option or option value: #{inspect(option)}"
     }

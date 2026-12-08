@@ -129,6 +129,7 @@ defmodule Image.Options.Rotate do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :rotate,
       value: option,
       message: "Invalid option or option value: #{inspect(option)}"
     }

@@ -96,6 +96,7 @@ defmodule Image.Options.Sharpen do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :sharpen,
       value: option,
       message: "Invalid option or option value: #{inspect(option)}"
     }

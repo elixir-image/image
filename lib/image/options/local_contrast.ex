@@ -76,6 +76,7 @@ defmodule Image.Options.LocalContrast do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :local_contrast,
       value: option,
       message: "Invalid option or option value: #{inspect(option)}"
     }

@@ -370,12 +370,18 @@ defmodule Image.Options.Text do
   @doc false
   def invalid_option(option) do
     message = "Invalid option or option value: #{inspect(option)}"
-    %Image.Error{reason: :invalid_option, value: option, message: message}
+    %Image.Error{reason: :invalid_option, operation: :text, value: option, message: message}
   end
 
   defp invalid_option(option, value) do
     message = "Invalid option or option value: #{option}: #{inspect(value)}"
-    %Image.Error{reason: :invalid_option, value: value, message: message}
+
+    %Image.Error{
+      reason: :invalid_option,
+      operation: :text,
+      value: {option, value},
+      message: message
+    }
   end
 
   # Applied to the merged keyword options before validation (validation
@@ -429,7 +435,14 @@ defmodule Image.Options.Text do
   defp ensure_width_if_fitting(%{max_lines: max_lines, font_size: 0})
        when is_integer(max_lines) do
     message = ":max_lines needs a :font_size, or a list of them, rather than 0"
-    {:error, %Image.Error{reason: :invalid_option, value: 0, message: message}}
+
+    {:error,
+     %Image.Error{
+       reason: :invalid_option,
+       operation: :text,
+       value: {:font_size, 0},
+       message: message
+     }}
   end
 
   defp ensure_width_if_fitting(%{width: width} = options) when is_integer(width) and width > 0 do
@@ -452,7 +465,12 @@ defmodule Image.Options.Text do
     message = "A positive :width must be specified with #{inspect(option)}"
 
     {:error,
-     %Image.Error{reason: :invalid_option, value: Map.get(options, option), message: message}}
+     %Image.Error{
+       reason: :invalid_option,
+       operation: :text,
+       value: {option, Map.get(options, option)},
+       message: message
+     }}
   end
 
   defp convert_color(c) do

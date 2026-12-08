@@ -18,6 +18,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
+* [x] **`:operation` on every `:invalid_option` error** — set across the options modules, `Image.Draw`, `Image.Shape`, `Image.Text` and `Image.to_ico/2`; shared validators get the caller's name. 2026-12-08, 1.0.0.
+
 * [x] **`Image.if_then_else/4` with two colors and a mask** — colors were encoded for the one-band mask and came out grey since v0.64.0; they are resolved in sRGB again. 2026-12-08, 1.0.0.
 
 * [x] **Rule 2 match-bangs** — the seven in `Image.Draw` and the one in `Image.Lqip.Css` became `with` steps; the infallible ones in `put_concurrency/1`, `Image.ColorHistogram` and `Image.Palette` are annotated. 2026-12-08, 1.0.0.

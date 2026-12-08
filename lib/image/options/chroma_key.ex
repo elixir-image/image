@@ -86,6 +86,7 @@ defmodule Image.Options.ChromaKey do
   defp invalid_option(option) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :chroma_key,
       value: option,
       message: "Invalid option or option value: #{inspect(option)}"
     }
@@ -116,6 +117,7 @@ defmodule Image.Options.ChromaKey do
   defp conflicting_strategies_error(threshold, range) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :chroma_key,
       value: threshold ++ range,
       message:
         "The threshold strategy options #{inspect(threshold)} cannot be combined with " <>
@@ -127,6 +129,7 @@ defmodule Image.Options.ChromaKey do
   defp incomplete_range_error(supplied) do
     %Image.Error{
       reason: :invalid_option,
+      operation: :chroma_key,
       value: supplied,
       message:
         "The color range strategy requires both :greater_than and :less_than. " <>

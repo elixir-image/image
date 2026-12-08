@@ -35,6 +35,7 @@ defmodule Image.Ico do
     {:error,
      %Image.Error{
        reason: :invalid_image,
+       operation: :to_ico,
        value: image,
        message: "Expected an image, got #{inspect(image)}"
      }}
@@ -71,6 +72,7 @@ defmodule Image.Ico do
     {:error,
      %Image.Error{
        reason: :invalid_option,
+       operation: :to_ico,
        value: {key, value},
        message: "Invalid option #{inspect(key)}: #{inspect(value)} #{expected}"
      }}
