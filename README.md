@@ -18,7 +18,7 @@ Documentation can be found at [hexdocs.pm/image](https://hexdocs.pm/image).
 
 * **Colour management** — colour arguments accept atoms, hex strings, CSS named colours, hex shorthand, `#RRGGBBAA`, `Color.*` structs, CSS Color 4 / 5 functions (`rgb()`, `hsl()`, `lab()`, `oklch()`, `color-mix()`, relative colour syntax via `from`, `none` keyword, `calc()`), and are converted to the **target image's interpretation** via `Image.Pixel.to_pixel/3`. The same colour string draws correctly on sRGB, Lab, scRGB, CMYK, 16-bit, and greyscale images.
 
-* **Colour spaces** — `Image.colorspace/1`, `Image.to_colorspace/2`, and full conversion between sRGB / scRGB / Lab / LCh / CMYK / HSV / XYZ / B&W / 16-bit RGB.
+* **Colour spaces** — `Image.colorspace/1`, `Image.to_colorspace/2`, and conversion between every libvips colour space: sRGB, scRGB, 16-bit RGB, Lab, LCh, OKLab, OKLCh, CMYK, HSV, XYZ, Yxy, CMC, LabQ and greyscale.
 
 * **UltraHDR** — the gain map of an UltraHDR JPEG stays aligned through resize, crop, rotate, flip and embed and is written back on save; `Image.GainMap` inspects, removes or applies it. See [the HDR and gain maps guide](https://hexdocs.pm/image/hdr_and_gain_maps.html).
 
@@ -56,18 +56,11 @@ Documentation can be found at [hexdocs.pm/image](https://hexdocs.pm/image).
 
 * **Bundled fonts** — ships Anton, an openly licensed font in the style of Impact, so `Image.meme/3` renders the same everywhere.
 
-* **Structured errors** — every fallible function returns `{:ok, value}` or `{:error, %Image.Error{}}`. The error struct carries `:reason` (atom or `{atom, value}`), `:operation`, `:path`, `:value`, and a derived `:message`. Bang variants raise the same struct.
+* **Structured errors** — every fallible function returns `{:ok, value}` or `{:error, %Image.Error{}}`. The error struct carries an atom `:reason` (or the message string when the error comes from libvips), `:operation`, `:path`, `:value`, and a derived `:message`. Bang variants raise the same struct.
 
-## Supported Elixir and OTP releases
+## Supported Elixir and OTP versions
 
-`Image` is tested and supported on the following matrix:
-
-| Elixir | OTP |
-|---|---|
-| 1.17 | 26, 27 |
-| 1.18 | 26, 27 |
-| 1.19 | 26, 27, 28 |
-| 1.20 | 27, 28, 29 |
+`Image` supports **Elixir 1.17** and later on **OTP 26** and later, and is tested on every Elixir release from 1.17 to 1.20 with each OTP release it supports.
 
 ## Installation
 
@@ -76,7 +69,7 @@ Add `:image` to your dependencies:
 ```elixir
 def deps do
   [
-    {:image, "~> 0.75"}
+    {:image, "~> 1.0"}
   ]
 end
 ```
@@ -262,7 +255,9 @@ You can also set the concurrency programmatically with `Image.put_concurrency/1`
 
 If you use `Image.Video` (which is backed by [Xav](https://hex.pm/packages/xav) / FFmpeg) you may see lines like
 
-    [swscaler @ 0x1490a0000] No accelerated colorspace conversion found from yuv420p to rgb24.
+```text
+[swscaler @ 0x1490a0000] No accelerated colorspace conversion found from yuv420p to rgb24.
+```
 
 written to `stderr` during frame decoding. These are **informational notices** from FFmpeg's `libswscale`, **not errors**. They mean that `libswscale` does not have a hand-optimised SIMD path for that particular pixel-format conversion on your CPU, so it is using its generic C fallback. Decoded frames are bit-for-bit correct either way.
 
@@ -300,4 +295,4 @@ The full API reference is at [hexdocs.pm/image](https://hexdocs.pm/image).
 
 ## License
 
-Apache 2.0, with the bundled Anton font under the SIL Open Font License 1.1. See [LICENSE.md](https://github.com/elixir-image/image/blob/v0.75.0/LICENSE.md) for the full text.
+Apache 2.0, with the bundled Anton font under the SIL Open Font License 1.1. See [LICENSE.md](https://github.com/elixir-image/image/blob/v1.0.0/LICENSE.md) for the full text.

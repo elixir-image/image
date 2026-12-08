@@ -1,7 +1,7 @@
 defmodule Image.MixProject do
   use Mix.Project
 
-  @version "0.75.0"
+  @version "1.0.0"
   @app_name "image"
 
   def project do

@@ -39,7 +39,7 @@ Compute the value once, and store it alongside the image:
 
 ```elixir
 {:ok, image} = Image.open("photo.jpg")
-{:ok, hex} = Image.Lqip.Css.encode(image)
+Image.Lqip.Css.encode(image)
 #=> {:ok, "#a1b2c3d4"}
 ```
 

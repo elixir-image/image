@@ -2,20 +2,9 @@
 
 ```elixir
 Mix.install([
-  {:nx, "~> 0.12"},
-  {:nx_image, "~> 0.1"},
-  {:scholar, "~> 0.3"},
-  {:exla, "~> 0.7"},
-  {:kino, "~> 0.13"},
-  {:image, "~> 0.73"}
-],
- config: [
-    nx: [
-      default_backend: EXLA.Backend,
-      default_defn_options: [compiler: EXLA]
-    ]
-  ]
-)
+  {:kino, "~> 0.19"},
+  {:image, "~> 1.0"}
+])
 
 previous_inspect = Inspect.Opts.default_inspect_fun()
 
@@ -30,7 +19,7 @@ end)
 image_input = Kino.Input.image("An image to be uploaded")
 ```
 
-`Image.from_kino/1` knows how to take a kino input and open it. We'll resize the image since the k-means algorithm is slow if there isn't a GPU available for Nx (which underpins `Scholar.Cluster.KMeans.fit/2`). The number of colors in the image isn't significantly reduced so the results will be good enough. `Image.shape/1` returns the width, height and number of bands (channels) in the image.
+`Image.from_kino/1` knows how to take a kino input and open it. We'll halve the size of the image so the swatches and reduced images below render quickly. `Image.shape/1` returns the width, height and number of bands (channels) in the image.
 
 ```elixir
 {:ok, image} = 
@@ -108,24 +97,14 @@ Depending on the image, some of the differences are likely to be quite small. In
 
 ## Color Clustering (K-Means)
 
-While dominant colors are interesting, they don't fully represent the range of colors in an image. In order to do that we need some means of describing a color palette. To do that we use the [K Means](https://stanford.edu/~cpiech/cs221/handouts/kmeans.html#:~:text=K%2DMeans%20is%20one%20of,centroid%20than%20any%20other%20centroid.) clustering algorithm which is implemented in the [scholar](https://hex.pm/packages/scholar) library. When `scholar` is configured, the `Image.k_means/2` function is made available.
+While dominant colors are interesting, they don't fully represent the range of colors in an image. In order to do that we need some means of describing a color palette. To do that we use the [K Means](https://stanford.edu/~cpiech/cs221/handouts/kmeans.html#:~:text=K%2DMeans%20is%20one%20of,centroid%20than%20any%20other%20centroid.) clustering algorithm.
 
-Since `scholar` depends on `nx` we know that performance is proportional to image size - and more particularly on whether a GPU is available and supported.
+`Image.k_means/2` first bins the colors of the image with libvips, in a single pass over its pixels, and then clusters the bins in the perceptually uniform Oklab color space with `Color.Palette.KMeans.fit/3`. Clustering works on the bins rather than on every pixel, so it takes a fraction of a second even for a large image, and it needs neither Nx nor a GPU. The same image and options always return the same clusters.
 
-For this section its recommended the image size be under 1_000_000 pixels or even smaller in order to provide reasonable performance without a GPU.
-
-```elixir
-# Reduce the size of the image to a maximum number of 100_000 pixels
-max_pixels = 100_000
-{width, height, _bands} = Image.shape(image)
-pixels = width * height
-small_image = if pixels <= max_pixels, do: image, else: Image.resize!(image, max_pixels / pixels)
-```
-
-Now let call the K-means function to return the clusters into which all the colors of the image are assigned. We can set the number of clusters with the `:num_clusters` option which defaults to `16`.
+Now let's call the K-means function to return the clusters into which all the colors of the image are assigned, heaviest first. We can set the number of clusters with the `:num_clusters` option which defaults to `16`.
 
 ```elixir
-k_means = Image.k_means!(small_image, num_clusters: 32)
+k_means = Image.k_means!(image, num_clusters: 32)
 ```
 
 As with our dominant colors example, lets take a look at the centroids as color swatches.
@@ -156,7 +135,7 @@ In this example we'll see what the base image looks like using 2, 4, 8, 16, 32 a
 
 ```elixir
 Enum.map([2, 4, 8, 16, 32, 64], fn colors ->
-  small_image
+  image
   |> Image.reduce_colors!(colors: colors)
   |> Image.to_kino()
 end)
