@@ -147,12 +147,12 @@ defmodule Image.ColorHistogram do
       {:ok, clusters} ->
         {:ok, clusters}
 
-      {:error, %Color.PaletteError{reason: reason, detail: detail}} ->
+      {:error, %Color.PaletteError{reason: reason} = error} ->
         {:error,
          %Image.Error{
            reason: reason,
            operation: operation,
-           message: detail || inspect(reason)
+           message: Exception.message(error)
          }}
     end
   end
@@ -337,9 +337,10 @@ defmodule Image.ColorHistogram do
   # index = (r >> 3) << 10 | (g >> 3) << 5 | b >> 3, as one ushort band.
   defp bin_index(srgb) do
     with {:ok, rgb} <- Operation.extract_band(srgb, 0, n: 3),
-         {:ok, shifted} <- Operation.boolean_const(rgb, :VIPS_OPERATION_BOOLEAN_RSHIFT, [@shift]),
+         {:ok, shifted} <-
+           Operation.boolean_const(rgb, :VIPS_OPERATION_BOOLEAN_RSHIFT, [@shift * 1.0]),
          {:ok, scaled} <-
-           Operation.linear(shifted, [@levels * @levels, @levels, 1], [0.0, 0.0, 0.0]),
+           Operation.linear(shifted, [@levels * @levels * 1.0, @levels * 1.0, 1.0], [0.0, 0.0, 0.0]),
          {:ok, [red, green, blue]} <- split(scaled),
          {:ok, index} <- Operation.sum([red, green, blue]) do
       Operation.cast(index, :VIPS_FORMAT_USHORT)
@@ -363,7 +364,7 @@ defmodule Image.ColorHistogram do
              {:ok, alpha} <- Operation.extract_band(srgb, 3),
              {:ok, opaque} <-
                Operation.relational_const(alpha, :VIPS_OPERATION_RELATIONAL_MOREEQ, [
-                 @alpha_threshold
+                 @alpha_threshold * 1.0
                ]),
              {:ok, mask} <- Operation.linear(opaque, [1 / 255], [0.0]),
              {:ok, weighted} <- Operation.multiply(rgb, mask) do
