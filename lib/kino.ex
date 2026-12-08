@@ -34,7 +34,10 @@ if match?({:module, _module}, Code.ensure_compiled(Kino)) do
 
     ### Returns
 
-    * `maybe_resized_image` of type `t:Kino.Image.t/0`.
+    * `maybe_resized_image` of type `t:Kino.Image.t/0`, or
+
+    * `{:error, %Image.Error{}}` when `:max_height` is not a positive
+      number or the image cannot be resized or encoded.
 
     ### Examples
 
@@ -53,24 +56,34 @@ if match?({:module, _module}, Code.ensure_compiled(Kino)) do
     @spec show(image :: Vimage.t(), options :: Keyword.t()) ::
             Kino.Image.t() | {:error, Image.error()}
 
-    def show(%Vimage{} = image, opts \\ []) do
-      image = maybe_resize_image(image, opts)
+    def show(%Vimage{} = image, options \\ []) do
+      max_height = Keyword.get(options, :max_height, @default_max_height)
 
-      with {:ok, image_bin} <- VipsImage.write_to_buffer(image, ".png") do
+      with {:ok, image} <- maybe_resize_image(image, max_height),
+           {:ok, image_bin} <- VipsImage.write_to_buffer(image, ".png") do
         Kino.Image.new(image_bin, "image/png")
       end
     end
 
-    # scale down if image height is larger than max_height
-    defp maybe_resize_image(image, opts) do
+    # Scales the image down when it is taller than max_height.
+    defp maybe_resize_image(image, max_height) when is_number(max_height) and max_height > 0 do
       height = Image.height(image)
-      max_height = Keyword.get(opts, :max_height, @default_max_height)
 
       if height > max_height do
-        Operation.resize!(image, max_height / height)
+        Operation.resize(image, max_height / height)
       else
-        image
+        {:ok, image}
       end
+    end
+
+    defp maybe_resize_image(_image, max_height) do
+      {:error,
+       %Image.Error{
+         reason: :invalid_option,
+         operation: :show,
+         value: {:max_height, max_height},
+         message: ":max_height must be a positive number. Found #{inspect(max_height)}"
+       }}
     end
   end
 end

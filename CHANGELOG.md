@@ -26,6 +26,10 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 
 ### Fixed
 
+* `Image.colorspace/1` no longer raises for an image in OKLab or OKLCh: `:oklab` and `:oklch` are known interpretations, so `Image.to_colorspace/2` accepts them too.
+
+* `Image.Kino.show/2` returns an error for a `:max_height` that is not a positive number, and `Image.Text.add_background_padding/2` one for a colour it cannot resolve, instead of raising.
+
 * A perspective quadrilateral with three corners on one line returns `{:error, %Image.Error{reason: :degenerate_quadrilateral}}` instead of a meaningless image.
 
 * `Image.Palette.extract/2` errors carry an atom `:reason` (`:invalid_option` or `:no_opaque_pixels`) instead of the message string.

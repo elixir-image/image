@@ -1037,18 +1037,22 @@ defmodule Image.Text do
     height = Map.get(options, :background_height)
     opacity = Map.get(options, :background_fill_opacity)
 
-    background_fill_color =
-      options
-      |> Map.get(:background_fill_color)
-      |> background_to_rgba(opacity)
-      |> Enum.map(&(&1 * 1.0))
+    background_fill_color = Map.get(options, :background_fill_color)
 
-    image =
-      if Image.has_alpha?(image), do: image, else: Image.add_alpha!(image, :opaque)
+    with {:ok, rgba} <- background_to_rgba(background_fill_color, opacity),
+         {:ok, image} <- ensure_alpha(image) do
+      Operation.embed(image, padding_left, padding_top, width, height,
+        background: Enum.map(rgba, &(&1 * 1.0))
+      )
+    end
+  end
 
-    Operation.embed(image, padding_left, padding_top, width, height,
-      background: background_fill_color
-    )
+  defp ensure_alpha(image) do
+    if Image.has_alpha?(image) do
+      {:ok, image}
+    else
+      Image.add_alpha(image, :opaque)
+    end
   end
 
   # Resolve a text background colour into an RGBA pixel in 0..255.
@@ -1056,13 +1060,14 @@ defmodule Image.Text do
   # fully transparent black, regardless of the opacity option) so that
   # the default text background remains invisible.
   defp background_to_rgba(color, _opacity) when color in [:none, :transparent] do
-    [0, 0, 0, 0]
+    {:ok, [0, 0, 0, 0]}
   end
 
   defp background_to_rgba(color, opacity)
        when is_float(opacity) and opacity >= 0.0 and opacity <= 1.0 do
-    [r, g, b | _] = Image.Pixel.to_srgb!(color)
-    [r, g, b, round(255 * opacity)]
+    with {:ok, [r, g, b | _]} <- Image.Pixel.to_srgb(color) do
+      {:ok, [r, g, b, round(255 * opacity)]}
+    end
   end
 
   @doc """

@@ -251,6 +251,16 @@ defmodule Image.TextCoverageTest do
                  padding: 5
                )
     end
+
+    test "an invalid colour in validated-map form returns an error", %{text: text} do
+      options = %{
+        padding: [5, 5],
+        background_fill_color: :not_a_colour,
+        background_fill_opacity: 1.0
+      }
+
+      assert {:error, %Image.Error{}} = Image.Text.add_background_padding(text, options)
+    end
   end
 
   describe "Image.Text.add_background_border/2" do

@@ -24,7 +24,9 @@ defmodule Image.Interpretation do
     grey16: :VIPS_INTERPRETATION_GREY16,
     matrix: :VIPS_INTERPRETATION_MATRIX,
     scrgb: :VIPS_INTERPRETATION_scRGB,
-    hsv: :VIPS_INTERPRETATION_HSV
+    hsv: :VIPS_INTERPRETATION_HSV,
+    oklab: :VIPS_INTERPRETATION_OKLAB,
+    oklch: :VIPS_INTERPRETATION_OKLCH
   }
 
   @reverse_interpretation Enum.map(@interpretation_map, fn {k, v} -> {v, k} end)
@@ -32,9 +34,6 @@ defmodule Image.Interpretation do
 
   @interpretation Map.keys(@interpretation_map)
   @vips_interpretation Map.values(@interpretation_map)
-
-  @reverse_interpretation Enum.map(@interpretation_map, fn {k, v} -> {v, k} end)
-                          |> Map.new()
 
   @typedoc """
   Defines the known colorspace interpretations.
@@ -100,9 +99,13 @@ defmodule Image.Interpretation do
       {:error, unknown_interpretation_error(interpretation)}
   end
 
+  # Decodes the interpretation libvips reports for an image. One that
+  # is not in the map, from a libvips newer than this module, is
+  # reported as `:multiband`: bands with no colour meaning, which is
+  # how libvips itself treats an interpretation it cannot convert.
   @doc false
   def decode_interpretation(interpretation) do
-    Map.fetch!(@reverse_interpretation, interpretation)
+    Map.get(@reverse_interpretation, interpretation, :multiband)
   end
 
   defp unknown_interpretation_error(interpretation) do

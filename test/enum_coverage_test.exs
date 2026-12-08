@@ -188,7 +188,22 @@ defmodule Image.EnumCoverageTest do
       assert :srgb in interpretations
       assert :bw in interpretations
       assert :cmyk in interpretations
-      assert length(interpretations) == 19
+      assert :oklab in interpretations
+      assert :oklch in interpretations
+      assert length(interpretations) == 21
+    end
+
+    test "decode_interpretation/1 reports an unknown interpretation as :multiband" do
+      assert Image.Interpretation.decode_interpretation(:VIPS_INTERPRETATION_ERROR) == :multiband
+    end
+
+    test "Image.colorspace/1 reports OKLab and OKLCh images" do
+      image = Image.new!(2, 2, color: [10, 200, 30])
+
+      for colorspace <- [:oklab, :oklch] do
+        assert {:ok, converted} = Image.to_colorspace(image, colorspace)
+        assert Image.colorspace(converted) == colorspace
+      end
     end
 
     test "every known interpretation validates and round-trips through decode_interpretation/1" do
