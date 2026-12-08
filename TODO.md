@@ -8,7 +8,7 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 * [ ] **Value attributes defined between functions** — 33 module attributes such as `@max_rgb_band_value` sit after the first function definition (20 in `lib/image.ex`, the rest across nine files), against the house rule that they go in one block at the top.
 
-* [ ] **`Image.Error.exception/1` makes a bare string the `:reason`** — every library error now has an atom reason, but `raise Image.Error, "message"` still sets `:reason` to the message. Only libvips messages, wrapped by `Image.Error.wrap/2`, should stay strings.
+* [ ] **`Vix.Vips.Image` and `Vix.Vips.MutableImage` errors leak unwrapped** — only `Vix.Vips.Operation` and `MutableOperation` go through proxies that wrap libvips strings, so some of the 84 fallible calls to the image modules return a bare string (`Image.from_kino/2` returns `{:error, "Failed to create image from memory"}`). Fix with `Image.Vips.Image` and `Image.Vips.MutableImage` proxies (user's choice, 2026-12-08).
 
 * [ ] **`:font_file` has no effect on macOS** — the precompiled libvips renders text with Pango's CoreText backend, which never sees a font registered through fontconfig, so `Image.meme/3` and `Image.Text` fall back to a system font unless `PANGOCAIRO_BACKEND=fc` is set. Linux is unaffected. Belongs upstream in libvips or vix's precompiled build. The workaround is documented under "Fonts" in `Image.Text`.
 
@@ -21,6 +21,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 * [ ] **Maker notes in the privacy scan** — camera makers' proprietary EXIF blocks can hold body serial numbers and owner names (Canon's `OwnerName` and `InternalSerialNumber`, for example), and `Image.Privacy.scan/1` does not read them. Needs a parser per maker, starting with Canon, Nikon, Sony and Apple, and sample photos to test against. `Image.remove_metadata(image, :exif)` and `strip_metadata: true` already remove them. Detail in [plans/privacy-scan.md](plans/privacy-scan.md).
 
 ## Done
+
+* [x] **Atom error reasons** — every error `Image` builds itself has an atom `:reason` with the input in `:value`; only libvips messages are strings, and `raise Image.Error, "message"` keeps its string reason (user's choice). 2026-12-08, 1.0.0.
 
 * [x] **Atom reasons for `compare/3`, `delta_e/3` and the Nx conversions** — `compare/3`'s string "Invalid metric" clause was unreachable and is removed; its sRGB difference image is documented. 2026-12-08, 1.0.0.
 

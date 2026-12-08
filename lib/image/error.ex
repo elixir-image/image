@@ -11,11 +11,12 @@ defmodule Image.Error do
 
   * `:message` — a human-readable description. Always present.
 
-  * `:reason` — a structured discriminator: an atom (`:enoent`,
-    `:invalid_option`, `:invalid_color`, …), or a binary for free-form
-    libvips errors that don't yet have a structured form. A
-    parameterised error keeps its parameter in `:value` rather than in
-    `:reason`, so the reason stays a single atom to match on.
+  * `:reason` — a structured discriminator. Every error `Image` raises
+    or returns itself has an atom reason (`:enoent`, `:invalid_option`,
+    `:invalid_color`, …). The reason is a binary only when the error is
+    a libvips message, which has no structured form. A parameterised
+    error keeps its parameter in `:value` rather than in `:reason`, so
+    the reason stays a single atom to match on.
 
   * `:operation` — the high-level `Image` function that failed
     (e.g. `:open`, `:write`, `:resize`, `:draw_rect`), or `nil` if
@@ -42,9 +43,9 @@ defmodule Image.Error do
         {:error, %Image.Error{} = err} -> raise err
       end
 
-  A reason that is a binary is a libvips message with no structured
-  form yet. Those are not stable enough to match on, so let them fall
-  through to a catch-all clause.
+  A reason that is a binary is a libvips message. Those messages are
+  not stable enough to match on, so let them fall through to a
+  catch-all clause.
 
   ## Constructing
 
@@ -54,6 +55,9 @@ defmodule Image.Error do
       raise Image.Error, reason: :enoent, path: "/tmp/foo.jpg"
 
       raise Image.Error, "free form message"
+
+  A bare string becomes both the `:message` and the `:reason`, as a
+  libvips message does.
 
   Or convert a raw `{:error, raw}` tuple coming from libvips with
   `Image.Error.wrap/2`:
