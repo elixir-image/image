@@ -11,29 +11,12 @@ defmodule Image.Application do
   @doc false
   def start(_type, _args) do
     set_safe_loader()
-    register_smart_cells()
 
     Supervisor.start_link(
       [],
       strategy: :one_for_one,
       name: Image.Supervisor
     )
-  end
-
-  # Registers the Livebook smart cells when kino is available. `kino` is an
-  # optional dependency because it serves only Livebook, so the modules are
-  # empty without it and must not be registered. The check is made when
-  # this module is compiled, so a consumer without kino gets no warning
-  # about an undefined `Kino.SmartCell.register/1`.
-  if Code.ensure_loaded?(Kino.SmartCell) do
-    defp register_smart_cells do
-      Kino.SmartCell.register(Image.SmartCell.Transform)
-      :ok
-    end
-  else
-    defp register_smart_cells do
-      :ok
-    end
   end
 
   # Sets `VIPS_BLOCK_UNTRUSTED=TRUE` in the environment unless the user

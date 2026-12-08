@@ -14,6 +14,8 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 * Errors that carried their message as a string `:reason` now carry an atom (`:invalid_argument`, `:invalid_option`, `:unknown_blend_mode`, `:invalid_polygon` and others), with the offending input in `:value`. Only libvips messages remain strings.
 
+* The `Image: transform` Livebook smart cell (`Image.SmartCell.Transform`), added in 0.74.0, moves to the `kino_image` package. `Image.Kino` stays.
+
 * `Image.Scholar` (including `unique_colors/1` and `unique_color_count/1`) and the Nx-only `Image.Color` are removed, and the `:scholar` dependency with them. `Image.Palette.extract/2` no longer takes `:max_pixels`.
 
 * A positional argument of the wrong type or out of range returns reason `:invalid_argument` with the argument in `:value`, replacing per-argument reasons such as `:invalid_scale`, `:invalid_factor`, `:invalid_image` and `:invalid_affine_matrix`.
@@ -72,7 +74,7 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 * `Image.Palette.extract/2` errors carry an atom `:reason` (`:invalid_option` or `:no_opaque_pixels`) instead of the message string.
 
-* Compiling Image without the optional `:kino` dependency no longer warns that `Kino.SmartCell.register/1` is undefined. CI now also builds and tests without any optional dependency.
+* Compiling Image without its optional dependencies no longer warns, and CI now builds and tests that configuration.
 
 * Errors from `Vix.Vips.Image` and `Vix.Vips.MutableImage` are wrapped in `Image.Error` like every other libvips error, so functions such as `Image.from_kino/2` no longer return a bare string.
 

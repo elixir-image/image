@@ -50,7 +50,7 @@ Documentation can be found at [hexdocs.pm/image](https://hexdocs.pm/image).
 
 * **YUV interop** — `Image.YUV` for raw YUV file/binary I/O in C420/C422/C444 chroma subsampling and BT.601/BT.709 colour spaces.
 
-* **Kino integration** — `Image.Kino` renders images in [Livebook](https://livebook.dev) without manual conversion, and the `Image: transform` smart cell builds an image pipeline from a form and writes the equivalent code into the notebook.
+* **Kino integration** — `Image.Kino` renders images in [Livebook](https://livebook.dev) without manual conversion.
 
 * **Social media presets** — `Image.Social` with the standard image sizes for X, Facebook, Instagram, LinkedIn, Pinterest, YouTube, Snapchat, and TikTok.
 
@@ -233,7 +233,7 @@ Windows is not currently supported by Xav. See the [Xav installation guide](http
 | `:image_ocr` | Run OCR over image content |
 | `:plug` | streaming via `Plug.Conn` |
 | `:req` | streaming over HTTP |
-| `:kino` | `Image.Kino` and the `Image: transform` smart cell (Livebook integration) |
+| `:kino` | `Image.Kino` (Livebook integration) |
 
 Each is detected at compile time; the corresponding `Image` module is conditionally compiled. Add only the deps you actually use.
 

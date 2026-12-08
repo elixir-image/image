@@ -1,8 +1,8 @@
 # Livebook smart cell
 
-**Status:** implemented (v0.74.0), 2026-10-31
+**Status:** reference, 2026-12-08
 
-The implementation is complete and tested on the Elixir side, and lives on the `livebook_smart_cell` branch. It is deliberately not on `main` and not part of 0.73.0, because `lib/assets/main.js` has never been run in a notebook and a smart cell whose client is unexercised is not something to ship.
+The smart cell shipped in 0.74.0 and leaves `image` in 1.0.0 for its own package, `kino_image`, where it can stay at 0.x until its JavaScript client has been exercised in a notebook. This document moves there with it; the notes below describe the design as it was built.
 
 Addresses [#31](https://github.com/elixir-image/image/issues/31), which asks for an imaging playground in Livebook for experimenting with transformations, citing eVision's smart cells as the precedent.
 
