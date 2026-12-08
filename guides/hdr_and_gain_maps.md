@@ -6,7 +6,7 @@ The short version: open, transform and write UltraHDR images as you would any ot
 
 ## Requirements
 
-Gain map support needs libvips 8.18 or later built with libuhdr. The precompiled libvips that `vix` ships qualifies (`image` requires `vix` 0.42.0 or later, the first release to bundle libvips 8.18), so the default setup needs nothing more. On a platform-provided libvips without it, an UltraHDR JPEG opens as a plain JPEG with no gain map and every function in this guide behaves as it does for an SDR image.
+Gain map support needs libvips 8.18 or later built with libuhdr. The precompiled libvips that `vix` ships qualifies (`image` requires `vix` 0.44.1 or later, and 0.42.0 was the first release to bundle libvips 8.18), so the default setup needs nothing more. On a platform-provided libvips without it, an UltraHDR JPEG opens as a plain JPEG with no gain map and every function in this guide behaves as it does for an SDR image.
 
 ## Opening an UltraHDR image
 

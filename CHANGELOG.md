@@ -26,6 +26,8 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 * `Image.Social` keeps `:twitter` as an alias for `:x`; it is no longer deprecated.
 
+* `vix` is required at `~> 0.44 and >= 0.44.1`, from the release the suite runs against; it was `~> 0.42`.
+
 * The optional `:nx` dependency allows `~> 1.0` as well as `~> 0.12`. The suite passes on Nx 1.1.
 
 * `Image.warp_perspective/4`, `Image.straighten_perspective/3`, `Image.transform_matrix/3` and `Image.distort/3` no longer need `Nx` and are always available. The perspective transform is solved in Elixir.

@@ -18,6 +18,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
+* [x] **`vix` floor raised to `~> 0.44 and >= 0.44.1`** — the lock and every CI run use 0.44.1; nothing ran against 0.42 or 0.43. 2026-12-08, 1.0.0.
+
 * [x] **`:operation` on every error** — set on every error the library builds; options modules stamp their function on errors from shared validators, which name themselves when called directly. 2026-12-08, 1.0.0.
 
 * [x] **Doc template gaps** — 42 public docs given `### Arguments` and `### Returns`: the guards, bang variants and zero-arity lists, and `Image.Draw.mask/5`, whose description and `@spec` were wrong. 2026-12-08, 1.0.0.
