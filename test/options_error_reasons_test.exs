@@ -67,8 +67,7 @@ defmodule Image.Options.ErrorReasonsTest do
   end
 
   test "a crop region with a non-numeric size", %{image: image} do
-    assert {:error,
-            %Image.Error{reason: :invalid_argument, operation: :crop, value: {:height, :bogus}}} =
+    assert {:error, %Image.Error{reason: :invalid_argument, operation: :crop, value: :bogus}} =
              Image.crop(image, 0, 0, 5, :bogus)
   end
 

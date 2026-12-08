@@ -48,6 +48,10 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 ### Fixed
 
+* `Image.Video.seek/2` reports a non-integer offset as `:invalid_option` rather than `:frame_out_of_range`, both offsets as `{key, value}` and no offset as `:missing_option`. `Image.Video.stream!/2` raises with an atom reason.
+
+* `Image.crop/5` reports a size or position it rejects with the argument alone in `:value`, as every `:invalid_argument` error does, rather than `{:width, value}`.
+
 * A non-bang function no longer raises when libvips rejects an argument for its type or range, such as `Image.get_pixel(image, -1, 0)`. It returns `:invalid_argument` naming the libvips operation, and bang functions raise `Image.Error`.
 
 * `Image.Math.divide/2` by zero, `Image.embed/4`, `Image.reduce_noise/2`, `Image.compose/3` offsets, `Image.open(nil)` and unknown `Image.to_nx/2` options return an error instead of raising, as do invalid positions and sizes in `Image.Draw` and `Image.Shape`.

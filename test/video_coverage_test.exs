@@ -97,25 +97,35 @@ if Code.ensure_loaded?(Image.Video) do
       test "streaming with both :frame and :millisecond raises" do
         video = open!()
 
-        assert_raise Image.Error, ~r/Only one of/, fn ->
-          Image.Video.stream!(video, frame: 1, millisecond: 100)
-        end
+        error =
+          assert_raise Image.Error, ~r/Only one of/, fn ->
+            Image.Video.stream!(video, frame: 1, millisecond: 100)
+          end
+
+        assert %Image.Error{reason: :invalid_option, value: {:millisecond, 100}} = error
       end
 
       test "streaming with an invalid :finish raises" do
         video = open!()
 
-        assert_raise Image.Error, ~r/Invalid :finish option/, fn ->
-          Image.Video.stream!(video, finish: -2)
-        end
+        error =
+          assert_raise Image.Error, ~r/Invalid :finish option/, fn ->
+            Image.Video.stream!(video, finish: -2)
+          end
+
+        assert %Image.Error{reason: :invalid_option, operation: :video_stream, value: {:finish, -2}} =
+                 error
       end
 
       test "streaming with an invalid :step raises" do
         video = open!()
 
-        assert_raise Image.Error, ~r/Invalid :step option/, fn ->
-          Image.Video.stream!(video, step: 0)
-        end
+        error =
+          assert_raise Image.Error, ~r/Invalid :step option/, fn ->
+            Image.Video.stream!(video, step: 0)
+          end
+
+        assert %Image.Error{reason: :invalid_option, value: {:step, 0}} = error
       end
     end
 
@@ -123,10 +133,10 @@ if Code.ensure_loaded?(Image.Video) do
       test "seek with invalid options returns an error" do
         video = open!()
 
-        assert {:error, %Image.Error{reason: :invalid_option, value: [frame: 1, millisecond: 100]}} =
+        assert {:error, %Image.Error{reason: :invalid_option, value: {:millisecond, 100}}} =
                  Image.Video.seek(video, frame: 1, millisecond: 100)
 
-        assert {:error, %Image.Error{reason: :invalid_option, value: []}} =
+        assert {:error, %Image.Error{reason: :missing_option, operation: :video_seek}} =
                  Image.Video.seek(video, [])
 
         assert {:error, %Image.Error{reason: :invalid_option, value: {:second, 1}}} =
@@ -142,6 +152,12 @@ if Code.ensure_loaded?(Image.Video) do
 
         assert {:error, %Image.Error{reason: :frame_out_of_range, value: {:frame, 1_000_000}}} =
                  Image.Video.seek(video, frame: 1_000_000)
+
+        assert {:error, %Image.Error{reason: :invalid_option, value: {:frame, 1.5}}} =
+                 Image.Video.seek(video, frame: 1.5)
+
+        assert {:error, %Image.Error{reason: :invalid_option, value: {:millisecond, :soon}}} =
+                 Image.Video.seek(video, millisecond: :soon)
       end
 
       test "seek! returns the video on success" do

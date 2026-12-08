@@ -246,7 +246,7 @@ defmodule Image.Options.Crop do
   defp size_error(dim, size) do
     crop_error(
       :invalid_argument,
-      {dim, size},
+      size,
       "#{dim} must be a percentage expressed as a float greater than 0.0 and " <>
         "less than or equal to 1.0. Found #{inspect(size)}"
     )
@@ -255,7 +255,7 @@ defmodule Image.Options.Crop do
   defp location_error(dim, size) do
     crop_error(
       :invalid_argument,
-      {dim, size},
+      size,
       "#{dim} must be a percentage expressed as a float between -1.0 and 1.0. " <>
         "Found #{inspect(size)}"
     )

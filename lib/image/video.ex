@@ -409,8 +409,12 @@ if Image.xav_configured?() do
       cond do
         millisecond && frame ->
           raise Image.Error,
-                "Only one of :frame and :millisecond may be supplied. " <>
-                  "Found frame: #{inspect(frame)} and millisecond: #{inspect(millisecond)}"
+            reason: :invalid_option,
+            operation: :video_stream,
+            value: {:millisecond, millisecond},
+            message:
+              "Only one of :frame and :millisecond may be supplied. " <>
+                "Found frame: #{inspect(frame)} and millisecond: #{inspect(millisecond)}"
 
         millisecond ->
           millisecond_to_frame(video, millisecond)
@@ -433,8 +437,12 @@ if Image.xav_configured?() do
 
         other ->
           raise Image.Error,
-                "Invalid :finish option. Must be -1 or a non-negative integer. " <>
-                  "Found #{inspect(other)}"
+            reason: :invalid_option,
+            operation: :video_stream,
+            value: {:finish, other},
+            message:
+              "Invalid :finish option. Must be -1 or a non-negative integer. " <>
+                "Found #{inspect(other)}"
       end
     end
 
@@ -445,7 +453,10 @@ if Image.xav_configured?() do
 
         other ->
           raise Image.Error,
-                "Invalid :step option. Must be a positive integer. Found #{inspect(other)}"
+            reason: :invalid_option,
+            operation: :video_stream,
+            value: {:step, other},
+            message: "Invalid :step option. Must be a positive integer. Found #{inspect(other)}"
       end
     end
 
@@ -501,9 +512,12 @@ if Image.xav_configured?() do
 
     * `{:ok, video}` on success, or
 
-    * `{:error, %Image.Error{reason: :invalid_option}}` for a negative
-      offset or an option other than exactly one of `:frame` and
-      `:millisecond`, or
+    * `{:error, %Image.Error{reason: :invalid_option}}` for an offset
+      that is not a non-negative integer, an unknown option, or both
+      `:frame` and `:millisecond`, or
+
+    * `{:error, %Image.Error{reason: :missing_option}}` when neither
+      `:frame` nor `:millisecond` is given, or
 
     * `{:error, %Image.Error{reason: :frame_out_of_range}}` for an
       offset past the end of the video, or
@@ -547,7 +561,7 @@ if Image.xav_configured?() do
     end
 
     def seek(%__MODULE__{}, [{unit, offset}])
-        when unit in [:frame, :millisecond] and is_integer(offset) and offset < 0 do
+        when unit in [:frame, :millisecond] and not (is_integer(offset) and offset >= 0) do
       message =
         "Offset for #{inspect(unit)} must be a non-negative integer. Found #{inspect(offset)}"
 
@@ -570,6 +584,16 @@ if Image.xav_configured?() do
        }}
     end
 
+    def seek(%__MODULE__{}, []) do
+      {:error,
+       %Image.Error{
+         reason: :missing_option,
+         operation: :video_seek,
+         value: :frame,
+         message: "One of the options :frame or :millisecond must be provided"
+       }}
+    end
+
     def seek(%__MODULE__{}, options) do
       message =
         "Options must be either `frame: frame_offset` or " <>
@@ -584,11 +608,15 @@ if Image.xav_configured?() do
        }}
     end
 
-    # A single unknown option is reported as `{key, value}`, as every other
-    # `:invalid_option` error is. A list of several, or none, has no one
-    # option to name, so the list is reported.
+    # The option is reported as `{key, value}`, as every other
+    # `:invalid_option` error is: an unknown option, or the second of
+    # several, which is the one that cannot be combined with the first.
     defp seek_option_value([{_key, _value} = option]) do
       option
+    end
+
+    defp seek_option_value([_first, {_key, _value} = second | _rest]) do
+      second
     end
 
     defp seek_option_value(options) do
