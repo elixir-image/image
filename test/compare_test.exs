@@ -119,7 +119,7 @@ defmodule Image.CompareTest do
 
     test "returns the composed difference in sRGB outside the sRGB family",
          %{base: base, changed: changed} do
-      for interpretation <- [:lab, :lch, :cmyk, :hsv, :scrgb] do
+      for interpretation <- [:lab, :lch, :cmyk, :hsv, :scrgb, :oklab, :oklch, :xyz, :yxy, :cmc] do
         a = Image.to_colorspace!(base, interpretation)
         b = Image.to_colorspace!(changed, interpretation)
 

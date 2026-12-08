@@ -19,10 +19,10 @@ defmodule Image.PixelColorGapTest do
 
     test "a list for an unsupported interpretation is not pre-encoded and errors" do
       image = Image.new!(2, 2, color: :black)
-      {:ok, yxy} = Operation.copy(image, interpretation: :VIPS_INTERPRETATION_YXY)
+      {:ok, fourier} = Operation.copy(image, interpretation: :VIPS_INTERPRETATION_FOURIER)
 
-      assert {:error, %Image.Error{reason: :unsupported_interpretation, value: :yxy}} =
-               Pixel.to_pixel(yxy, [1, 2, 3])
+      assert {:error, %Image.Error{reason: :unsupported_interpretation, value: :fourier}} =
+               Pixel.to_pixel(fourier, [1, 2, 3])
     end
 
     test "a non-pre-encoded float list on a mutable image is converted" do
@@ -91,11 +91,13 @@ defmodule Image.PixelColorGapTest do
   end
 
   describe "Image.BackgroundColor.resolve/2" do
-    test "resolving :average for an alpha image in an unsupported interpretation errors" do
+    # libvips counts a band as alpha only in a color interpretation, and
+    # Image.Pixel supports them all, so the opaque alpha is always known.
+    test "resolving :average for an alpha image in Yxy appends an opaque alpha" do
       alpha_image = Image.new!(2, 2, color: [10, 20, 30, 255])
       {:ok, yxy_alpha} = Operation.copy(alpha_image, interpretation: :VIPS_INTERPRETATION_YXY)
 
-      assert {:error, %Image.Error{}} = Image.BackgroundColor.resolve(yxy_alpha, :average)
+      assert {:ok, [10, 20, 30, 255]} = Image.BackgroundColor.resolve(yxy_alpha, :average)
     end
 
     test "resolving an invalid color errors" do

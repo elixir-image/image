@@ -353,6 +353,20 @@ defmodule Image do
   @default_max_width "1000"
   @max_width_env_key "IMAGE_PREVIEW_MAX_WIDTH"
 
+  # The range of each band in the color spaces whose bands do not share
+  # one range, used to scale `Image.compare/3`'s difference mask. See
+  # `band_maxima/1`.
+  @color_space_band_maxima %{
+    lab: [100.0, 128.0, 128.0],
+    labq: [100.0, 128.0, 128.0],
+    lch: [100.0, 128.0, 360.0],
+    oklab: [1.0, 0.4, 0.4],
+    oklch: [1.0, 0.4, 360.0],
+    xyz: [95.047, 100.0, 108.883],
+    yxy: [100.0, 1.0, 1.0],
+    cmc: [100.0, 50.0, 360.0]
+  }
+
   @doc """
   Guards whether the given struct is an image type
   either `Vix.Vips.Image` or `Vix.Vips.MutableImage`.
@@ -15295,22 +15309,32 @@ defmodule Image do
   # The largest value each colour band can hold, and so the largest
   # difference two pixels can have in it, one entry per band.
   #
-  # Integer and float RGB bands all share one range, but Lab and LCH do
-  # not: `L` runs 0..100 while `a` and `b` run about ±128, and LCH's `h`
-  # is an angle in degrees. A hue difference is circular, so an `h` either
-  # side of the 360 degree wrap reads as a large difference rather than
-  # the small one it is. That errs towards showing a difference, which is
-  # the safer direction for a comparison.
+  # Integer and float RGB bands all share one range, but the other colour
+  # spaces do not: Lab's `L` runs 0..100 while `a` and `b` run about ±128,
+  # and the hue of LCH, OKLCh and CMC is an angle in degrees. The OKLab and
+  # OKLCh ranges are the CSS Color 4 references, XYZ's is the D65 white,
+  # and CMC's chroma reaches about 52 within sRGB. LabQ is decoded to Lab
+  # for arithmetic. A hue difference is circular, so an `h` either side of
+  # the 360 degree wrap reads as a large difference rather than the small
+  # one it is. That errs towards showing a difference, which is the safer
+  # direction for a comparison.
   defp band_maxima(image) do
-    bands = bands(image)
-
-    case {colorspace(image), band_format(image)} do
-      {:lab, _format} -> [100.0, 128.0, 128.0]
-      {:lch, _format} -> [100.0, 128.0, 360.0]
-      {_interpretation, {:u, bits}} -> List.duplicate(:math.pow(2, bits) - 1, bands)
-      {_interpretation, {:s, bits}} -> List.duplicate(:math.pow(2, bits - 1) - 1, bands)
-      {_interpretation, {type, _bits}} when type in [:f, :c] -> List.duplicate(1.0, bands)
+    case Map.fetch(@color_space_band_maxima, colorspace(image)) do
+      {:ok, maxima} -> maxima
+      :error -> band_format_maxima(band_format(image), bands(image))
     end
+  end
+
+  defp band_format_maxima({:u, bits}, bands) do
+    List.duplicate(:math.pow(2, bits) - 1, bands)
+  end
+
+  defp band_format_maxima({:s, bits}, bands) do
+    List.duplicate(:math.pow(2, bits - 1) - 1, bands)
+  end
+
+  defp band_format_maxima({type, _bits}, bands) when type in [:f, :c] do
+    List.duplicate(1.0, bands)
   end
 
   # `:rmse` scales the error into `0.0..1.0` by dividing by the number of

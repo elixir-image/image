@@ -161,6 +161,63 @@ defmodule Image.PixelTest do
     end
   end
 
+  describe "to_pixel/3 in every libvips color space" do
+    # A color drawn into an image in each space, and the image converted
+    # back to sRGB, must come back as the same color.
+    test "a background round-trips through each color space, with and without alpha" do
+      for base <- [[100, 150, 200], [100, 150, 200, 255]],
+          colorspace <- [:xyz, :yxy, :oklab, :oklch, :cmc, :lab, :lch] do
+        {:ok, converted} = Image.to_colorspace(Image.new!(4, 4, color: base), colorspace)
+        {:ok, embedded} = Image.embed(converted, 8, 8, x: 2, y: 2, background: :red)
+        {:ok, srgb} = Image.to_colorspace(embedded, :srgb)
+        [r, g, b | _] = Image.get_pixel!(srgb, 0, 0)
+
+        assert {r, g, b} == {255, 0, 0},
+               "#{colorspace} background came back as #{inspect({r, g, b})}"
+      end
+    end
+
+    test "values follow libvips' scale for each space" do
+      expectations = [
+        xyz: [41.246, 21.267, 1.933],
+        yxy: [21.267, 0.64, 0.33],
+        oklab: [0.628, 0.225, 0.126],
+        oklch: [0.628, 0.258, 29.227]
+      ]
+
+      for {colorspace, expected} <- expectations do
+        {:ok, image} = Image.to_colorspace(Image.new!(2, 2, color: :black), colorspace)
+        {:ok, pixel} = Pixel.to_pixel(image, :red)
+
+        for {value, expected_value} <- Enum.zip(pixel, expected) do
+          assert_in_delta value, expected_value, 0.001
+        end
+      end
+    end
+
+    test "a LabQ image receives three Lab floats" do
+      {:ok, labq} = Image.to_colorspace(Image.new!(4, 4, color: [100, 150, 200]), :labq)
+      assert {:ok, [l, a, b]} = Pixel.to_pixel(labq, :red)
+      assert_in_delta l, 53.241, 0.01
+      assert_in_delta a, 80.092, 0.01
+      assert_in_delta b, 67.203, 0.01
+
+      assert {:ok, embedded} = Image.embed(labq, 8, 8, x: 2, y: 2, background: :red)
+      assert {:ok, srgb} = Image.to_colorspace(embedded, :srgb)
+      # LabQ packs `a` and `b` into 11 bits, so the color is close rather than exact.
+      [r, g, b] = Image.get_pixel!(srgb, 0, 0)
+      assert r > 250 and g < 5 and b < 20
+    end
+
+    test "an interpretation that is not a color space returns an error" do
+      {:ok, histogram} = Image.histogram(Image.new!(4, 4, color: :red))
+      assert Image.colorspace(histogram) == :histogram
+
+      assert {:error, %Image.Error{reason: :unsupported_interpretation}} =
+               Pixel.to_pixel(histogram, :red)
+    end
+  end
+
   describe "to_pixel/3 alpha scale matches the interpretation's max alpha" do
     defp with_alpha(colorspace) do
       {:ok, srgba} = Image.new(2, 2, color: [10, 20, 30, 255])
@@ -169,7 +226,20 @@ defmodule Image.PixelTest do
     end
 
     test "opaque alpha resolves to 255 for every 0..255-scale interpretation" do
-      for colorspace <- [:srgb, :cmyk, :hsv, :bw, :lab, :lch, :labs] do
+      for colorspace <- [
+            :srgb,
+            :cmyk,
+            :hsv,
+            :bw,
+            :lab,
+            :lch,
+            :labs,
+            :oklab,
+            :oklch,
+            :xyz,
+            :yxy,
+            :cmc
+          ] do
         image = with_alpha(colorspace)
         {:ok, pixel} = Pixel.to_pixel(image, :red, opacity: :opaque)
         assert List.last(pixel) == 255, "#{colorspace} opaque alpha was #{List.last(pixel)}"

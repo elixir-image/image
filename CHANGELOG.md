@@ -16,6 +16,10 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 
 * `Image.Scholar` (including `unique_colors/1` and `unique_color_count/1`) and the Nx-only `Image.Color` are removed, and the `:scholar` dependency with them. `Image.Palette.extract/2` no longer takes `:max_pixels`.
 
+### Added
+
+* `Image.Pixel` converts colors for images in OKLab, OKLCh, XYZ, Yxy, CMC and LabQ, so background, fill and drawing colors work in every libvips color space. `Image.compare/3` scales their difference masks by each space's own range.
+
 ### Changed
 
 * `Image.Social` keeps `:twitter` as an alias for `:x`; it is no longer deprecated.

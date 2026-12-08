@@ -45,6 +45,7 @@ defmodule Image.Pixel do
 
   alias Vix.Vips.Image, as: Vimage
   alias Vix.Vips.MutableImage
+  alias Image.Vips.Operation
 
   @typedoc """
   Anything that `to_pixel/3` knows how to turn into a pixel.
@@ -100,7 +101,13 @@ defmodule Image.Pixel do
     hsv: {Color.HSV, :uchar_hsv},
     bw: {Color.SRGB, :uchar_grey},
     grey16: {Color.SRGB, :ushort_grey},
-    multiband: {Color.SRGB, :uchar_rgb}
+    multiband: {Color.SRGB, :uchar_rgb},
+    xyz: {Color.XYZ, :float_xyz},
+    yxy: {Color.XyY, :float_yxy},
+    oklab: {Color.Oklab, :float_oklab},
+    oklch: {Color.Oklch, :float_oklch},
+    cmc: {Color.Lab, :float_cmc},
+    labq: {Color.Lab, :float_lab}
   }
 
   @doc """
@@ -163,10 +170,19 @@ defmodule Image.Pixel do
   * For 16-bit interpretations (`:rgb16`, `:grey16`) the output is
     integers in `0..65535`.
 
-  * For `:scrgb`, `:lab` and `:lch` the color bands are floats in the
-    natural range of that space, and `:labs` uses 16-bit integers.
-    The alpha component is `0.0..1.0` for `:scrgb` and `0..255` for
-    the other three.
+  * For `:scrgb`, `:lab`, `:lch`, `:oklab`, `:oklch`, `:xyz`, `:yxy`
+    and `:cmc` the color bands are floats in the range libvips uses for
+    that space, and `:labs` uses 16-bit integers. XYZ and the `Y` of
+    Yxy are scaled so that white has `Y = 100`. The alpha component is
+    `0.0..1.0` for `:scrgb` and `0..255` for the others.
+
+  * A `:labq` image is coded, packing one Lab pixel into four bands,
+    so it receives three Lab floats and no alpha.
+
+  * `:fourier`, `:histogram` and `:matrix` are not color
+    interpretations, so a color cannot be converted to them and
+    `{:error, %Image.Error{reason: :unsupported_interpretation}}` is
+    returned. Pass a numeric pixel list instead.
 
   * `:scrgb` is linear light: mid grey `"#808080"` encodes as `0.216`,
     not `0.502`.
@@ -217,8 +233,8 @@ defmodule Image.Pixel do
   # etc).
   def to_pixel(%Vimage{} = image, color, options)
       when is_list(color) and color != [] do
-    bands = Vimage.bands(image)
     interpretation = Image.colorspace(image)
+    {bands, _has_alpha} = pixel_layout(image, interpretation)
 
     if length(color) == bands and pre_encoded?(color, interpretation) do
       case fetch_opacity(options) do
@@ -261,7 +277,7 @@ defmodule Image.Pixel do
   end
 
   defp pre_encoded?(list, interpretation)
-       when interpretation in [:lab, :labs, :lch, :scrgb, :xyz] do
+       when interpretation in [:lab, :labs, :lch, :scrgb, :xyz, :yxy, :oklab, :oklch, :cmc, :labq] do
     # Float-valued interpretations: if the caller sent floats at all,
     # trust them; integer lists in these spaces are almost always a
     # mis-use and we should convert instead.
@@ -272,9 +288,18 @@ defmodule Image.Pixel do
 
   defp do_to_pixel_vimage(image, color, options) do
     interpretation = Image.colorspace(image)
-    bands = Vimage.bands(image)
-    has_alpha = Vimage.has_alpha?(image)
+    {bands, has_alpha} = pixel_layout(image, interpretation)
     do_to_pixel(interpretation, bands, has_alpha, color, options)
+  end
+
+  # A LabQ image is coded: its four bands pack one Lab pixel, and libvips
+  # takes a pixel for it as three Lab floats with no alpha.
+  defp pixel_layout(_image, :labq) do
+    {3, false}
+  end
+
+  defp pixel_layout(image, _interpretation) do
+    {Vimage.bands(image), Vimage.has_alpha?(image)}
   end
 
   # MutableImage does not expose an interpretation accessor, so we
@@ -709,8 +734,8 @@ defmodule Image.Pixel do
            reason: :unsupported_interpretation,
            value: interpretation,
            message:
-             "Image.Pixel does not yet support the #{inspect(interpretation)} interpretation. " <>
-               "Pass a numeric pixel list directly, or open an issue."
+             "#{inspect(interpretation)} is not a color interpretation, so a color " <>
+               "cannot be converted to it. Pass a numeric pixel list instead."
          }}
     end
   end
@@ -741,6 +766,32 @@ defmodule Image.Pixel do
 
   defp encode(:float_lch, %Color.LCHab{l: l, c: c, h: h}),
     do: {:ok, [l * 1.0, c * 1.0, h * 1.0]}
+
+  # libvips XYZ is scaled so that the D65 white has Y = 100.
+  defp encode(:float_xyz, %Color.XYZ{x: x, y: y, z: z}),
+    do: {:ok, [x * 100.0, y * 100.0, z * 100.0]}
+
+  # libvips Yxy puts the luminance first, scaled like XYZ, then the
+  # chromaticity coordinates.
+  defp encode(:float_yxy, %Color.XyY{x: x, y: y, yY: luminance}),
+    do: {:ok, [luminance * 100.0, x * 1.0, y * 1.0]}
+
+  defp encode(:float_oklab, %Color.Oklab{l: l, a: a, b: b}),
+    do: {:ok, [l * 1.0, a * 1.0, b * 1.0]}
+
+  defp encode(:float_oklch, %Color.Oklch{l: l, c: c, h: h}),
+    do: {:ok, [l * 1.0, c * 1.0, h * 1.0]}
+
+  # CMC is defined only by libvips, which derives it from Lab, so the
+  # color is converted there.
+  defp encode(:float_cmc, %Color.Lab{l: l, a: a, b: b}) do
+    with {:ok, black} <- Operation.black(1, 1, bands: 3),
+         {:ok, lab} <- Operation.linear(black, [1.0], [l * 1.0, a * 1.0, b * 1.0]),
+         {:ok, lab} <- Operation.copy(lab, interpretation: :VIPS_INTERPRETATION_LAB),
+         {:ok, cmc} <- Operation.colourspace(lab, :VIPS_INTERPRETATION_CMC) do
+      Operation.getpoint(cmc, 0, 0)
+    end
+  end
 
   defp encode(:uchar_cmyk, %Color.CMYK{c: c, m: m, y: y, k: k}),
     do: {:ok, [scale(c, 255), scale(m, 255), scale(y, 255), scale(k, 255)]}
@@ -823,7 +874,12 @@ defmodule Image.Pixel do
     :uchar_grey,
     :float_lab,
     :float_lch,
-    :short_lab
+    :short_lab,
+    :float_xyz,
+    :float_yxy,
+    :float_oklab,
+    :float_oklch,
+    :float_cmc
   ]
   @alpha_max_65535 [:ushort_rgb, :ushort_grey]
   @alpha_max_1 [:float_rgb, :float_grey]
@@ -831,8 +887,8 @@ defmodule Image.Pixel do
   # The alpha band uses the same numeric type as the rest of the
   # interpretation: 0..255 for uchar, 0..65535 for ushort, 0.0..1.0
   # for float-typed bands. scRGB is the only float interpretation whose
-  # alpha is in [0, 1]. LABS / Lab / LCH carry a 0..255 alpha band
-  # despite their float/short color bands.
+  # alpha is in [0, 1]. LABS, Lab, LCH, OKLab, OKLCh, XYZ, Yxy and CMC
+  # carry a 0..255 alpha band despite their float or short color bands.
   defp scale_alpha_to_encoder(alpha, encoder) do
     case encoder do
       e when e in @alpha_max_255 -> scale(alpha, 255)

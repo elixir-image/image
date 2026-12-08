@@ -21,7 +21,20 @@ defmodule Image.SmartCell.Operations do
   # at a negative number.
 
   @crop_focus [:none, :center, :entropy, :attention, :low, :high]
-  @interpretations [:srgb, :bw, :lab, :lch, :cmyk, :scrgb, :rgb16, :grey16, :hsv]
+  @interpretations [
+    :srgb,
+    :bw,
+    :lab,
+    :lch,
+    :oklab,
+    :oklch,
+    :xyz,
+    :cmyk,
+    :scrgb,
+    :rgb16,
+    :grey16,
+    :hsv
+  ]
 
   @operation_specs [
     %{
