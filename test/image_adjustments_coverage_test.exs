@@ -477,7 +477,7 @@ defmodule Image.AdjustmentsCoverageTest do
     end
   end
 
-  describe "opacity/2 and opacity!/2" do
+  describe "multiply_alpha/2 and multiply_alpha!/2" do
     test "scales the alpha band by the factor" do
       image = Image.new!(10, 10, color: [10, 20, 30])
       opaque = Image.add_alpha!(image, :opaque)
@@ -504,7 +504,7 @@ defmodule Image.AdjustmentsCoverageTest do
       assert alpha == 0
     end
 
-    test "opacity!/2 returns an image" do
+    test "multiply_alpha!/2 returns an image" do
       image = Image.new!(10, 10, color: [10, 20, 30])
 
       assert %Vimage{} = Image.multiply_alpha!(image, 0.5)

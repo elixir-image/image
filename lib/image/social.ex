@@ -16,8 +16,7 @@ defmodule Image.Social do
   usage, which `resize/3` uses when no `:usage` is given.
 
   `:twitter` is accepted wherever a platform is expected and
-  is treated as `:x`. It is deprecated and will be removed at
-  version 1.0.
+  is treated as `:x`.
 
   The sizes are each platform's recommended upload size, taken
   from the platform's own help pages where they publish one and
@@ -34,8 +33,8 @@ defmodule Image.Social do
   @type image_usage :: atom()
 
   @typedoc """
-  The known social media platforms. `:twitter` is a deprecated
-  alias for `:x`.
+  The known social media platforms. `:twitter` is an alias
+  for `:x`.
 
   """
   @type platform ::
@@ -127,7 +126,7 @@ defmodule Image.Social do
 
   @social_platforms Map.keys(@social_sizes)
 
-  # Deprecated platform names and the platform each now names.
+  # Other names for a platform, and the platform each names.
   @platform_aliases %{twitter: :x}
 
   @doc """
@@ -173,8 +172,8 @@ defmodule Image.Social do
 
   ### Returns
 
-  * a list of platform names as atoms. The deprecated
-    `:twitter` alias is not included.
+  * a list of platform names as atoms. The `:twitter`
+    alias is not included.
 
   ### Examples
 

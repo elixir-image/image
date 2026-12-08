@@ -18,15 +18,15 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Deferred
 
-* [ ] **Remove `Image.opacity/2` and `Image.opacity!/2`** — deprecated; removed at 1.0 and not before (user's decision, 2026-11-20).
-
-* [ ] **Remove the `:twitter` alias from `Image.Social`** — deprecated in favour of `:x`; removed at 1.0 and not before (user's decision, 2026-11-21).
-
 * [ ] **Maker notes in the privacy scan** — camera makers' proprietary EXIF blocks can hold body serial numbers and owner names (Canon's `OwnerName` and `InternalSerialNumber`, for example), and `Image.Privacy.scan/1` does not read them. Needs a parser per maker, starting with Canon, Nikon, Sony and Apple, and sample photos to test against. `Image.remove_metadata(image, :exif)` and `strip_metadata: true` already remove them. Detail in [plans/privacy-scan.md](plans/privacy-scan.md).
 
 * [ ] **`Image.compare/3` returns sRGB for `:lab`, `:lch` and `:cmyk`** — `composite2/3` composites outside the sRGB family in 8-bit sRGB and returns its result there, so the composed difference cannot stay in those interpretations. Fixing it means hand-rolling the OVER blend with `Image.Math` instead of calling libvips.
 
 ## Done
+
+* [x] **`:twitter` alias kept** — `Image.Social` accepts `:twitter` for `:x` permanently and no longer calls it deprecated (user's decision). 2026-12-08, 1.0.0.
+
+* [x] **`Image.opacity/2` and `Image.opacity!/2` removed** — replaced by `Image.multiply_alpha/2` and `multiply_alpha!/2`. 2026-12-08, 1.0.0.
 
 * [x] **ICO writer** — `Image.to_ico/2` and `.ico` support in `Image.write/3`, PNG entries only; reading ICO is not supported. Mishka gap 20, user's decision. 2026-11-28.
 

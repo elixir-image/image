@@ -10,9 +10,13 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 
 * `Image.k_means/2` weights colours by pixel count and returns clusters heaviest first. Options other than `:num_clusters`, `:seed`, `:ab_weight`, `:max_iterations` and `:tolerance` are rejected.
 
+* `Image.opacity/2` and `Image.opacity!/2`, deprecated since 0.73.0, are removed. Use `Image.multiply_alpha/2` and `Image.multiply_alpha!/2`.
+
 * `Image.Scholar` (including `unique_colors/1` and `unique_color_count/1`) and the Nx-only `Image.Color` are removed, and the `:scholar` dependency with them. `Image.Palette.extract/2` no longer takes `:max_pixels`.
 
 ### Changed
+
+* `Image.Social` keeps `:twitter` as an alias for `:x`; it is no longer deprecated.
 
 * The optional `:nx` dependency allows `~> 1.0` as well as `~> 0.12`. The suite passes on Nx 1.1.
 

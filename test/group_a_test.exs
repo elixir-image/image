@@ -201,17 +201,6 @@ defmodule Image.GroupA.Test do
       assert_raise Image.Error, fn -> Image.multiply_alpha!(image, -0.5) end
     end
 
-    test "the deprecated Image.opacity/2 still delegates", %{cat: image} do
-      assert {:ok, half} = deprecated(:opacity, [image, 0.5])
-      assert {:ok, expected} = Image.multiply_alpha(image, 0.5)
-
-      assert Image.get_pixel!(half, 270, 180) == Image.get_pixel!(expected, 270, 180)
-
-      assert %Vix.Vips.Image{} = deprecated(:opacity!, [image, 0.5])
-
-      assert {:error, %Image.Error{reason: :invalid_factor}} = deprecated(:opacity, [image, 1.5])
-    end
-
     test "scales the alpha band to the interpretation, not to 8 bits" do
       base = Image.new!(20, 20, color: [10, 20, 30])
 
@@ -323,11 +312,5 @@ defmodule Image.GroupA.Test do
     test ":lossy rejected on JPEG", %{hk: image} do
       assert {:error, %Image.Error{}} = Image.write(image, :memory, suffix: ".jpg", lossy: true)
     end
-  end
-
-  # Calls a deprecated delegate without resolving it at compile time, so
-  # exercising it here does not emit a deprecation warning on every run.
-  defp deprecated(function, arguments) do
-    apply(Image, function, arguments)
   end
 end

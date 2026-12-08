@@ -12863,40 +12863,6 @@ defmodule Image do
   end
 
   @doc """
-  Multiplies an image's alpha band by `factor`.
-
-  Renamed to `multiply_alpha/2`, which says what the operation
-  does and keeps `opacity` for the value callers set rather than
-  the factor they scale by.
-
-  """
-  @doc since: "0.67.0"
-  @doc subject: "Operation"
-  @deprecated "Use Image.multiply_alpha/2 instead"
-
-  @spec opacity(image :: Vimage.t(), factor :: number()) ::
-          {:ok, Vimage.t()} | {:error, error()}
-  def opacity(%Vimage{} = image, factor) do
-    multiply_alpha(image, factor)
-  end
-
-  @doc """
-  Multiplies an image's alpha band by `factor`, or raises on
-  error.
-
-  Renamed to `multiply_alpha!/2`.
-
-  """
-  @doc since: "0.67.0"
-  @doc subject: "Operation"
-  @deprecated "Use Image.multiply_alpha!/2 instead"
-
-  @spec opacity!(image :: Vimage.t(), factor :: number()) :: Vimage.t() | no_return()
-  def opacity!(%Vimage{} = image, factor) do
-    multiply_alpha!(image, factor)
-  end
-
-  @doc """
   Apply an curve adjustment to an image's saturation
   (chroma) such that less saturated colors are more
   affected than more saturated colors.
