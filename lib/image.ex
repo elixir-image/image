@@ -2133,12 +2133,15 @@ defmodule Image do
     Opens an image as a stream from a URL that will be retrieved
     by [Req](https://github.com/wojtekmach/req) request.
 
-    The URL is retrieved by `Req.get!(url, into: :self)` which is then
-    wrapped in a `Stream.resource/3` and opened as a streaming image.
+    The URL is retrieved by `Req.get(url, into: :self)`, and the
+    response body is wrapped in a `Stream.resource/3` and opened as a
+    streaming image. Only the messages Req tags with that response are
+    received, so the caller's other messages stay in its mailbox.
 
     ### Arguments
 
-    * `url` is any URL representing an image or a t:Req.Request.t/1.
+    * `url_or_request` is any URL representing an image, or a
+      `t:Req.Request.t/0`.
 
     * `options` is a keyword list of options.
 
@@ -2153,13 +2156,16 @@ defmodule Image do
 
     * `{:ok, image}`, or
 
-    * `{:error, reason}`.
+    * `{:error, %Image.Error{reason: :http_error, value: status}}` when
+      the response status is not 200, or
 
-    ### Notes
+    * `{:error, %Image.Error{reason: :request_failed, value: exception}}`
+      when the request fails, or
 
-    * Due to the nature of the interaction between Req and Vix, error
-      responses from the embedded `Req.get/2` are swallowed and a generic
-      `{:error, %Image.Error{message: "Failed to find loader for the source", reason: "Failed to find loader for the source"}}` may be returned instead.
+    * `{:error, %Image.Error{reason: :timed_out}}` when the next chunk
+      does not arrive within `:timeout`, or
+
+    * `{:error, reason}` when the image cannot be opened.
 
     ### Example
 
@@ -2175,53 +2181,47 @@ defmodule Image do
 
     def from_req_stream(url_or_request, options \\ []) do
       timeout = Keyword.get(options, :timeout, @default_req_timeout)
+      response = Req.get(url_or_request, into: :self)
 
+      case response do
+        {:ok, %Req.Response{status: 200, body: %Req.Response.Async{}} = resp} ->
+          open_req_stream(resp, timeout)
+
+        {:ok, %Req.Response{status: status} = resp} ->
+          cancel_req_response(resp)
+          message = "Expected HTTP status 200 for the image stream, got #{status}"
+
+          {:error,
+           %Image.Error{
+             message: message,
+             reason: :http_error,
+             value: status,
+             operation: :from_req_stream
+           }}
+
+        {:error, exception} ->
+          {:error,
+           %Image.Error{
+             message: Exception.message(exception),
+             reason: :request_failed,
+             value: exception,
+             operation: :from_req_stream
+           }}
+      end
+    end
+
+    defp open_req_stream(resp, timeout) do
       body_stream =
         Stream.resource(
-          fn ->
-            case Req.get(url_or_request, into: :self) do
-              {:ok, %Req.Response{status: 200} = resp} -> resp
-              other -> other
-            end
-          end,
+          fn -> resp end,
           fn
-            %Req.Response{status: 200} = resp ->
-              case get_req_message(timeout) do
-                {:error, :timed_out} ->
-                  throw({:image_req_timeout, timeout})
-
-                message ->
-                  case Req.parse_message(resp, message) do
-                    {:ok, chunks} ->
-                      data_chunks =
-                        chunks
-                        |> Enum.filter(&match?({:data, _}, &1))
-                        |> Enum.map(fn {:data, binary} -> binary end)
-
-                      if Enum.any?(chunks, &(&1 == :done)) do
-                        {data_chunks, {:done, resp}}
-                      else
-                        {data_chunks, resp}
-                      end
-
-                    {:error, reason} ->
-                      throw({:image_req_error, reason})
-                  end
-              end
-
             {:done, resp} ->
               {:halt, resp}
 
             resp ->
-              {:halt, resp}
+              next_req_chunks(resp, timeout)
           end,
-          fn
-            %Req.Response{} = resp ->
-              Req.cancel_async_response(resp)
-
-            other ->
-              other
-          end
+          &cancel_req_response/1
         )
 
       VipsImage.new_from_enum(body_stream)
@@ -2234,12 +2234,44 @@ defmodule Image do
         {:error, Image.Error.wrap(reason, operation: :from_req_stream)}
     end
 
-    defp get_req_message(timeout) do
+    # Cancelling also removes the response's remaining messages from the
+    # mailbox.
+    defp cancel_req_response(%Req.Response{body: %Req.Response.Async{}} = resp) do
+      Req.cancel_async_response(resp)
+    end
+
+    defp cancel_req_response(_resp) do
+      :ok
+    end
+
+    # Receives only the messages Req tags with this response's ref, so
+    # the caller's other messages stay in its mailbox, in order.
+    defp next_req_chunks(%Req.Response{body: %Req.Response.Async{ref: ref}} = resp, timeout) do
       receive do
-        message -> message
+        {^ref, _event} = message ->
+          parse_req_message(resp, message)
       after
         timeout ->
-          {:error, :timed_out}
+          throw({:image_req_timeout, timeout})
+      end
+    end
+
+    defp parse_req_message(resp, message) do
+      case Req.parse_message(resp, message) do
+        {:ok, events} ->
+          data = for {:data, binary} <- events, do: binary
+
+          if :done in events do
+            {data, {:done, resp}}
+          else
+            {data, resp}
+          end
+
+        {:error, reason} ->
+          throw({:image_req_error, reason})
+
+        :unknown ->
+          {[], resp}
       end
     end
   end

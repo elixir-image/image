@@ -14,6 +14,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
+* [x] **`from_req_stream` leaves the caller's mailbox alone** — selective receive on the response's ref; non-200 and failed requests return `:http_error` and `:request_failed`. 2026-12-08, 1.0.0.
+
 * [x] **`VIPS_BLOCK_UNTRUSTED` documented as it works** — the start-up `System.put_env/2` never reached libvips and is removed; the README says to export the variable or call `Vix.Vips.block_untrusted_set/1`. 2026-12-08, 1.0.0.
 
 * [x] **Malformed EXIF values** — dates, enum tags and versions of any type decode without raising, found by the 1.0 readiness review's fuzzing. 2026-12-08, 1.0.0.
