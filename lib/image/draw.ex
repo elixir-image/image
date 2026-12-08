@@ -1082,10 +1082,46 @@ defmodule Image.Draw do
   end
 
   @doc """
-  Draw mask on the image.
+  Draws a color on an image through a mask.
 
-  Mask is a monochrome 8-bit image with the values of `0` or `255` for transparent
-  and any other value as a color to be blended into the base image.
+  The mask says how much of the color reaches each pixel: `0`
+  leaves the image unchanged, `255` paints the color fully and
+  values in between blend the two.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0` or a
+    `t:Vix.Vips.MutableImage.t/0` upon which the mask
+    will be drawn. If `image` is a `t:Vix.Vips.MutableImage.t/0`
+    it will be mutated directly. If `image` is a
+    `t:Vix.Vips.Image.t/0` it will be copied to a
+    `t:Vix.Vips.MutableImage.t/0` and then mutated.
+
+  * `mask` is a single-band, 8-bit unsigned
+    `t:Vix.Vips.Image.t/0`.
+
+  * `x` is the 0-based offset from the left edge of
+    `image` where the mask is placed.
+
+  * `y` is the 0-based offset from the top edge of
+    `image` where the mask is placed.
+
+  * `options` is a keyword list of options.
+    The default is `color: :black`.
+
+  ### Options
+
+  * `:color` is the color drawn through the mask. It is
+    any color accepted by `Image.Pixel.to_pixel/3`, converted
+    to the color space of `image`.
+
+  ### Returns
+
+  * `{:ok, image}` where `image` is the same
+    type as that passed as an argument to the
+    function, or
+
+  * `{:error, reason}`.
 
   ### Examples
 
@@ -1107,9 +1143,7 @@ defmodule Image.Draw do
           non_neg_integer(),
           Options.Draw.mask()
         ) ::
-          {:ok,
-           {Vimage.t(), [height: integer(), width: integer(), top: integer(), left: integer()]}}
-          | {:error, Image.error()}
+          {:ok, Vimage.t() | MutableImage.t()} | {:error, Image.error()}
 
   def mask(image, mask, x, y, options \\ [])
 

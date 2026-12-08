@@ -18,6 +18,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
+* [x] **Doc template gaps** — 42 public docs given `### Arguments` and `### Returns`: the guards, bang variants and zero-arity lists, and `Image.Draw.mask/5`, whose description and `@spec` were wrong. 2026-12-08, 1.0.0.
+
 * [x] **`:operation` on every `:invalid_option` error** — set across the options modules, `Image.Draw`, `Image.Shape`, `Image.Text` and `Image.to_ico/2`; shared validators get the caller's name. 2026-12-08, 1.0.0.
 
 * [x] **`Image.if_then_else/4` with two colors and a mask** — colors were encoded for the one-band mask and came out grey since v0.64.0; they are resolved in sRGB again. 2026-12-08, 1.0.0.

@@ -154,6 +154,10 @@ defmodule Image.YUV do
   Returns the list of YUV chroma-subsampling encodings supported by
   this module.
 
+  ### Returns
+
+  * a list of encoding atoms.
+
   ### Examples
 
       iex> Image.YUV.valid_encodings()
@@ -161,11 +165,17 @@ defmodule Image.YUV do
 
   """
   @spec valid_encodings() :: [:C444 | :C422 | :C420]
-  def valid_encodings, do: @valid_encodings
+  def valid_encodings do
+    @valid_encodings
+  end
 
   @doc """
   Returns the list of YUV → RGB conversion colorspaces supported by
   this module.
+
+  ### Returns
+
+  * a list of colorspace atoms.
 
   ### Examples
 
@@ -174,12 +184,18 @@ defmodule Image.YUV do
 
   """
   @spec valid_colorspaces() :: [:bt601 | :bt709]
-  def valid_colorspaces, do: @valid_colorspace
+  def valid_colorspaces do
+    @valid_colorspace
+  end
 
   @doc """
   Returns the list of YUV signal ranges supported by this module.
 
   See `t:Image.YUV.yuv_range/0` for the meaning of each range.
+
+  ### Returns
+
+  * a list of range atoms.
 
   ### Examples
 
@@ -188,7 +204,9 @@ defmodule Image.YUV do
 
   """
   @spec valid_ranges() :: [:limited | :full]
-  def valid_ranges, do: @valid_ranges
+  def valid_ranges do
+    @valid_ranges
+  end
 
   @doc """
   Converts the raw YUV data in a `.yuv` file

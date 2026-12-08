@@ -52,11 +52,23 @@ defmodule Image.ICCProfile do
   @doc """
   Guards whether a profile is one of the built-ins.
 
+  ### Arguments
+
+  * `profile` is any term.
+
+  ### Returns
+
+  * `true` when `profile` is one of `inbuilt/0`, otherwise `false`.
+
   """
   defguard is_inbuilt(profile) when profile in @inbuilt
 
   @doc """
   Returns the list of profiles built into libvips.
+
+  ### Returns
+
+  * a list of the built-in profile atoms.
 
   ### Examples
 
@@ -65,7 +77,9 @@ defmodule Image.ICCProfile do
 
   """
   @spec inbuilt() :: [t()]
-  def inbuilt, do: @inbuilt
+  def inbuilt do
+    @inbuilt
+  end
 
   @doc """
   Returns true if the given profile is known and usable.

@@ -66,6 +66,14 @@ defmodule Image.Math do
   Guards if a given value might be reasonably interpreted
   as a pixel.
 
+  ### Arguments
+
+  * `value` is any term.
+
+  ### Returns
+
+  * `true` or `false`.
+
   """
   defguard is_pixel(value) when is_number(value) or is_list(value)
 

@@ -192,6 +192,10 @@ defmodule Image.ColorHistogram do
   @doc """
   Returns the number of bins.
 
+  ### Returns
+
+  * the number of bins as a positive integer.
+
   ### Examples
 
       iex> Image.ColorHistogram.bin_count()

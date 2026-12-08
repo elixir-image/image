@@ -120,6 +120,10 @@ defmodule Image.BlendMode do
   See `t:Image.BlendMode.t/0` for a description
   of each mode.
 
+  ### Returns
+
+  * a list of blend mode atoms.
+
   """
   @spec known_blend_modes() :: [t()]
   def known_blend_modes do
@@ -128,6 +132,10 @@ defmodule Image.BlendMode do
 
   @doc """
   Returns the default blend mode
+
+  ### Returns
+
+  * the default blend mode atom, `:VIPS_BLEND_MODE_OVER`.
 
   ### Example
 

@@ -371,6 +371,14 @@ defmodule Image do
   Guards whether the given struct is an image type
   either `Vix.Vips.Image` or `Vix.Vips.MutableImage`.
 
+  ### Arguments
+
+  * `image_type` is the struct module, as in `%image_type{} = image`.
+
+  ### Returns
+
+  * `true` or `false`.
+
   """
   defguard is_image(image_type) when image_type in [Vimage, MutableImage]
 
@@ -383,6 +391,20 @@ defmodule Image do
   negative they are relative to the right and bottom
   of the image.
 
+  ### Arguments
+
+  * `left` is the integer left edge of the box.
+
+  * `top` is the integer top edge of the box.
+
+  * `width` is the width of the box as a positive integer.
+
+  * `height` is the height of the box as a positive integer.
+
+  ### Returns
+
+  * `true` or `false`.
+
   """
   @doc subject: "Guard"
   defguard is_box(left, top, width, height)
@@ -390,12 +412,23 @@ defmodule Image do
                   width > 0 and height > 0
 
   @doc """
-  Guards whether a parameter is a rectangular bounding box. A
-  rectangular bounding box is a list of four 2-tuples that must
-  represent a rectangle (not an arbitrary quadrilateral),
+  Guards whether four corners are a rectangular bounding box.
+  The corners are `{x, y}` 2-tuples that must represent a
+  rectangle (not an arbitrary quadrilateral).
 
-  The order of points is top_left -> top right -> bottom
-  right -> bottom left.
+  ### Arguments
+
+  * `top_left` is the `{x, y}` top left corner.
+
+  * `top_right` is the `{x, y}` top right corner.
+
+  * `bottom_right` is the `{x, y}` bottom right corner.
+
+  * `bottom_left` is the `{x, y}` bottom left corner.
+
+  ### Returns
+
+  * `true` or `false`.
 
   """
   @doc subject: "Guard"
@@ -411,7 +444,15 @@ defmodule Image do
 
   @doc """
   Guards whether a number can be reasonably interpreted
-  as a size (as in size of a crop or mask)
+  as a size (as in size of a crop or mask).
+
+  ### Arguments
+
+  * `size` is any term. It is a size when it is a positive integer.
+
+  ### Returns
+
+  * `true` or `false`.
 
   """
   @doc subject: "Guard"
@@ -429,6 +470,14 @@ defmodule Image do
   explicitly excluded so callers can dispatch between
   "image" and "color" arguments cleanly.
 
+  ### Arguments
+
+  * `value` is any term.
+
+  ### Returns
+
+  * `true` or `false`.
+
   """
   @doc subject: "Guard"
   defguard is_pixel(value)
@@ -441,8 +490,16 @@ defmodule Image do
                      not is_struct(value, Vix.Vips.MutableImage))
 
   @doc """
-  Guards whether a value is a percentage as representeed
+  Guards whether a value is a percentage as represented
   by a float between `-1.0` and `1.0`.
+
+  ### Arguments
+
+  * `value` is any term.
+
+  ### Returns
+
+  * `true` or `false`.
 
   """
   @doc subject: "Guard"
@@ -450,11 +507,19 @@ defmodule Image do
 
   @doc """
   Guards whether a value is a positive percentage as represented
-  by a float greater than `0.0` and less than or equal to `1.0`.
+  by a float from `0.0` to `1.0` inclusive.
 
   The float requirement is significant: floats are interpreted
   as percentages and integers as pixel dimensions wherever both
   are accepted.
+
+  ### Arguments
+
+  * `value` is any term.
+
+  ### Returns
+
+  * `true` or `false`.
 
   """
   @doc subject: "Guard"
@@ -463,6 +528,14 @@ defmodule Image do
   @doc """
   Guards whether a value is a multiplier as represented
   by a number greater than or equal to `0`.
+
+  ### Arguments
+
+  * `value` is any term.
+
+  ### Returns
+
+  * `true` or `false`.
 
   """
   @doc subject: "Guard"
@@ -5928,6 +6001,16 @@ defmodule Image do
   See `copy_memory/1` for argument documentation and for when to
   reach for it.
 
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  ### Returns
+
+  * `image`, or
+
+  * raises an exception.
+
   ### Examples
 
       iex> thumbnail = Image.thumbnail!("./test/support/images/Kip_small.png", 90)
@@ -7997,6 +8080,18 @@ defmodule Image do
 
   See `set_orientation/2` for argument documentation.
 
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `orientation` is the EXIF orientation as an integer from `1` to `8`.
+
+  ### Returns
+
+  * `image`, or
+
+  * raises an exception.
+
   ### Examples
 
       iex> image = Image.open!("./test/support/images/Hong-Kong-2015-07-1998.jpg")
@@ -8742,6 +8837,19 @@ defmodule Image do
   Minimize metadata while keeping a caller-selected subset of
   EXIF fields. Raises on error. See `minimize_metadata/2` for
   argument and option documentation.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `options` is a keyword list of options. See
+    `minimize_metadata/2` for the options.
+
+  ### Returns
+
+  * `image`, or
+
+  * raises an exception.
 
   ### Example
 
@@ -11849,6 +11957,19 @@ defmodule Image do
   or raises on error. See `enhance/2` for argument and option
   documentation.
 
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `options` is a keyword list of options. See `enhance/2`
+    for the options.
+
+  ### Returns
+
+  * `enhanced_image`, or
+
+  * raises an exception.
+
   ### Example
 
       iex> image = Image.open!("./test/support/images/Kamchatka-2019-8754.jpg")
@@ -12325,6 +12446,19 @@ defmodule Image do
 
   See `gamma/2` for argument and option documentation.
 
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `exponent` is the gamma exponent as a positive number.
+    The default is `1.0`.
+
+  ### Returns
+
+  * `image`, or
+
+  * raises an exception.
+
   ### Example
 
       iex> image = Image.open!("./test/support/images/cat.png")
@@ -12397,6 +12531,19 @@ defmodule Image do
   Applies a sepia tone to an image or raises on error.
 
   See `sepia/2` for argument and option documentation.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `strength` is the strength of the sepia tone from `0.0`
+    to `1.0`. The default is `1.0`.
+
+  ### Returns
+
+  * `image`, or
+
+  * raises an exception.
 
   ### Examples
 
@@ -12483,6 +12630,18 @@ defmodule Image do
 
   See `tint/2` for argument documentation.
 
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `color` is any color accepted by `Image.Pixel.to_pixel/3`.
+
+  ### Returns
+
+  * `image`, or
+
+  * raises an exception.
+
   ### Examples
 
       iex> image = Image.new!(10, 10, color: :red)
@@ -12567,6 +12726,18 @@ defmodule Image do
   @doc """
   Applies an alpha-gradient fade-out to an image, or raises on
   error. See `fade/2` for argument and option documentation.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `options` is a keyword list of options. See `fade/2` for the options.
+
+  ### Returns
+
+  * `image`, or
+
+  * raises an exception.
 
   ### Example
 
@@ -12802,6 +12973,19 @@ defmodule Image do
   error. See `drop_shadow/2` for argument and option
   documentation.
 
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `options` is a keyword list of options. See
+    `drop_shadow/2` for the options.
+
+  ### Returns
+
+  * `image`, or
+
+  * raises an exception.
+
   ### Example
 
       iex> image = Image.new!(30, 30, color: :red)
@@ -13001,6 +13185,19 @@ defmodule Image do
 
   See `posterize/2` for argument documentation.
 
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `levels` is the number of distinct values per band, an
+    integer in `2..256`.
+
+  ### Returns
+
+  * `image`, or
+
+  * raises an exception.
+
   ### Example
 
       iex> image = Image.new!(5, 5, color: [100, 150, 200])
@@ -13092,6 +13289,19 @@ defmodule Image do
   error.
 
   See `multiply_alpha/2` for argument documentation.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `factor` is a number in `[0.0, 1.0]` that the alpha band
+    is multiplied by.
+
+  ### Returns
+
+  * `image`, or
+
+  * raises an exception.
 
   ### Example
 
@@ -16887,6 +17097,10 @@ defmodule Image do
   of CPU starvation for other workloads.
 
   See `Image.put_concurrency/1`.
+
+  ### Returns
+
+  * the number of threads as a positive integer.
 
   ### Example
 

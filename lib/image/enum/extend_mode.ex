@@ -29,6 +29,10 @@ defmodule Image.ExtendMode do
   @doc """
   Returns the known extend modes.
 
+  ### Returns
+
+  * a list of extend mode atoms.
+
   """
   @spec known_extend_modes() :: [t()]
   def known_extend_modes do

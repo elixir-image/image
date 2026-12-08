@@ -29,6 +29,10 @@ defmodule Image.Kernel do
   @doc """
   Returns the known resampling kernels.
 
+  ### Returns
+
+  * a list of resampling kernel atoms.
+
   """
   @spec known_kernel() :: [t()]
   def known_kernel do

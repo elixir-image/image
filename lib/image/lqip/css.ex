@@ -122,6 +122,16 @@ defmodule Image.Lqip.Css do
 
   See `encode/1`.
 
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  ### Returns
+
+  * an 8-digit `#RRGGBBAA` hex string, or
+
+  * raises an exception.
+
   ### Example
 
       iex> image = Image.new!(32, 32, color: :white)

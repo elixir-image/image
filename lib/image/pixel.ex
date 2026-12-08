@@ -121,6 +121,14 @@ defmodule Image.Pixel do
   argument away from an image argument (the `Image.if_then_else/4`
   pattern).
 
+  ### Arguments
+
+  * `value` is any term.
+
+  ### Returns
+
+  * `true` or `false`.
+
   """
   defguard is_pixel(value)
            when is_struct(value) or
@@ -333,6 +341,21 @@ defmodule Image.Pixel do
   @doc """
   Same as `to_pixel/3`, but raises on error.
 
+  ### Arguments
+
+  * `image` is the target `t:Vix.Vips.Image.t/0`.
+
+  * `color` is anything `to_pixel/3` accepts.
+
+  * `options` is a keyword list of options. See `to_pixel/3`
+    for the options.
+
+  ### Returns
+
+  * `pixel`, or
+
+  * raises an exception.
+
   ### Examples
 
       iex> image = Image.new!(2, 2, color: :black)
@@ -451,6 +474,21 @@ defmodule Image.Pixel do
   @doc """
   Same as `put_alpha/3`, but raises on error.
 
+  ### Arguments
+
+  * `pixel` is a list of numbers already in `image`'s
+    interpretation.
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `opacity` is any `t:opacity/0`.
+
+  ### Returns
+
+  * `pixel`, or
+
+  * raises an exception.
+
   ### Examples
 
       iex> image = Image.new!(2, 2, color: [0, 0, 0, 255])
@@ -517,6 +555,17 @@ defmodule Image.Pixel do
 
   @doc """
   Same as `to_srgb/1`, but raises on error.
+
+  ### Arguments
+
+  * `color` is anything `Color.new/2` accepts, plus `:none`,
+    `:transparent` and `:opaque`.
+
+  ### Returns
+
+  * `pixel`, or
+
+  * raises an exception.
 
   ### Examples
 
@@ -590,6 +639,18 @@ defmodule Image.Pixel do
   @doc """
   Same as `alpha_for/2`, but raises on error.
 
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `opacity` is any `t:opacity/0`.
+
+  ### Returns
+
+  * `alpha`, or
+
+  * raises an exception.
+
   ### Examples
 
       iex> image = Image.new!(2, 2, color: :black)
@@ -649,6 +710,16 @@ defmodule Image.Pixel do
 
   @doc """
   Same as `opacity_fraction/1`, but raises on error.
+
+  ### Arguments
+
+  * `opacity` is any `t:opacity/0`.
+
+  ### Returns
+
+  * a float in `0.0..1.0`, or
+
+  * raises an exception.
 
   ### Examples
 

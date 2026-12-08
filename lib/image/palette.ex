@@ -144,6 +144,19 @@ defmodule Image.Palette do
   @doc """
   Same as `extract/2` but raises on error.
 
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `options` is a keyword list of options. See `extract/2`
+    for the options.
+
+  ### Returns
+
+  * a list of `t:Color.SRGB.t/0` colors, or
+
+  * raises an exception.
+
   ### Examples
 
       iex> image = Image.open!("./test/support/images/Hong-Kong-2015-07-1998.jpg")

@@ -44,6 +44,10 @@ defmodule Image.Interpretation do
   @doc """
   Returns the known colorspace interpretations
 
+  ### Returns
+
+  * a list of interpretation atoms.
+
   """
   @spec known_interpretations() :: [t()]
   def known_interpretations do

@@ -66,6 +66,10 @@ defmodule Image.BandFormat do
   @doc """
   Returns a list of the known band formats.
 
+  ### Returns
+
+  * a list of band format atoms.
+
   """
   @spec known_band_formats() :: [t()]
   def known_band_formats do
