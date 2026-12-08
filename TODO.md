@@ -14,6 +14,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
+* [x] **Malformed EXIF values** — dates, enum tags and versions of any type decode without raising, found by the 1.0 readiness review's fuzzing. 2026-12-08, 1.0.0.
+
 * [x] **`json_polyfill` on OTP 26** — scoped to dev and test, so a path or git dependency on Image no longer fails on OTP 26; OTP 26 applications add it themselves, as for Localize. 2026-12-08, 1.0.0.
 
 * [x] **Livebook smart cell moved to `kino_image`** — `Image.SmartCell.Transform`, its catalogue and its JavaScript client leave `image` before 1.0, so the untested client can change at 0.x; `Image.Kino` stays. 2026-12-08, 1.0.0.

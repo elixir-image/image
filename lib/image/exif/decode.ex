@@ -8,6 +8,8 @@ defmodule Image.Exif.Decode do
 
   @comp_conf {"-", "Y", "Cb", "Cr", "R", "G", "B"}
 
+  defguardp is_byte(value) when is_integer(value) and value in 0..255
+
   @doc "Returns the decoded and humanized tag out of raw exif representation."
 
   @spec tag(atom(), non_neg_integer(), value) :: {atom | <<_::64, _::_*8>>, value}
@@ -140,26 +142,45 @@ defmodule Image.Exif.Decode do
   # Value decodes
 
   # A nil value arrives when the tag's value offset was malformed
-  # (Image.Exif.Tag decodes such tags to nil).
-  @spec date_time(binary() | nil) :: NaiveDateTime.t() | binary() | nil
-  defp date_time(nil) do
-    nil
-  end
-
-  defp date_time(date_time) do
+  # (Image.Exif.Tag decodes such tags to nil). A malformed file can also
+  # store a date with another type, or with text that is not a date;
+  # either is kept as it is rather than raising.
+  @spec date_time(term()) :: NaiveDateTime.t() | term()
+  defp date_time(date_time) when is_binary(date_time) do
     # Some devices produce datetimes with appended null bytes.
     # We trim those before decoding.
     date_time = String.trim_trailing(date_time, "\x00")
+    parts = String.split(date_time, [":", "-", "T", " "])
 
-    case String.split(date_time, [":", "-", "T", " "]) do
-      [y, m, d, h, mm, s] ->
-        case NaiveDateTime.new(int(y), int(m), int(d), int(h), int(mm), int(s)) do
-          {:ok, naive_datetime} -> naive_datetime
-          {:error, _} -> date_time
-        end
+    case naive_date_time(parts) do
+      {:ok, naive_date_time} -> naive_date_time
+      _invalid -> date_time
+    end
+  end
 
-      _other ->
-        date_time
+  defp date_time(other) do
+    other
+  end
+
+  defp naive_date_time([_, _, _, _, _, _] = parts) do
+    integers = Enum.map(parts, &whole_integer/1)
+
+    if Enum.any?(integers, &is_nil/1) do
+      :error
+    else
+      [year, month, day, hour, minute, second] = integers
+      NaiveDateTime.new(year, month, day, hour, minute, second)
+    end
+  end
+
+  defp naive_date_time(_parts) do
+    :error
+  end
+
+  defp whole_integer(string) do
+    case Integer.parse(string) do
+      {integer, ""} -> integer
+      _other -> nil
     end
   end
 
@@ -303,10 +324,7 @@ defmodule Image.Exif.Decode do
     end
   end
 
-  @compile {:inline, int: 1}
-  defp int(string), do: String.to_integer(string)
-
-  @spec orientation(non_neg_integer()) :: binary()
+  @spec orientation(term()) :: binary()
   defp orientation(1), do: "Horizontal (normal)"
   defp orientation(2), do: "Mirror horizontal"
   defp orientation(3), do: "Rotate 180"
@@ -315,15 +333,15 @@ defmodule Image.Exif.Decode do
   defp orientation(6), do: "Rotate 90 CW"
   defp orientation(7), do: "Mirror horizontal and rotate 90 CW"
   defp orientation(8), do: "Rotate 270 CW"
-  defp orientation(other), do: "Unknown (#{other})"
+  defp orientation(other), do: unknown(other)
 
-  @spec resolution(non_neg_integer()) :: binary()
+  @spec resolution(term()) :: binary()
   defp resolution(1), do: "None"
   defp resolution(2), do: "Pixels/in"
   defp resolution(3), do: "Pixels/cm"
-  defp resolution(other), do: "Unknown (#{other})"
+  defp resolution(other), do: unknown(other)
 
-  @spec exposure_program(non_neg_integer()) :: binary()
+  @spec exposure_program(term()) :: binary()
   defp exposure_program(1), do: "Manual"
   defp exposure_program(2), do: "Program AE"
   defp exposure_program(3), do: "Aperture-priority AE"
@@ -333,9 +351,9 @@ defmodule Image.Exif.Decode do
   defp exposure_program(7), do: "Portrait"
   defp exposure_program(8), do: "Landscape"
   defp exposure_program(9), do: "Bulb"
-  defp exposure_program(other), do: "Unknown (#{other})"
+  defp exposure_program(other), do: unknown(other)
 
-  @spec sensitivity_type(non_neg_integer()) :: binary()
+  @spec sensitivity_type(term()) :: binary()
   defp sensitivity_type(1), do: "Standard Output Sensitivity"
   defp sensitivity_type(2), do: "Recommended Exposure Index"
   defp sensitivity_type(3), do: "ISO Speed"
@@ -346,7 +364,7 @@ defmodule Image.Exif.Decode do
   defp sensitivity_type(7),
     do: "Standard Output Sensitivity, Recommended Exposure Index and ISO Speed"
 
-  defp sensitivity_type(other), do: "Unknown (#{other})"
+  defp sensitivity_type(other), do: unknown(other)
 
   @spec component_configuration([non_neg_integer()]) :: binary()
   defp component_configuration(components) when is_list(components) do
@@ -361,32 +379,32 @@ defmodule Image.Exif.Decode do
     "Unknown #{inspect(components)}"
   end
 
-  @spec metering_mode(non_neg_integer()) :: binary()
+  @spec metering_mode(term()) :: binary()
   defp metering_mode(1), do: "Average"
   defp metering_mode(2), do: "Center-weighted average"
   defp metering_mode(3), do: "Spot"
   defp metering_mode(4), do: "Multi-spot"
   defp metering_mode(5), do: "Multi-segment"
   defp metering_mode(6), do: "Partial"
-  defp metering_mode(other), do: "Unknown (#{other})"
+  defp metering_mode(other), do: unknown(other)
 
-  @spec color_space(non_neg_integer()) :: binary()
+  @spec color_space(term()) :: binary()
   defp color_space(0x1), do: "sRGB"
   defp color_space(0x2), do: "Adobe RGB"
   defp color_space(0xFFFD), do: "Wide Gamut RGB"
   defp color_space(0xFFFE), do: "ICC Profile"
   defp color_space(0xFFFF), do: "Uncalibrated"
-  defp color_space(other), do: "Unknown (#{other})"
+  defp color_space(other), do: unknown(other)
 
-  @spec focal_plane_resolution_unit(non_neg_integer()) :: binary()
+  @spec focal_plane_resolution_unit(term()) :: binary()
   defp focal_plane_resolution_unit(1), do: "None"
   defp focal_plane_resolution_unit(2), do: "inches"
   defp focal_plane_resolution_unit(3), do: "cm"
   defp focal_plane_resolution_unit(4), do: "mm"
   defp focal_plane_resolution_unit(5), do: "um"
-  defp focal_plane_resolution_unit(other), do: "Unknown (#{other})"
+  defp focal_plane_resolution_unit(other), do: unknown(other)
 
-  @spec sensing_method(non_neg_integer()) :: binary()
+  @spec sensing_method(term()) :: binary()
   defp sensing_method(1), do: "Not defined"
   defp sensing_method(2), do: "One-chip color area"
   defp sensing_method(3), do: "Two-chip color area"
@@ -394,76 +412,76 @@ defmodule Image.Exif.Decode do
   defp sensing_method(5), do: "Color sequential area"
   defp sensing_method(7), do: "Trilinear"
   defp sensing_method(8), do: "Color sequential linear"
-  defp sensing_method(other), do: "Unknown (#{other})"
+  defp sensing_method(other), do: unknown(other)
 
-  @spec file_source(non_neg_integer()) :: binary()
+  @spec file_source(term()) :: binary()
   defp file_source(1), do: "Film Scanner"
   defp file_source(2), do: "Reflection Print Scanner"
   defp file_source(3), do: "Digital Camera"
   defp file_source(0x03000000), do: "Sigma Digital Camera"
-  defp file_source(other), do: "Unknown (#{other})"
+  defp file_source(other), do: unknown(other)
 
-  @spec custom_rendered(non_neg_integer()) :: binary()
+  @spec custom_rendered(term()) :: binary()
   defp custom_rendered(0), do: "Normal"
   defp custom_rendered(1), do: "Custom"
-  defp custom_rendered(other), do: "Unknown (#{other})"
+  defp custom_rendered(other), do: unknown(other)
 
-  @spec scene_type(non_neg_integer()) :: binary()
+  @spec scene_type(term()) :: binary()
   defp scene_type(1), do: "Directly photographed"
-  defp scene_type(other), do: "Unknown (#{other})"
+  defp scene_type(other), do: unknown(other)
 
-  @spec exposure_mode(non_neg_integer()) :: binary()
+  @spec exposure_mode(term()) :: binary()
   defp exposure_mode(0), do: "Auto"
   defp exposure_mode(1), do: "Manual"
   defp exposure_mode(2), do: "Auto bracket"
-  defp exposure_mode(other), do: "Unknown (#{other})"
+  defp exposure_mode(other), do: unknown(other)
 
-  @spec white_balance(non_neg_integer()) :: binary()
+  @spec white_balance(term()) :: binary()
   defp white_balance(0), do: "Auto"
   defp white_balance(1), do: "Manual"
-  defp white_balance(other), do: "Unknown (#{other})"
+  defp white_balance(other), do: unknown(other)
 
-  @spec scene_capture_type(non_neg_integer()) :: binary()
+  @spec scene_capture_type(term()) :: binary()
   defp scene_capture_type(0), do: "Standard"
   defp scene_capture_type(1), do: "Landscape"
   defp scene_capture_type(2), do: "Portrait"
   defp scene_capture_type(3), do: "Night"
-  defp scene_capture_type(other), do: "Unknown (#{other})"
+  defp scene_capture_type(other), do: unknown(other)
 
-  @spec gain_control(non_neg_integer()) :: binary()
+  @spec gain_control(term()) :: binary()
   defp gain_control(0), do: "None"
   defp gain_control(1), do: "Low gain up"
   defp gain_control(2), do: "High gain up"
   defp gain_control(3), do: "Low gain down"
   defp gain_control(4), do: "High gain down"
-  defp gain_control(other), do: "Unknown (#{other})"
+  defp gain_control(other), do: unknown(other)
 
-  @spec contrast(non_neg_integer()) :: binary()
+  @spec contrast(term()) :: binary()
   defp contrast(0), do: "Normal"
   defp contrast(1), do: "Low"
   defp contrast(2), do: "High"
-  defp contrast(other), do: "Unknown (#{other})"
+  defp contrast(other), do: unknown(other)
 
-  @spec saturation(non_neg_integer()) :: binary()
+  @spec saturation(term()) :: binary()
   defp saturation(0), do: "Normal"
   defp saturation(1), do: "Low"
   defp saturation(2), do: "High"
-  defp saturation(other), do: "Unknown (#{other})"
+  defp saturation(other), do: unknown(other)
 
-  @spec sharpness(non_neg_integer()) :: binary()
+  @spec sharpness(term()) :: binary()
   defp sharpness(0), do: "Normal"
   defp sharpness(1), do: "Soft"
   defp sharpness(2), do: "Hard"
-  defp sharpness(other), do: "Unknown (#{other})"
+  defp sharpness(other), do: unknown(other)
 
-  @spec subject_distance_range(non_neg_integer()) :: binary()
+  @spec subject_distance_range(term()) :: binary()
   defp subject_distance_range(0), do: "Unknown"
   defp subject_distance_range(1), do: "Macro"
   defp subject_distance_range(2), do: "Close"
   defp subject_distance_range(3), do: "Distant"
-  defp subject_distance_range(other), do: "Unknown (#{other})"
+  defp subject_distance_range(other), do: unknown(other)
 
-  @spec flash(non_neg_integer()) :: binary()
+  @spec flash(term()) :: binary()
   defp flash(0x0), do: "No Flash"
   defp flash(0x1), do: "Fired"
   defp flash(0x5), do: "Fired, Return not detected"
@@ -491,18 +509,20 @@ defmodule Image.Exif.Decode do
   defp flash(0x59), do: "Auto, Fired, Red-eye reduction"
   defp flash(0x5D), do: "Auto, Fired, Red-eye reduction, Return not detected"
   defp flash(0x5F), do: "Auto, Fired, Red-eye reduction, Return detected"
-  defp flash(other), do: "Unknown (#{other})"
+  defp flash(other), do: unknown(other)
 
   defp ycbcr_positioning(1), do: "Centered"
   defp ycbcr_positioning(2), do: "Co-sited"
-  defp ycbcr_positioning(other), do: "Unknown (#{other})"
+  defp ycbcr_positioning(other), do: unknown(other)
 
-  @spec version(charlist() | binary()) :: binary()
-  defp version([?0, major, minor1, minor2]) do
+  @spec version(term()) :: binary()
+  defp version([?0, major, minor1, minor2])
+       when is_byte(major) and is_byte(minor1) and is_byte(minor2) do
     <<major, ?., minor1, minor2>>
   end
 
-  defp version([major1, major2, minor1, minor2]) do
+  defp version([major1, major2, minor1, minor2])
+       when is_byte(major1) and is_byte(major2) and is_byte(minor1) and is_byte(minor2) do
     <<major1, major2, ?., minor1, minor2>>
   end
 
@@ -517,5 +537,23 @@ defmodule Image.Exif.Decode do
   # Malformed or missing version values from a corrupt EXIF payload.
   defp version(other) do
     "Unknown #{inspect(other)}"
+  end
+
+  # An enum tag with a value outside its table. A malformed file can store
+  # any type there, so only an integer or valid text is shown as it is.
+  defp unknown(value) when is_integer(value) do
+    "Unknown (#{value})"
+  end
+
+  defp unknown(value) when is_binary(value) do
+    if String.valid?(value) do
+      "Unknown (#{value})"
+    else
+      "Unknown (#{inspect(value)})"
+    end
+  end
+
+  defp unknown(value) do
+    "Unknown (#{inspect(value)})"
   end
 end
