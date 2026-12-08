@@ -32,6 +32,8 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 ### Changed
 
+* The `:image` application no longer sets `VIPS_BLOCK_UNTRUSTED` when it starts: libvips never saw it, so untrusted loaders were never blocked. Export it before the BEAM starts, or call `Vix.Vips.block_untrusted_set/1`.
+
 * `Image.Social` keeps `:twitter` as an alias for `:x`; it is no longer deprecated.
 
 * `vix` is required at `~> 0.44 and >= 0.44.1`, from the release the suite runs against; it was `~> 0.42`.

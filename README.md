@@ -243,7 +243,7 @@ Each is detected at compile time; the corresponding `Image` module is conditiona
 
 `libvips` exposes several environment variables that control debugging, concurrency, memory leak detection, and security. Each has a sensible default; the most commonly tuned ones:
 
-* `VIPS_BLOCK_UNTRUSTED=TRUE` (set automatically when the `:image` application starts) prevents libvips from loading untrusted format loaders.
+* `VIPS_BLOCK_UNTRUSTED=TRUE` blocks the loaders libvips marks as untrusted, such as SVG and CSV. libvips reads it once, when it starts, so it must be exported in the operating-system environment before the BEAM starts; `System.put_env/2` has no effect. `Vix.Vips.block_untrusted_set/1` does the same at runtime. It is not set by default.
 
 * `VIPS_CONCURRENCY=N` caps the libvips thread pool. Default is the system core count. Lower it if image processing is competing with other workloads.
 
@@ -271,7 +271,7 @@ If the noise is disruptive during tests or automation, you can redirect stderr f
 
 * `libvips` and the underlying loaders are written in C; a malicious input has the potential to crash the BEAM if libvips itself crashes. In comparison to ImageMagick (638+ CVEs across its history), libvips has had a much smaller attack surface (~8 CVEs, all promptly fixed).
 
-* The `:image` application sets `VIPS_BLOCK_UNTRUSTED=TRUE` on start unless the user has set it explicitly. This blocks libvips from loading the more dangerous format loaders.
+* To process images from untrusted sources, block libvips' untrusted loaders: export `VIPS_BLOCK_UNTRUSTED=TRUE` before the BEAM starts, or call `Vix.Vips.block_untrusted_set(true)`. Neither is the default. Blocking them also blocks the SVG loader, so `Image.from_svg/1` and `Image.Shape` then return errors; `Image.Draw`, `Image.circle/2`, `Image.rounded/2` and the text backgrounds keep working.
 
 * When displaying user-supplied images on a web page, sanitise EXIF / XMP metadata before passing it to a browser — embedded HTML in metadata fields is a known vector.
 
