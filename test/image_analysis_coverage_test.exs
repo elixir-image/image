@@ -42,10 +42,11 @@ defmodule Image.AnalysisCoverageTest do
     end
 
     test "returns an error for an invalid version" do
-      assert {:error, %Image.Error{message: message}} =
+      assert {:error,
+              %Image.Error{reason: :invalid_argument, operation: :delta_e, value: :de99} = error} =
                Image.delta_e([0, 0, 0], [255, 255, 255], :de99)
 
-      assert message =~ "Invalid delta_e version :de99"
+      assert Exception.message(error) =~ "Invalid delta_e version :de99"
     end
 
     test "delta_e!/3 returns the distance" do

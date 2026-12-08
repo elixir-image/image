@@ -9830,7 +9830,8 @@ defmodule Image do
       "Invalid delta_e version #{inspect(version)}. " <>
         "Version must be one of #{inspect(@delta_e_versions)}"
 
-    {:error, %Image.Error{message: message, reason: message}}
+    {:error,
+     %Image.Error{reason: :invalid_argument, operation: :delta_e, value: version, message: message}}
   end
 
   @doc """
@@ -13817,7 +13818,13 @@ defmodule Image do
       message =
         "Invalid shape. Allowable shapes are :whb, :whc, :hwc and :hwb. Found #{inspect(shape)}"
 
-      {:error, %Image.Error{message: message, reason: message}}
+      {:error,
+       %Image.Error{
+         reason: :invalid_option,
+         operation: :to_nx,
+         value: {:shape, shape},
+         message: message
+       }}
     end
 
     @doc """
@@ -14017,7 +14024,7 @@ defmodule Image do
         "The tensor must have the shape {height, width, bands} with bands between " <>
           "1 and 5. Found shape #{inspect(shape)}."
 
-      {:error, %Image.Error{message: message, reason: message}}
+      {:error, %Image.Error{reason: :invalid_tensor_shape, value: shape, message: message}}
     end
   end
 
@@ -14982,6 +14989,13 @@ defmodule Image do
 
   * The two input images are cast up to the smallest common format.
 
+  * The difference image always has an alpha band and is in the
+    band format of `image_1`. It keeps the interpretation of
+    `image_1` when that is `:srgb`, `:rgb16` or `:bw`. For any other
+    interpretation, such as `:lab`, `:lch`, `:cmyk`, `:hsv` or
+    `:scrgb`, the difference image is returned in sRGB, because
+    libvips composites outside the sRGB family in sRGB.
+
   ### Returns
 
   * `{:ok, comparison_metric, difference_image}`, or
@@ -15057,14 +15071,6 @@ defmodule Image do
 
       {:ok, non_zero_pixel_count / max(image_1_size, image_2_size)}
     end
-  end
-
-  defp compare_by_metric(_image_1, _image_2, _difference, metric) do
-    {:error,
-     %Image.Error{
-       message: "Invalid metric #{inspect(metric)}. Value metrics are :ae, :mse and :rmse",
-       reason: "Invalid metric #{inspect(metric)}. Value metrics are :ae, :mse and :rmse"
-     }}
   end
 
   defp image_difference(image_1, image_2) do

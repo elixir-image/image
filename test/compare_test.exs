@@ -117,6 +117,19 @@ defmodule Image.CompareTest do
       end
     end
 
+    test "returns the composed difference in sRGB outside the sRGB family",
+         %{base: base, changed: changed} do
+      for interpretation <- [:lab, :lch, :cmyk, :hsv, :scrgb] do
+        a = Image.to_colorspace!(base, interpretation)
+        b = Image.to_colorspace!(changed, interpretation)
+
+        assert {:ok, _metric, composed} = Image.compare(a, b)
+        assert Image.colorspace(composed) == :srgb
+        assert Image.bands(composed) == 4
+        assert Image.band_format(composed) == Image.band_format(a)
+      end
+    end
+
     test "the highlight is visible against the background whatever the band depth",
          %{base: base, changed: changed} do
       for interpretation <- [:bw, :grey16, :srgb] do
@@ -146,6 +159,11 @@ defmodule Image.CompareTest do
   end
 
   describe "Image.compare/3 metrics" do
+    test "returns an atom reason for an unknown metric", %{base: base} do
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:metric, :bogus}}} =
+               Image.compare(base, base, metric: :bogus)
+    end
+
     test ":ae counts a pixel that differs in any band, not only the first",
          %{base: base} do
       {:ok, blue_only} = Image.Draw.rect(base, 5, 5, 10, 10, color: [100, 100, 200])

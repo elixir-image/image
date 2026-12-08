@@ -28,6 +28,10 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 
 * `Image.Palette.extract/2` errors carry an atom `:reason` (`:invalid_option` or `:no_opaque_pixels`) instead of the message string.
 
+* `Image.delta_e/3`, `Image.to_nx/2`, `Image.from_nx/1` and `Image.from_evision/1` errors carry an atom `:reason` (`:invalid_argument`, `:invalid_option` or `:invalid_tensor_shape`) with the offending input in `:value`.
+
+* `Image.compare/3` documents that its difference image is returned in sRGB for interpretations outside the sRGB family, such as `:lab` and `:cmyk`.
+
 ## Image 0.75.0
 
 This is the changelog for Image version 0.75.0 released on November 28th, 2026. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)

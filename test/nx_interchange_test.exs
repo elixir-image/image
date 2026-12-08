@@ -24,7 +24,8 @@ defmodule Image.NxInterchangeTest do
     end
 
     test "returns an error for an unknown shape" do
-      assert {:error, %Image.Error{message: "Invalid shape" <> _}} =
+      assert {:error,
+              %Image.Error{reason: :invalid_option, operation: :to_nx, value: {:shape, :bogus}}} =
                Image.to_nx(non_square(), shape: :bogus)
     end
   end
@@ -57,7 +58,7 @@ defmodule Image.NxInterchangeTest do
     end
 
     test "returns an error for a two-dimensional tensor" do
-      assert {:error, %Image.Error{message: "The tensor must have the shape" <> _}} =
+      assert {:error, %Image.Error{reason: :invalid_tensor_shape, value: {3, 3}}} =
                Image.from_nx(Nx.iota({3, 3}, type: :u8))
     end
   end

@@ -8,7 +8,7 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 * [ ] **Value attributes defined between functions** — 33 module attributes such as `@max_rgb_band_value` sit after the first function definition (20 in `lib/image.ex`, the rest across nine files), against the house rule that they go in one block at the top.
 
-* [ ] **`Image.compare/3`'s "Invalid metric" error uses a string `:reason`** — every other error path uses an atom after #231. Changing it is breaking.
+* [ ] **About 70 errors still use a string `:reason`** — the message doubles as the reason in `Image` (crop, alpha, GIF, fade, multipage), the `Options.*` validators, the `Enum.*` modules, `Image.Text`, `Image.YUV`, `Image.Blurhash`, `Image.Shape` and `Image.Matrix`, and `Image.Error.exception/1` with a bare string. Changing each is breaking, so it belongs before 1.0.
 
 * [ ] **`:font_file` has no effect on macOS** — the precompiled libvips renders text with Pango's CoreText backend, which never sees a font registered through fontconfig, so `Image.meme/3` and `Image.Text` fall back to a system font unless `PANGOCAIRO_BACKEND=fc` is set. Linux is unaffected. Belongs upstream in libvips or vix's precompiled build. The workaround is documented under "Fonts" in `Image.Text`.
 
@@ -20,9 +20,9 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 * [ ] **Maker notes in the privacy scan** — camera makers' proprietary EXIF blocks can hold body serial numbers and owner names (Canon's `OwnerName` and `InternalSerialNumber`, for example), and `Image.Privacy.scan/1` does not read them. Needs a parser per maker, starting with Canon, Nikon, Sony and Apple, and sample photos to test against. `Image.remove_metadata(image, :exif)` and `strip_metadata: true` already remove them. Detail in [plans/privacy-scan.md](plans/privacy-scan.md).
 
-* [ ] **`Image.compare/3` returns sRGB for `:lab`, `:lch` and `:cmyk`** — `composite2/3` composites outside the sRGB family in 8-bit sRGB and returns its result there, so the composed difference cannot stay in those interpretations. Fixing it means hand-rolling the OVER blend with `Image.Math` instead of calling libvips.
-
 ## Done
+
+* [x] **Atom reasons for `compare/3`, `delta_e/3` and the Nx conversions** — `compare/3`'s string "Invalid metric" clause was unreachable and is removed; its sRGB difference image is documented. 2026-12-08, 1.0.0.
 
 * [x] **`:twitter` alias kept** — `Image.Social` accepts `:twitter` for `:x` permanently and no longer calls it deprecated (user's decision). 2026-12-08, 1.0.0.
 
