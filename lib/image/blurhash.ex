@@ -126,7 +126,7 @@ defmodule Image.Blurhash do
       iex> {:ok, _image} = Image.Blurhash.decode(blurhash, 400, 200)
 
       iex> Image.Blurhash.decode("nonsense", 400, 200)
-      {:error, %Image.Error{message: "Invalid blurhash", reason: "Invalid blurhash"}}
+      {:error, %Image.Error{reason: :invalid_blurhash, message: "Invalid blurhash"}}
 
   """
 

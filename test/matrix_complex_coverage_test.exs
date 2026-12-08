@@ -32,12 +32,16 @@ defmodule Image.MatrixComplexCoverage.Test do
     end
 
     test "returns an error for an empty matrix" do
-      assert {:error, %Image.Error{message: "Cannot infer the type of an empty matrix"}} =
+      assert {:error,
+              %Image.Error{
+                reason: :invalid_matrix,
+                message: "Cannot infer the type of an empty matrix"
+              }} =
                Image.Matrix.image_from_matrix([])
     end
 
     test "returns an error for ragged rows" do
-      assert {:error, %Image.Error{message: message}} =
+      assert {:error, %Image.Error{reason: :invalid_matrix, value: {[2], [1]}, message: message}} =
                Image.Matrix.image_from_matrix([[1, 2], [3]])
 
       assert message ==
@@ -46,13 +50,15 @@ defmodule Image.MatrixComplexCoverage.Test do
     end
 
     test "returns an error for a one-dimensional list" do
-      assert {:error, %Image.Error{message: message}} = Image.Matrix.image_from_matrix([1, 2, 3])
+      assert {:error, %Image.Error{reason: :invalid_matrix, value: [3], message: message}} =
+               Image.Matrix.image_from_matrix([1, 2, 3])
+
       assert message =~ "must be a two-dimensional list"
       assert message =~ "[3]"
     end
 
     test "returns an error for a three-dimensional list" do
-      assert {:error, %Image.Error{message: message}} =
+      assert {:error, %Image.Error{reason: :invalid_matrix, value: [2, 2, 2], message: message}} =
                Image.Matrix.image_from_matrix([[[1, 2], [3, 4]], [[5, 6], [7, 8]]])
 
       assert message =~ "must be a two-dimensional list"
@@ -60,7 +66,8 @@ defmodule Image.MatrixComplexCoverage.Test do
     end
 
     test "returns an error for a non-numeric value" do
-      assert {:error, %Image.Error{message: "Invalid matrix value: :a"}} =
+      assert {:error,
+              %Image.Error{reason: :invalid_matrix, value: :a, message: "Invalid matrix value: :a"}} =
                Image.Matrix.image_from_matrix([[:a]])
     end
   end
@@ -106,14 +113,24 @@ defmodule Image.MatrixComplexCoverage.Test do
     test "polar of an image with an odd number of bands is an error" do
       rgb = Image.new!(4, 4, color: :white)
 
-      assert {:error, %Image.Error{message: "Not an even number of bands. Found: 3"}} =
+      assert {:error,
+              %Image.Error{
+                reason: :wrong_band_count,
+                value: 3,
+                message: "Not an even number of bands. Found: 3"
+              }} =
                Image.Complex.polar(rgb)
     end
 
     test "rectangular of an image with an odd number of bands is an error" do
       rgb = Image.new!(4, 4, color: :white)
 
-      assert {:error, %Image.Error{message: "Not an even number of bands. Found: 3"}} =
+      assert {:error,
+              %Image.Error{
+                reason: :wrong_band_count,
+                value: 3,
+                message: "Not an even number of bands. Found: 3"
+              }} =
                Image.Complex.rectangular(rgb)
     end
 

@@ -12,7 +12,7 @@ This is the changelog for Image version 1.0.0, not yet released. For older chang
 
 * `Image.opacity/2` and `Image.opacity!/2`, deprecated since 0.73.0, are removed. Use `Image.multiply_alpha/2` and `Image.multiply_alpha!/2`.
 
-* Errors in `Image`, the option validators and the enumeration modules that carried their message as a string `:reason` now carry an atom (`:invalid_argument`, `:invalid_option`, `:unknown_blend_mode`, `:unknown_icc_profile` and others), with the offending input in `:value`.
+* Errors that carried their message as a string `:reason` now carry an atom (`:invalid_argument`, `:invalid_option`, `:unknown_blend_mode`, `:invalid_polygon` and others), with the offending input in `:value`. Only libvips messages remain strings.
 
 * `Image.Scholar` (including `unique_colors/1` and `unique_color_count/1`) and the Nx-only `Image.Color` are removed, and the `:scholar` dependency with them. `Image.Palette.extract/2` no longer takes `:max_pixels`.
 

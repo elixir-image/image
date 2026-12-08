@@ -4,8 +4,9 @@ defmodule Image.Pixels do
   def pixels_from_binary(_binary, _type, bands) when bands not in 1..4 do
     {:error,
      %Image.Error{
-       message: "Only images with 1..4 bands are supported. Found #{inspect(bands)}",
-       reason: "Only images with 1..4 bands are supported. Found #{inspect(bands)}"
+       reason: :wrong_band_count,
+       value: bands,
+       message: "Only images with 1..4 bands are supported. Found #{inspect(bands)}"
      }}
   end
 
@@ -235,8 +236,9 @@ defmodule Image.Pixels do
   def pixels_from_binary(_binary, type, _bands) do
     {:error,
      %Image.Error{
-       message: "Unsupported image type for pixels_from_binary/3. Found #{inspect(type)}",
-       reason: "Unsupported image type for pixels_from_binary/3. Found #{inspect(type)}"
+       reason: :unknown_band_format,
+       value: type,
+       message: "Unsupported image type for pixels_from_binary/3. Found #{inspect(type)}"
      }}
   end
 

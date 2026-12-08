@@ -47,26 +47,30 @@ defmodule Image.ShapeCoverage.Test do
     end
 
     test "returns an error with fewer than three points" do
-      assert {:error, %Image.Error{message: message}} = Shape.polygon([[0, 0], [10, 10]])
+      assert {:error, %Image.Error{reason: :invalid_polygon, operation: :polygon, message: message}} =
+               Shape.polygon([[0, 0], [10, 10]])
+
       assert message =~ "A polygon requires at least 3 points"
     end
 
     test "returns an error when points are not [x, y] pairs" do
-      assert {:error, %Image.Error{message: message}} =
+      assert {:error, %Image.Error{reason: :invalid_polygon, message: message}} =
                Shape.polygon([[0, 0], [10, 10], :bad])
 
       assert message =~ "Polygon points must be [x, y] pairs of numbers"
     end
 
     test "returns an error when points are collinear" do
-      assert {:error, %Image.Error{message: message}} =
+      assert {:error, %Image.Error{reason: :invalid_polygon, message: message}} =
                Shape.polygon([[0, 0], [10, 0], [20, 0]])
 
       assert message =~ "must not all lie on a single horizontal or vertical line"
     end
 
     test "returns an error for an invalid token in a points string" do
-      assert {:error, %Image.Error{message: message}} = Shape.polygon("0,0 abc,10 20,20")
+      assert {:error, %Image.Error{reason: :invalid_argument, value: "abc", message: message}} =
+               Shape.polygon("0,0 abc,10 20,20")
+
       assert message == "Invalid value \"abc\" in polygon points string"
     end
 

@@ -199,6 +199,8 @@ defmodule Image.PixelsCoverageTest do
                  Pixels.pixels_from_binary(<<0>>, {:u, 8}, bands)
 
         assert error.message == "Only images with 1..4 bands are supported. Found #{bands}"
+        assert error.reason == :wrong_band_count
+        assert error.value == bands
       end
     end
 
@@ -207,6 +209,8 @@ defmodule Image.PixelsCoverageTest do
                Pixels.pixels_from_binary(<<0, 0>>, {:c, 64}, 1)
 
       assert error.message == "Unsupported image type for pixels_from_binary/3. Found {:c, 64}"
+      assert error.reason == :unknown_band_format
+      assert error.value == {:c, 64}
     end
   end
 

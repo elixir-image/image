@@ -5,17 +5,17 @@ defmodule Image.BlurhashTest do
     test "returns an error for characters outside the base83 alphabet" do
       # Regression: decode_char/1 had no fallback clause, so any character
       # outside the base83 alphabet raised FunctionClauseError.
-      assert {:error, %Image.Error{message: "Invalid blurhash"}} =
+      assert {:error, %Image.Error{reason: :invalid_blurhash, message: "Invalid blurhash"}} =
                Image.Blurhash.decode("!!!!!!", 10, 10)
     end
 
     test "returns an error for a truncated blurhash" do
-      assert {:error, %Image.Error{message: "Invalid blurhash"}} =
+      assert {:error, %Image.Error{reason: :invalid_blurhash, message: "Invalid blurhash"}} =
                Image.Blurhash.decode("L", 10, 10)
     end
 
     test "returns an error for an empty blurhash" do
-      assert {:error, %Image.Error{message: "Invalid blurhash"}} =
+      assert {:error, %Image.Error{reason: :invalid_blurhash, message: "Invalid blurhash"}} =
                Image.Blurhash.decode("", 10, 10)
     end
 

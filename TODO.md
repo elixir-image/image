@@ -8,7 +8,7 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 * [ ] **Value attributes defined between functions** — 33 module attributes such as `@max_rgb_band_value` sit after the first function definition (20 in `lib/image.ex`, the rest across nine files), against the house rule that they go in one block at the top.
 
-* [ ] **About 20 errors still use a string `:reason`** — `lib/image.ex`, the `Options.*` validators and the `Enum.*` modules are converted; the message still doubles as the reason in `Image.Pixel`'s encoder error (a bare string), `Image.Text`, `Image.YUV`, `Image.Blurhash`, `Image.Shape` and `Image.Matrix`, and `Image.Error.exception/1` with a bare string. Changing each is breaking, so it belongs before 1.0.
+* [ ] **`Image.Error.exception/1` makes a bare string the `:reason`** — every library error now has an atom reason, but `raise Image.Error, "message"` still sets `:reason` to the message. Only libvips messages, wrapped by `Image.Error.wrap/2`, should stay strings.
 
 * [ ] **`:font_file` has no effect on macOS** — the precompiled libvips renders text with Pango's CoreText backend, which never sees a font registered through fontconfig, so `Image.meme/3` and `Image.Text` fall back to a system font unless `PANGOCAIRO_BACKEND=fc` is set. Linux is unaffected. Belongs upstream in libvips or vix's precompiled build. The workaround is documented under "Fonts" in `Image.Text`.
 

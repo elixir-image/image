@@ -48,8 +48,9 @@ defmodule Image.Complex do
        when not complex(format) and not even(bands) do
     {:error,
      %Image.Error{
-       message: "Not an even number of bands. Found: #{inspect(bands)}",
-       reason: "Not an even number of bands. Found: #{inspect(bands)}"
+       reason: :wrong_band_count,
+       value: bands,
+       message: "Not an even number of bands. Found: #{inspect(bands)}"
      }}
   end
 

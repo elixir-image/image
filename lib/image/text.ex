@@ -1723,8 +1723,10 @@ defmodule Image.Text do
        when x_location in [:center, :right] do
     {:error,
      %Image.Error{
-       message: ":center and :right cannot be specified unless :width is also specified",
-       reason: ":center and :right cannot be specified unless :width is also specified"
+       reason: :invalid_option,
+       operation: :text,
+       value: {:x, x_location},
+       message: ":center and :right cannot be specified unless :width is also specified"
      }}
   end
 
@@ -1732,8 +1734,10 @@ defmodule Image.Text do
        when y_location in [:middle, :bottom] do
     {:error,
      %Image.Error{
-       message: ":middle and :bottom cannot be specified unless :height is also specified",
-       reason: ":middle and :bottom cannot be specified unless :height is also specified"
+       reason: :invalid_option,
+       operation: :text,
+       value: {:y, y_location},
+       message: ":middle and :bottom cannot be specified unless :height is also specified"
      }}
   end
 
@@ -1745,7 +1749,8 @@ defmodule Image.Text do
         "Location [#{inspect(x)}, _] would place the text " <>
           "outside the image bounds specified"
 
-      {:error, %Image.Error{message: message, reason: message}}
+      {:error,
+       %Image.Error{reason: :out_of_bounds, operation: :text, value: {x, y}, message: message}}
     end
   end
 
@@ -1757,7 +1762,8 @@ defmodule Image.Text do
         "Location [_, #{inspect(y)}] would place the text " <>
           "outside the image bounds specified"
 
-      {:error, %Image.Error{message: message, reason: message}}
+      {:error,
+       %Image.Error{reason: :out_of_bounds, operation: :text, value: {x, y}, message: message}}
     end
   end
 
@@ -1770,7 +1776,8 @@ defmodule Image.Text do
         "Location [#{inspect(x)}, #{inspect(y)}] would place the text " <>
           "outside the image bounds specified"
 
-      {:error, %Image.Error{message: message, reason: message}}
+      {:error,
+       %Image.Error{reason: :out_of_bounds, operation: :text, value: {x, y}, message: message}}
     end
   end
 

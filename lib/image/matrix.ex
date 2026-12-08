@@ -22,6 +22,7 @@ defmodule Image.Matrix do
       {:ok, other} ->
         {:error,
          matrix_error(
+           other,
            "A matrix must be a two-dimensional list of lists of numbers. " <>
              "Found dimensions #{inspect(other)}"
          )}
@@ -47,6 +48,7 @@ defmodule Image.Matrix do
             {:halt,
              {:error,
               matrix_error(
+                {child_dimensions, other_dimensions},
                 "Cannot build image because lists have different shapes: " <>
                   inspect(List.to_tuple(child_dimensions)) <>
                   " at position 0 and " <>
@@ -82,7 +84,7 @@ defmodule Image.Matrix do
       end
     end)
     |> case do
-      {:ok, nil} -> {:error, matrix_error("Cannot infer the type of an empty matrix")}
+      {:ok, nil} -> {:error, matrix_error([], "Cannot infer the type of an empty matrix")}
       other -> other
     end
   end
@@ -92,11 +94,11 @@ defmodule Image.Matrix do
   end
 
   defp infer_type(value) do
-    {:error, matrix_error("Invalid matrix value: #{inspect(value)}")}
+    {:error, matrix_error(value, "Invalid matrix value: #{inspect(value)}")}
   end
 
-  defp matrix_error(message) do
-    %Image.Error{message: message, reason: message}
+  defp matrix_error(value, message) do
+    %Image.Error{reason: :invalid_matrix, value: value, message: message}
   end
 
   defp infer(value) when is_integer(value), do: {:s, 64}

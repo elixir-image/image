@@ -209,7 +209,7 @@ defmodule Image.CoverageWave3.Options.Test do
     end
 
     test "out-of-bounds x and y return an error struct" do
-      assert {:error, %Image.Error{message: message}} =
+      assert {:error, %Image.Error{reason: :out_of_bounds, value: {90, 4}, message: message}} =
                Image.Text.text("hello world", x: 90, y: 4, width: 100, height: 50)
 
       assert message =~ "outside the image bounds"

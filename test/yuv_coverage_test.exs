@@ -79,21 +79,36 @@ defmodule Image.YUVCoverageTest do
     test "returns an error for a short :C444 binary" do
       binary = :binary.copy(<<128>>, @y_bytes)
 
-      assert {:error, %Image.Error{message: "Could not decode raw YUV data as 4:4:4"}} =
+      assert {:error,
+              %Image.Error{
+                reason: :invalid_yuv_data,
+                value: :C444,
+                message: "Could not decode raw YUV data as 4:4:4"
+              }} =
                Image.YUV.new_from_binary(binary, @width, @height, :C444, :bt601)
     end
 
     test "returns an error for a short :C422 binary" do
       binary = :binary.copy(<<128>>, @y_bytes)
 
-      assert {:error, %Image.Error{message: "Could not decode raw YUV data as 4:2:2"}} =
+      assert {:error,
+              %Image.Error{
+                reason: :invalid_yuv_data,
+                value: :C422,
+                message: "Could not decode raw YUV data as 4:2:2"
+              }} =
                Image.YUV.new_from_binary(binary, @width, @height, :C422, :bt601)
     end
 
     test "returns an error for a short :C420 binary" do
       binary = :binary.copy(<<128>>, 10)
 
-      assert {:error, %Image.Error{message: "Could not decode raw YUV data as 4:2:0"}} =
+      assert {:error,
+              %Image.Error{
+                reason: :invalid_yuv_data,
+                value: :C420,
+                message: "Could not decode raw YUV data as 4:2:0"
+              }} =
                Image.YUV.new_from_binary(binary, @width, @height, :C420, :bt601)
     end
 

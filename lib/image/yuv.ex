@@ -713,8 +713,9 @@ defmodule Image.YUV do
       _other ->
         {:error,
          %Image.Error{
-           message: "Could not decode raw YUV data as 4:4:4",
-           reason: "Could not decode raw YUV data as 4:4:4"
+           reason: :invalid_yuv_data,
+           value: :C444,
+           message: "Could not decode raw YUV data as 4:4:4"
          }}
     end
   end
@@ -730,8 +731,9 @@ defmodule Image.YUV do
       _other ->
         {:error,
          %Image.Error{
-           message: "Could not decode raw YUV data as 4:2:2",
-           reason: "Could not decode raw YUV data as 4:2:2"
+           reason: :invalid_yuv_data,
+           value: :C422,
+           message: "Could not decode raw YUV data as 4:2:2"
          }}
     end
   end
@@ -747,8 +749,9 @@ defmodule Image.YUV do
       _other ->
         {:error,
          %Image.Error{
-           message: "Could not decode raw YUV data as 4:2:0",
-           reason: "Could not decode raw YUV data as 4:2:0"
+           reason: :invalid_yuv_data,
+           value: :C420,
+           message: "Could not decode raw YUV data as 4:2:0"
          }}
     end
   end

@@ -977,7 +977,13 @@ defmodule Image.Shape do
           {:cont, {:ok, [number | acc]}}
 
         :error ->
-          {:halt, {:error, shape_error("Invalid value #{inspect(token)} in polygon points string")}}
+          {:halt,
+           {:error,
+            shape_error(
+              :invalid_argument,
+              token,
+              "Invalid value #{inspect(token)} in polygon points string"
+            )}}
       end
     end)
     |> case do
@@ -1005,15 +1011,26 @@ defmodule Image.Shape do
 
     cond do
       length(points) < 3 ->
-        {:error, shape_error("A polygon requires at least 3 points. Found #{inspect(points)}")}
+        {:error,
+         shape_error(
+           :invalid_polygon,
+           points,
+           "A polygon requires at least 3 points. Found #{inspect(points)}"
+         )}
 
       not pairs? ->
         {:error,
-         shape_error("Polygon points must be [x, y] pairs of numbers. Found #{inspect(points)}")}
+         shape_error(
+           :invalid_polygon,
+           points,
+           "Polygon points must be [x, y] pairs of numbers. Found #{inspect(points)}"
+         )}
 
       degenerate_extent?(points) ->
         {:error,
          shape_error(
+           :invalid_polygon,
+           points,
            "Polygon points must not all lie on a single horizontal or vertical line. " <>
              "Found #{inspect(points)}"
          )}
@@ -1028,7 +1045,7 @@ defmodule Image.Shape do
     x_min == x_max or y_min == y_max
   end
 
-  defp shape_error(message) do
-    %Image.Error{message: message, reason: message}
+  defp shape_error(reason, value, message) do
+    %Image.Error{reason: reason, operation: :polygon, value: value, message: message}
   end
 end
