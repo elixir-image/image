@@ -58,7 +58,7 @@ defmodule Image.ExtendMode do
       {:ok, :VIPS_EXTEND_REPEAT}
 
       iex> Image.ExtendMode.validate_extend(:unknown)
-      {:error, %Image.Error{message: "Unknown extend mode. Found :unknown", reason: "Unknown extend mode. Found :unknown"}}
+      {:error, %Image.Error{reason: :unknown_extend_mode, value: :unknown, message: "Unknown extend mode. Found :unknown"}}
 
   """
   @spec validate_extend(t() | atom() | String.t()) :: {:ok, atom()} | {:error, Image.error()}
@@ -110,6 +110,6 @@ defmodule Image.ExtendMode do
 
   defp unknown_extend_error(extend) do
     message = "Unknown extend mode. Found #{inspect(extend)}"
-    %Image.Error{message: message, reason: message}
+    %Image.Error{reason: :unknown_extend_mode, value: extend, message: message}
   end
 end

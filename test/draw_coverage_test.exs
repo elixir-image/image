@@ -201,7 +201,7 @@ defmodule Image.DrawCoverage.Test do
     test "returns an error for an invalid combine mode" do
       sub_image = Image.new!(5, 5, color: :green)
 
-      assert {:error, %Image.Error{message: message}} =
+      assert {:error, %Image.Error{reason: :unknown_combine_mode, message: message}} =
                Draw.image(white_image(), sub_image, 3, 3, mode: :not_a_mode)
 
       assert message =~ "Invalid combine mode"
@@ -212,7 +212,7 @@ defmodule Image.DrawCoverage.Test do
 
       assert {:ok, %Vimage{}} =
                Image.mutate(white_image(), fn mutable ->
-                 assert {:error, %Image.Error{message: message}} =
+                 assert {:error, %Image.Error{reason: :unknown_combine_mode, message: message}} =
                           Draw.image(mutable, sub_image, 3, 3, mode: :not_a_mode)
 
                  assert message =~ "Invalid combine mode"

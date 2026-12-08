@@ -59,7 +59,12 @@ defmodule Image.CompositionCoverageTest do
     end
 
     test "returns an error for an unknown blend mode", %{base: base, overlay: overlay} do
-      assert {:error, %Image.Error{message: "Unknown blend mode. Found :bogus"}} =
+      assert {:error,
+              %Image.Error{
+                reason: :unknown_blend_mode,
+                value: :bogus,
+                message: "Unknown blend mode. Found :bogus"
+              }} =
                Image.compose(base, overlay, blend_mode: :bogus)
     end
 

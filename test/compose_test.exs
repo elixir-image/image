@@ -25,7 +25,7 @@ defmodule Image.ComposeTest do
     } do
       # Regression: unknown blend modes were double-wrapped as
       # {:error, {:error, %Image.Error{}}}.
-      assert {:error, %Image.Error{message: message}} =
+      assert {:error, %Image.Error{reason: :unknown_blend_mode, value: :bogus, message: message}} =
                Image.compose(base, [{overlay, blend_mode: :bogus}])
 
       assert message =~ "Unknown blend mode"

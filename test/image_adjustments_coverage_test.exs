@@ -279,8 +279,12 @@ defmodule Image.AdjustmentsCoverageTest do
     end
 
     test "returns an error for an unknown colorspace", %{image: image} do
-      assert {:error, %Image.Error{message: message}} =
-               Image.to_colorspace(image, :not_a_colorspace)
+      assert {:error,
+              %Image.Error{
+                reason: :unknown_interpretation,
+                value: :not_a_colorspace,
+                message: message
+              }} = Image.to_colorspace(image, :not_a_colorspace)
 
       assert message =~ "Unknown interpretation"
     end

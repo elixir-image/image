@@ -40,6 +40,7 @@ defmodule Image.EnumCoverageTest do
     test "unknown atom returns an error" do
       assert {:error, %Image.Error{} = error} = Image.BlendMode.validate_blend_mode(:bogus)
       assert error.message == "Unknown blend mode. Found :bogus"
+      assert error.reason == :unknown_blend_mode
     end
 
     test "unknown string returns an error" do
@@ -47,6 +48,7 @@ defmodule Image.EnumCoverageTest do
                Image.BlendMode.validate_blend_mode("no_such_blend_mode_string")
 
       assert error.message =~ "Unknown blend mode"
+      assert error.reason == :unknown_blend_mode
     end
   end
 
@@ -69,7 +71,7 @@ defmodule Image.EnumCoverageTest do
     test "unknown mode returns an error" do
       assert {:error, %Image.Error{} = error} = Image.CombineMode.validate(:bogus)
       assert error.message == "Invalid combine mode :bogus. The valid modes are :set, :add or :last"
-      assert error.reason == error.message
+      assert error.reason == :unknown_combine_mode
     end
   end
 
@@ -93,13 +95,18 @@ defmodule Image.EnumCoverageTest do
     end
 
     test "unknown atom and string return errors" do
-      assert {:error, %Image.Error{message: "Unknown extend mode. Found :bogus"}} =
+      assert {:error,
+              %Image.Error{
+                reason: :unknown_extend_mode,
+                message: "Unknown extend mode. Found :bogus"
+              }} =
                Image.ExtendMode.validate_extend(:bogus)
 
       assert {:error, %Image.Error{} = error} =
                Image.ExtendMode.validate_extend("no_such_extend_mode_string")
 
       assert error.message =~ "Unknown extend mode"
+      assert error.reason == :unknown_extend_mode
     end
 
     test "validate_extend/2 normalizes a short-form mode into options" do
@@ -118,6 +125,7 @@ defmodule Image.EnumCoverageTest do
                Image.ExtendMode.validate_extend(:bogus, [])
 
       assert error.message == "Unknown extend mode. Found :bogus"
+      assert error.reason == :unknown_extend_mode
     end
   end
 
@@ -141,13 +149,15 @@ defmodule Image.EnumCoverageTest do
     end
 
     test "unknown atom and string return errors" do
-      assert {:error, %Image.Error{message: "Unknown kernel. Found :bogus"}} =
+      assert {:error,
+              %Image.Error{reason: :unknown_kernel, message: "Unknown kernel. Found :bogus"}} =
                Image.Kernel.validate_kernel(:bogus)
 
       assert {:error, %Image.Error{} = error} =
                Image.Kernel.validate_kernel("no_such_kernel_string")
 
       assert error.message =~ "Unknown kernel"
+      assert error.reason == :unknown_kernel
     end
 
     test "validate_kernel/2 normalizes a short-form kernel into options" do
@@ -164,6 +174,7 @@ defmodule Image.EnumCoverageTest do
     test "validate_kernel/2 halts with an error for unknown kernels" do
       assert {:halt, {:error, %Image.Error{} = error}} = Image.Kernel.validate_kernel(:bogus, [])
       assert error.message == "Unknown kernel. Found :bogus"
+      assert error.reason == :unknown_kernel
     end
   end
 
@@ -200,13 +211,18 @@ defmodule Image.EnumCoverageTest do
     end
 
     test "unknown atom and string return errors" do
-      assert {:error, %Image.Error{message: "Unknown interpretation. Found :bogus"}} =
+      assert {:error,
+              %Image.Error{
+                reason: :unknown_interpretation,
+                message: "Unknown interpretation. Found :bogus"
+              }} =
                Image.Interpretation.validate_interpretation(:bogus)
 
       assert {:error, %Image.Error{} = error} =
                Image.Interpretation.validate_interpretation("no_such_interpretation_string")
 
       assert error.message =~ "Unknown interpretation"
+      assert error.reason == :unknown_interpretation
     end
   end
 
@@ -241,6 +257,7 @@ defmodule Image.EnumCoverageTest do
     test "unknown format returns an error" do
       assert {:error, %Image.Error{} = error} = Image.BandFormat.validate({:u, 128})
       assert error.message == "Invalid band format. Found {:u, 128}"
+      assert error.reason == :unknown_band_format
     end
 
     test "nx_format/1 converts vips enums to type tuples" do
@@ -262,6 +279,7 @@ defmodule Image.EnumCoverageTest do
     test "nx_format/1 returns an error for unknown formats" do
       assert {:error, %Image.Error{} = error} = Image.BandFormat.nx_format(:VIPS_FORMAT_NOTHING)
       assert error.message == "Invalid band format. Found :VIPS_FORMAT_NOTHING"
+      assert error.reason == :unknown_band_format
     end
 
     test "nx_format!/1 returns the format or raises" do

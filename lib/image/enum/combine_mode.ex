@@ -44,8 +44,9 @@ defmodule Image.CombineMode do
   def validate(other) do
     {:error,
      %Image.Error{
-       message: "Invalid combine mode #{inspect(other)}. The valid modes are :set, :add or :last",
-       reason: "Invalid combine mode #{inspect(other)}. The valid modes are :set, :add or :last"
+       reason: :unknown_combine_mode,
+       value: other,
+       message: "Invalid combine mode #{inspect(other)}. The valid modes are :set, :add or :last"
      }}
   end
 end
