@@ -84,6 +84,24 @@ defmodule Image.Palette.Test do
       end
     end
 
+    test "returns :invalid_option for a sort strategy Color does not list" do
+      image = Image.new!(4, 4, color: :red)
+
+      for sort <- [:bogus, :"", "hue_lightness"] do
+        assert {:error,
+                %Image.Error{reason: :invalid_option, operation: :palette, value: {:sort, ^sort}}} =
+                 Image.Palette.extract(image, sort: sort)
+      end
+    end
+
+    test "accepts every listed sort strategy and false" do
+      image = Image.new!(4, 4, color: :red)
+
+      for sort <- Color.Palette.Sort.strategies() ++ [false, nil] do
+        assert {:ok, [_ | _]} = Image.Palette.extract(image, sort: sort)
+      end
+    end
+
     test "returns an error for an invalid seed" do
       image = Image.new!(4, 4, color: :red)
 

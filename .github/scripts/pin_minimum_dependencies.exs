@@ -8,7 +8,7 @@
 
 floors = [
   vix: "0.44.1",
-  color: "1.1.0",
+  color: "1.2.0",
   xav: "0.12.0",
   evision: "1.1.0",
   phoenix_html: "2.14.0",

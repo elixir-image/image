@@ -96,8 +96,8 @@ defmodule Image.Palette do
     `#{@default_rep_chroma_threshold}`.
 
   * `:sort` selects the post-extraction sort strategy. One of
-    the strategies accepted by `Color.Palette.sort/2`, or
-    `false` to skip sorting and return clusters in K-means
+    the strategies listed by `Color.Palette.Sort.strategies/0`,
+    or `false` to skip sorting and return clusters in K-means
     order. Default `#{inspect(@default_sort)}`.
 
   * `:seed` is an integer that seeds the choice of the initial
@@ -208,12 +208,13 @@ defmodule Image.Palette do
            "#{inspect(invalid)} must be a positive integer. Found #{inspect(options[invalid])}"
          )}
 
-      not (sort in [false, nil] or is_atom(sort)) ->
+      not (sort in [false, nil] or sort in Color.Palette.Sort.strategies()) ->
         {:error,
          palette_error(
            :invalid_option,
            {:sort, sort},
-           ":sort must be an atom sort strategy or false. Found #{inspect(sort)}"
+           ":sort must be one of #{inspect(Color.Palette.Sort.strategies())} or false. " <>
+             "Found #{inspect(sort)}"
          )}
 
       true ->

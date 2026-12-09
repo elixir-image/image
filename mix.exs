@@ -80,7 +80,7 @@ defmodule Image.MixProject do
       # palette generation, and the k-means and Cluster
       # primitives used by Image.k_means/2, Image.reduce_colors/2
       # and Image.Palette.
-      {:color, "~> 1.1"},
+      {:color, "~> 1.2"},
 
       # FFmpeg bindings, used by Image.Video for video frame
       # extraction, seeking, and streaming. Releases before 0.12 do not

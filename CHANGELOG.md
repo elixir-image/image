@@ -42,7 +42,7 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 * The optional `:nx` dependency allows `~> 1.0` as well as `~> 0.12.1`. The suite passes on Nx 1.1.
 
-* Dependency floors are raised and tested in CI: `req` 0.6.1 (earlier releases carry EEF-CVE-2026-49755), `xav` 0.12 (the first to build against FFmpeg 8), `plug` 1.15, `nx` 0.12.1 and `phoenix_html` 2.14. The unused optional `rustler` dependency is removed.
+* Dependency floors are raised and tested in CI: `req` 0.6.1 (earlier releases carry EEF-CVE-2026-49755), `xav` 0.12 (the first to build against FFmpeg 8), `color` 1.2, `plug` 1.15, `nx` 0.12.1 and `phoenix_html` 2.14. The unused optional `rustler` dependency is removed.
 
 * `Image.warp_perspective/4`, `Image.straighten_perspective/3`, `Image.transform_matrix/3` and `Image.distort/4` no longer need `Nx` and are always available. The perspective transform is solved in Elixir.
 
@@ -103,6 +103,8 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 * A perspective quadrilateral with three corners on one line returns `{:error, %Image.Error{reason: :degenerate_quadrilateral}}` instead of a meaningless image.
 
 * `Image.Palette.extract/2` errors carry an atom `:reason` (`:invalid_option` or `:no_opaque_pixels`) instead of the message string.
+
+* `Image.Palette.extract/2` returns `:invalid_option` for a `:sort` strategy that `Color.Palette.Sort.strategies/0` does not list, instead of raising `Color.PaletteError`.
 
 * Compiling Image without its optional dependencies no longer warns, and CI now builds and tests that configuration.
 
