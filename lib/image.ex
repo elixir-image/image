@@ -12207,6 +12207,11 @@ defmodule Image do
   is a function to adjust brightness and contrast by controlling the
   input-output density curve for each band of an image.
 
+  The curve is applied to each band of an 8-bit or 16-bit RGB or
+  greyscale image. An image in any other colour space or band format
+  is converted to 16-bit sRGB, curved and converted back. Alpha bands
+  are preserved.
+
   ### Arguments
 
   * `image` is any `t:Vix.Vips.Image.t/0`.
@@ -12273,11 +12278,13 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
 
   def apply_tone_curve(%Vimage{} = image, options \\ []) do
-    with {:ok, lut} <- tone_curve(image, options) do
-      without_alpha_band(image, fn base_image ->
-        Operation.maplut(base_image, lut)
-      end)
-    end
+    without_alpha_band(image, fn image ->
+      if tone_encoded?(image) do
+        map_tone_curve(image, options)
+      else
+        with_colorspace(image, :rgb16, &map_tone_curve(&1, options))
+      end
+    end)
   end
 
   @doc """
@@ -12358,6 +12365,21 @@ defmodule Image do
     case apply_tone_curve(image, options) do
       {:ok, image} -> image
       {:error, reason} -> raise Image.Error, reason
+    end
+  end
+
+  # A tone curve is a lookup table indexed by pixel value, so it applies
+  # directly only to unsigned integer bands that each hold a tone: RGB and
+  # grey. Any other image (float, signed, or bands such as Lab chroma, HSV
+  # hue or CMYK ink) is curved in 16-bit RGB and converted back.
+  defp tone_encoded?(image) do
+    colorspace(image) in [:srgb, :rgb, :rgb16, :bw, :grey16, :multiband] and
+      band_format(image) in [{:u, 8}, {:u, 16}]
+  end
+
+  defp map_tone_curve(image, options) do
+    with {:ok, lut} <- tone_curve(image, options) do
+      Operation.maplut(image, lut)
     end
   end
 

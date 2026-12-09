@@ -48,6 +48,8 @@ This is the changelog for Image version 1.0.0 released on December 9th, 2026. Fo
 
 ### Fixed
 
+* `Image.apply_tone_curve/2` curves an image in a colour space other than RGB or grey in 16-bit sRGB and converts back, so Lab, LCh, scRGB and other float images no longer error and HSV and CMYK images are curved correctly.
+
 * `Image.local_contrast/2` equalizes Lab lightness only, so it works on images of any colour space and band format, keeps hue and chroma, and leaves the alpha band unchanged. It errored on all but 8-bit images, equalized alpha, and shifted colours towards grey.
 
 * `Image.tint/2` tints in sRGB and converts back, so a greyscale image is tinted instead of returning a pixel list, and CMYK, Lab, scRGB and other colour spaces no longer error.
