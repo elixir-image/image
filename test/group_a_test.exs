@@ -97,6 +97,63 @@ defmodule Image.GroupA.Test do
       assert (b >= min(b0, bf) and b <= max(b0, bf)) or abs(b - (b0 + bf) / 2) < 5
     end
 
+    test "tones an image in any colour space as it tones sRGB", %{hk: image} do
+      [r, g, b] = image |> Image.sepia!() |> Image.get_pixel!(500, 300)
+
+      for colorspace <- [:rgb16, :scrgb, :lab, :lch, :hsv, :xyz, :oklab, :oklch, :cmyk] do
+        converted = Image.to_colorspace!(image, colorspace)
+        assert {:ok, toned} = Image.sepia(converted)
+        assert Image.colorspace(toned) == colorspace
+
+        [r2, g2, b2] =
+          toned
+          |> Image.to_colorspace!(:srgb)
+          |> Image.get_pixel!(500, 300)
+
+        # CMYK goes through an ICC profile each way, so it is looser.
+        delta =
+          if colorspace == :cmyk do
+            12
+          else
+            3
+          end
+
+        assert_in_delta r, r2, delta, "#{colorspace}: red"
+        assert_in_delta g, g2, delta, "#{colorspace}: green"
+        assert_in_delta b, b2, delta, "#{colorspace}: blue"
+      end
+    end
+
+    test "returns a greyscale image in its own colour space", %{hk: image} do
+      for grey <- [:bw, :grey16] do
+        converted = Image.to_colorspace!(image, grey)
+
+        assert {:ok, toned} = Image.sepia(converted)
+        assert Image.colorspace(toned) == grey
+        assert Image.shape(toned) == Image.shape(converted)
+      end
+    end
+
+    test "keeps the alpha band of a greyscale image" do
+      image =
+        Image.new!(10, 10, color: [200, 150, 100, 200])
+        |> Image.to_colorspace!(:bw)
+
+      assert {:ok, toned} = Image.sepia(image)
+      assert Image.shape(toned) == {10, 10, 2}
+      assert [_, 200] = Image.get_pixel!(toned, 5, 5)
+    end
+
+    test "tones a one-band image labelled sRGB" do
+      # Image.new/3 labels a one-band image sRGB, so it is converted to
+      # three-band sRGB and toned.
+      image = Image.new!(10, 10, color: 128, bands: 1)
+
+      assert {:ok, toned} = Image.sepia(image)
+      assert [red, green, blue] = Image.get_pixel!(toned, 5, 5)
+      assert red > green and green > blue
+    end
+
     test "returns an error for out-of-range strengths", %{cat: image} do
       assert {:error, %Image.Error{reason: :invalid_argument, value: 1.5}} =
                Image.sepia(image, 1.5)

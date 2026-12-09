@@ -48,6 +48,8 @@ This is the changelog for Image version 1.0.0 released on December 9th, 2026. Fo
 
 ### Fixed
 
+* `Image.sepia/2` tones in sRGB and converts back, so greyscale and CMYK images no longer error and Lab, LCh, HSV, XYZ, OKLab and OKLCh images are toned correctly. Its result keeps the input's band format instead of becoming float.
+
 * `Image.saturation/2` and `Image.enhance/2` work on images with an alpha band, adjusting the colour and keeping the alpha; they returned a libvips `linear` error.
 
 * `Image.Video.seek/2` reports a non-integer offset as `:invalid_option` rather than `:frame_out_of_range`, both offsets as `{key, value}` and no offset as `:missing_option`. `Image.Video.stream!/2` raises with an atom reason.

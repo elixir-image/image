@@ -12649,8 +12649,11 @@ defmodule Image do
   @doc """
   Applies a sepia tone to an image.
 
-  Sepia is a single-pass per-pixel colour-matrix transform — no
-  colour-space conversion happens. Alpha bands are preserved.
+  Sepia is a per-pixel colour-matrix transform applied in sRGB.
+  An image in any other colour space is converted to sRGB,
+  toned and converted back, so a greyscale image stays
+  greyscale and keeps only the tone's change in lightness.
+  Alpha bands are preserved.
 
   ### Arguments
 
@@ -12686,10 +12689,12 @@ defmodule Image do
       when is_multiplier(strength) and strength <= 1.0 do
     matrix = blend_with_identity(@sepia_matrix, strength)
 
-    without_alpha_band(image, fn srgb ->
-      with {:ok, m} <- VipsImage.new_matrix_from_array(3, 3, matrix) do
-        Operation.recomb(srgb, m)
-      end
+    without_alpha_band(image, fn image ->
+      with_colorspace(image, :srgb, fn srgb ->
+        with {:ok, m} <- VipsImage.new_matrix_from_array(3, 3, matrix) do
+          Operation.recomb(srgb, m)
+        end
+      end)
     end)
   end
 
