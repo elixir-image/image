@@ -83,8 +83,9 @@ defmodule Image.MixProject do
       {:color, "~> 1.1"},
 
       # FFmpeg bindings, used by Image.Video for video frame
-      # extraction, seeking, and streaming.
-      {:xav, "~> 0.10", optional: true},
+      # extraction, seeking, and streaming. Releases before 0.12 do not
+      # build against FFmpeg 8.
+      {:xav, "~> 0.12", optional: true},
 
       # eVision OpenCV bindings. Use for
       # Image.to_evision/1 / Image.from_evision/1 interop helpers.
@@ -99,10 +100,9 @@ defmodule Image.MixProject do
       # color, a required dependency, needs Plug 1.15 or later.
       {:plug, "~> 1.15", optional: true},
 
-      # For streaming images via Req. Image.from_req_stream/2 needs
-      # Req.Response.Async (0.5.0), and before 0.5.11 a refused connection
-      # raises inside Req instead of returning an error.
-      {:req, "~> 0.5.11 or ~> 0.6", optional: true},
+      # For streaming images via Req. Releases before 0.6.1 carry
+      # EEF-CVE-2026-49755 (decompression bomb in auto-decoded bodies).
+      {:req, "~> 0.6 and >= 0.6.1", optional: true},
 
       # Kino for rendering in Livebook
       {:kino, "~> 0.13", optional: true},

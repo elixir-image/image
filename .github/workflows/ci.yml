@@ -150,9 +150,12 @@ jobs:
           _build
         # The row without optional dependencies keeps a build of its own,
         # because `--no-optional-deps` recompiles everything without them.
-        key: mix-${{ matrix.elixir }}-${{ matrix.otp }}-${{ matrix.no_optional_deps && 'no-optional-' || '' }}${{ hashFiles('mix.lock') }}
+        # Every key names its variant, so neither restore prefix matches the
+        # other's key: a `full` row must never restore a build compiled
+        # without the optional dependencies.
+        key: mix-${{ matrix.elixir }}-${{ matrix.otp }}-${{ matrix.no_optional_deps && 'no-optional' || 'full' }}-${{ hashFiles('mix.lock') }}
         restore-keys: |
-          mix-${{ matrix.elixir }}-${{ matrix.otp }}-${{ matrix.no_optional_deps && 'no-optional-' || '' }}
+          mix-${{ matrix.elixir }}-${{ matrix.otp }}-${{ matrix.no_optional_deps && 'no-optional' || 'full' }}-
 
     # vix loads its own precompiled libvips (VIX_COMPILATION_MODE above),
     # so no system libvips is built. The only native code compiled from
