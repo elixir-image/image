@@ -113,4 +113,22 @@ defmodule Image.Avatar.Test do
       assert {:error, _} = Image.avatar(Image.new!(100, 100, color: [10, 20, 30]), size: -1)
     end
   end
+
+  describe "Image.avatar/2 and avatar!/2 from a file path" do
+    test "avatar/2 with an image path" do
+      assert {:ok, %Vimage{} = avatar} = Image.avatar(image_path("Kip_small.jpg"))
+      assert Image.width(avatar) == Image.Options.Avatar.default_avatar_size()
+    end
+
+    test "avatar!/2 returns an image" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+      assert %Vimage{} = Image.avatar!(image)
+    end
+
+    test "avatar!/2 raises for a missing file" do
+      assert_raise Image.Error, fn ->
+        Image.avatar!("does/not/exist.jpg")
+      end
+    end
+  end
 end

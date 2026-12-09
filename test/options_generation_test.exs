@@ -321,6 +321,16 @@ defmodule Image.Options.Generation.Test do
     test "with an unknown option", %{image: image} do
       assert {:error, %Image.Error{}} = Image.meme(image, "Headline", subtitle: "nope")
     end
+
+    test "meme!/3 with transform: :capitalize" do
+      image = Image.open!(image_path("meme.jpg"))
+      assert %Vimage{} = Image.meme!(image, "hello world", transform: :capitalize)
+    end
+
+    test "meme!/3 with transform: :downcase" do
+      image = Image.open!(image_path("meme.jpg"))
+      assert %Vimage{} = Image.meme!(image, "HELLO WORLD", transform: :downcase)
+    end
   end
 
   describe "Image.Histogram.as_svg/2 options" do

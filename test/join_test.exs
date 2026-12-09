@@ -42,4 +42,21 @@ defmodule Image.Join.Test do
     # {:ok, _image} = Image.write(joined, validate_path)
     assert_images_equal(joined, validate_path)
   end
+
+  describe "join!/2" do
+    test "joins a list of images" do
+      image_1 = Image.new!(5, 5, color: :red)
+      image_2 = Image.new!(5, 5, color: :blue)
+      assert %Vix.Vips.Image{} = Image.join!([image_1, image_2])
+    end
+
+    test "raises on invalid options" do
+      image_1 = Image.new!(5, 5, color: :red)
+      image_2 = Image.new!(5, 5, color: :blue)
+
+      assert_raise Image.Error, fn ->
+        Image.join!([image_1, image_2], across: 0)
+      end
+    end
+  end
 end

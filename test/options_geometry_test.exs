@@ -696,6 +696,26 @@ defmodule Image.Options.Geometry.Test do
       assert {:ok, %Vix.Vips.Image{}} =
                Image.compose(base, [{overlay, x: nil, y: 1, x_baseline: :right}])
     end
+
+    test "numeric x with atom y" do
+      base = Image.new!(20, 20, color: :white)
+      overlay = Image.new!(5, 5, color: :red)
+      assert {:ok, %Vimage{}} = Image.compose(base, overlay, x: 2, y: :middle)
+    end
+
+    test "atom x with numeric y" do
+      base = Image.new!(20, 20, color: :white)
+      overlay = Image.new!(5, 5, color: :red)
+      assert {:ok, %Vimage{}} = Image.compose(base, overlay, x: :center, y: 2)
+    end
+
+    test "invalid offset atom returns an invalid option error" do
+      base = Image.new!(20, 20, color: :white)
+      overlay = Image.new!(5, 5, color: :red)
+
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:x, :bogus}}} =
+               Image.compose(base, overlay, x: :bogus, y: :bogus)
+    end
   end
 
   describe "Image.chroma_key/2 options" do

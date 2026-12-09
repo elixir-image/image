@@ -129,6 +129,25 @@ defmodule Image.Resize.Test do
       # Image.write!(resized, validate_path)
       assert_images_equal(resized, validate_path)
     end
+
+    test "with a WxH string" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+      thumb = Image.thumbnail!(image, "50x50")
+      assert Image.width(thumb) <= 50
+    end
+
+    test "with a single dimension string" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+      assert %Vix.Vips.Image{} = Image.thumbnail!(image, "50")
+    end
+
+    test "raises with invalid dimensions" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+
+      assert_raise Image.Error, fn ->
+        Image.thumbnail!(image, "notxnumbers")
+      end
+    end
   end
 
   describe "thumbnail!/3 bang contract" do

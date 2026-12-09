@@ -319,6 +319,11 @@ defmodule Image.CompositionCoverageTest do
         Image.chroma_key!(scene(), threshold: -1)
       end
     end
+
+    test "chroma_mask!/2 with default options" do
+      image = Image.open!(image_path("chroma_key/greenscreen.jpg"))
+      assert %Vimage{} = Image.chroma_mask!(image)
+    end
   end
 
   describe "Image.replace_color/2" do
@@ -354,6 +359,16 @@ defmodule Image.CompositionCoverageTest do
       assert_raise Image.Error, fn ->
         Image.replace_color!(scene(), color: :bogus_color)
       end
+    end
+
+    test "replace_color/1" do
+      image = Image.open!(image_path("chroma_key/greenscreen.jpg"))
+      assert {:ok, %Vimage{}} = Image.replace_color(image)
+    end
+
+    test "replace_color!/1" do
+      image = Image.open!(image_path("chroma_key/greenscreen.jpg"))
+      assert %Vimage{} = Image.replace_color!(image)
     end
   end
 
@@ -399,6 +414,11 @@ defmodule Image.CompositionCoverageTest do
       assert_raise Image.Error, fn ->
         Image.feather!(image)
       end
+    end
+
+    test "feather!/2 with default options" do
+      image = Image.open!(image_path("dice_transparent.png"))
+      assert %Vimage{} = Image.feather!(image)
     end
   end
 
@@ -488,6 +508,19 @@ defmodule Image.CompositionCoverageTest do
     test "if_then_else!/4 returns an image" do
       {:ok, mask} = Image.chroma_mask(scene(), color: :green)
       assert %Vimage{} = Image.if_then_else!(mask, :red, :blue)
+    end
+
+    test "returns an image on success" do
+      condition = Image.new!(4, 4, color: [255, 255, 255])
+      assert %Vimage{} = Image.if_then_else!(condition, :red, :blue)
+    end
+
+    test "raises on an invalid color" do
+      condition = Image.new!(4, 4, color: [255, 255, 255])
+
+      assert_raise Image.Error, fn ->
+        Image.if_then_else!(condition, :not_a_color_name, :blue)
+      end
     end
   end
 
