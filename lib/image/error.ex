@@ -46,7 +46,10 @@ defmodule Image.Error do
 
   A reason that is a binary is a libvips or eVision message. Those messages are
   not stable enough to match on, so let them fall through to a
-  catch-all clause.
+  catch-all clause. libvips also keeps one error buffer for the whole
+  process, so when operations fail at the same time on different threads
+  one failure's message can be empty or carry another's text. The error
+  is still returned, with its `:operation` set.
 
   ## Constructing
 
