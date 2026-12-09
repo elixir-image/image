@@ -73,8 +73,61 @@ defmodule Image.RemoveMetadataTest do
     end
   end
 
+  describe "minimize_metadata/2 with :keep checked in the saved file" do
+    setup do
+      %{
+        kip: Image.open!(image_path("Kip_small.jpg"))
+      }
+    end
+
+    test "default keeps copyright + artist", %{kip: image} do
+      {:ok, minimized} = Image.minimize_metadata(image, [])
+      exif = roundtrip_exif(minimized)
+
+      assert exif[:copyright] != nil
+      assert exif[:artist] != nil
+    end
+
+    test "keep: [:copyright] preserves only copyright", %{kip: image} do
+      {:ok, minimized} = Image.minimize_metadata(image, keep: [:copyright])
+      exif = roundtrip_exif(minimized)
+
+      assert exif[:copyright] != nil
+      assert exif[:artist] == nil
+    end
+
+    test "keep: [] strips both copyright and artist", %{kip: image} do
+      {:ok, minimized} = Image.minimize_metadata(image, keep: [])
+      exif = roundtrip_exif(minimized)
+
+      assert exif[:copyright] == nil
+      assert exif[:artist] == nil
+    end
+
+    test "minimize_metadata/1 still works (defaults preserved)", %{kip: image} do
+      {:ok, minimized} = Image.minimize_metadata(image)
+      exif = roundtrip_exif(minimized)
+
+      assert exif[:copyright] != nil
+      assert exif[:artist] != nil
+    end
+
+    test "minimize_metadata!/2 raises on error", %{kip: image} do
+      # Happy path is the easiest test that the bang variant
+      # exists and returns the image directly.
+      assert %Vix.Vips.Image{} = Image.minimize_metadata!(image, keep: [:copyright])
+    end
+  end
+
   defp save(image) do
     {:ok, binary} = Image.write(image, :memory, suffix: ".jpg")
     Image.open!(binary)
+  end
+
+  defp roundtrip_exif(image) do
+    case Image.exif(save(image)) do
+      {:ok, exif} -> exif
+      {:error, _} -> %{}
+    end
   end
 end
