@@ -12395,6 +12395,12 @@ defmodule Image do
   enhancing the definitions of edges in each region of an image,
   hence the name of the function.
 
+  Only lightness is adjusted, so colours keep their hue and chroma.
+  The image is converted to Lab, its lightness is equalized at 8-bit
+  precision and the image is converted back, so an image in any
+  colour space and band format can be adjusted. Alpha bands are
+  preserved.
+
   ### Arguments
 
   * `image` is any `t:Vix.Vips.Image.t/0`.
@@ -12403,7 +12409,7 @@ defmodule Image do
 
   ### Options
 
-  * :`window_size` is an integer indicating the size of
+  * `:window_size` is an integer indicating the size of
     the window (in pixels) into the image in which the contrast adjustment
     is calculated. The default is `3`.
 
@@ -12435,8 +12441,9 @@ defmodule Image do
 
   def local_contrast(%Vimage{} = image, options \\ []) do
     with {:ok, options} <- Options.LocalContrast.validate_options(options) do
-      window = options.window_size
-      Operation.hist_local(image, window, window, "max-slope": options.max_slope)
+      without_alpha_band(image, fn image ->
+        with_colorspace(image, :lab, &local_contrast_lightness(&1, options))
+      end)
     end
   end
 
@@ -12462,7 +12469,7 @@ defmodule Image do
 
   ### Options
 
-  * :`window_size` is an integer indicating the size of
+  * `:window_size` is an integer indicating the size of
     the window (in pixels) into the image in which the contrast adjustment
     is calculated. The default is `3`.
 
@@ -12496,6 +12503,25 @@ defmodule Image do
     case local_contrast(image, options) do
       {:ok, image} -> image
       {:error, reason} -> raise Image.Error, reason
+    end
+  end
+
+  # libvips' `hist_local` takes only 8-bit images and equalizes each band
+  # separately, so it is run on the Lab lightness scaled to 0..255 (rounded,
+  # since a cast truncates) and the result scaled back and rejoined with the
+  # untouched a and b bands. Equalizing R, G and B separately would shift
+  # colours towards grey.
+  defp local_contrast_lightness(lab, options) do
+    window = options.window_size
+
+    with {:ok, lightness} <- Operation.linear(lab[0], [255.0 / 100.0], [0.5]),
+         {:ok, lightness} <- Operation.cast(lightness, :VIPS_FORMAT_UCHAR),
+         {:ok, lightness} <-
+           Operation.hist_local(lightness, window, window, "max-slope": options.max_slope),
+         {:ok, lightness} <- Operation.linear(lightness, [100.0 / 255.0], [0.0]),
+         {:ok, chroma} <- Operation.extract_band(lab, 1, n: 2),
+         {:ok, joined} <- Operation.bandjoin([lightness, chroma]) do
+      Operation.copy(joined, interpretation: :VIPS_INTERPRETATION_LAB)
     end
   end
 

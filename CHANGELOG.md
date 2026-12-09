@@ -48,6 +48,8 @@ This is the changelog for Image version 1.0.0 released on December 9th, 2026. Fo
 
 ### Fixed
 
+* `Image.local_contrast/2` equalizes Lab lightness only, so it works on images of any colour space and band format, keeps hue and chroma, and leaves the alpha band unchanged. It errored on all but 8-bit images, equalized alpha, and shifted colours towards grey.
+
 * `Image.tint/2` tints in sRGB and converts back, so a greyscale image is tinted instead of returning a pixel list, and CMYK, Lab, scRGB and other colour spaces no longer error.
 
 * `Image.if_then_else/4` returns an `:invalid_argument` error for a condition that is not an image or a branch that is neither an image nor a colour, such as a `{color, opacity: o}` tuple, instead of raising `FunctionClauseError`.
