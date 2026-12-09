@@ -522,6 +522,27 @@ defmodule Image.CompositionCoverageTest do
         Image.if_then_else!(condition, :not_a_color_name, :blue)
       end
     end
+
+    test "returns an error, not a raise, for a branch that is neither an image nor a color" do
+      condition = Image.new!(4, 4, color: 255, bands: 1)
+      image = Image.new!(4, 4, color: :blue)
+      tuple = {:red, opacity: 0.5}
+
+      assert {:error,
+              %Image.Error{reason: :invalid_argument, operation: :if_then_else, value: ^tuple}} =
+               Image.if_then_else(condition, tuple, image)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, value: ^tuple}} =
+               Image.if_then_else(condition, image, tuple)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, value: ^tuple}} =
+               Image.if_then_else(condition, :red, tuple)
+    end
+
+    test "returns an error for a condition that is not an image" do
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :if_then_else, value: nil}} =
+               Image.if_then_else(nil, :red, :blue)
+    end
   end
 
   describe "Image.meme/3" do

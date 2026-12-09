@@ -2717,6 +2717,42 @@ defmodule Image do
     end
   end
 
+  def if_then_else(condition_image, if_image_or_color, else_image_or_color, _options) do
+    {:error, invalid_branch(condition_image, if_image_or_color, else_image_or_color)}
+  end
+
+  # The argument `if_then_else/4` cannot use: a condition that is not an
+  # image, or a branch that is neither an image nor a color.
+  defp invalid_branch(%Vimage{}, %Vimage{}, else_image_or_color) do
+    invalid_if_then_else_argument(:else_image_or_color, else_image_or_color)
+  end
+
+  defp invalid_branch(%Vimage{}, if_image_or_color, _else_image_or_color) do
+    invalid_if_then_else_argument(:if_image_or_color, if_image_or_color)
+  end
+
+  defp invalid_branch(condition_image, _if_image_or_color, _else_image_or_color) do
+    invalid_if_then_else_argument(:condition_image, condition_image)
+  end
+
+  defp invalid_if_then_else_argument(:condition_image, value) do
+    %Image.Error{
+      reason: :invalid_argument,
+      operation: :if_then_else,
+      value: value,
+      message: "Invalid condition image #{inspect(value, limit: 4)}. Must be an image"
+    }
+  end
+
+  defp invalid_if_then_else_argument(name, value) do
+    %Image.Error{
+      reason: :invalid_argument,
+      operation: :if_then_else,
+      value: value,
+      message: "Invalid #{name} #{inspect(value, limit: 4)}. Must be an image or a color"
+    }
+  end
+
   # The image whose interpretation and bands the two colors of
   # `if_then_else/4` are encoded for: the condition image, unless it is
   # a mask and a color is more than a number, when it is a 1x1 sRGB
@@ -12742,11 +12778,14 @@ defmodule Image do
   @doc """
   Applies a single-colour tint to an image.
 
-  The image is converted to greyscale and the resulting
-  luminance is multiplied by the supplied tint colour. White
-  source pixels become the tint colour, black source pixels
-  remain black, and intermediate luminances scale linearly.
-  Alpha bands are preserved unchanged.
+  The image's luminance is multiplied by the supplied tint
+  colour. White source pixels become the tint colour, black
+  source pixels remain black, and intermediate luminances scale
+  linearly. The tint is applied in sRGB: an image in any other
+  colour space is converted to sRGB, tinted and converted back,
+  so a greyscale image stays greyscale and keeps only the
+  tint's change in lightness. Alpha bands are preserved
+  unchanged.
 
   Useful for the imgix `monochrome=#hex` /
   ImageKit `e-monochrome` family of CDN options, where a
@@ -12756,9 +12795,10 @@ defmodule Image do
 
   * `image` is any `t:Vix.Vips.Image.t/0`.
 
-  * `color` is any value `Image.Pixel.to_pixel/3` accepts —
-    a hex string, a CSS named colour atom, an `[r, g, b]`
-    list (0–255), or any `Color.*` struct.
+  * `color` is any `t:Image.Pixel.t/0`, as `Image.Pixel.to_srgb/1`
+    accepts it: a hex string, a CSS named colour atom, an
+    `[r, g, b]` list (0–255), or any `Color.*` struct. An alpha in
+    the colour is ignored.
 
   ### Returns
 
@@ -12779,26 +12819,9 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
 
   def tint(%Vimage{} = image, color) do
-    with {:ok, [r, g, b | _]} <-
-           Image.Error.put_operation(Image.Pixel.to_pixel(image, color), :tint) do
-      # Build a 3x3 matrix where each output channel is the
-      # source luminance scaled by the corresponding tint
-      # channel: out_r = luma * r/255, etc. One libvips
-      # `recomb` pass replaces a `to_colorspace(:bw) →
-      # bandjoin → linear` chain that would produce a
-      # 3-band image with a stale B&W interpretation flag.
-      matrix = [
-        [@luma_r * r / 255, @luma_g * r / 255, @luma_b * r / 255],
-        [@luma_r * g / 255, @luma_g * g / 255, @luma_b * g / 255],
-        [@luma_r * b / 255, @luma_g * b / 255, @luma_b * b / 255]
-      ]
-
-      without_alpha_band(image, fn srgb ->
-        with {:ok, m} <- VipsImage.new_matrix_from_array(3, 3, matrix) do
-          Operation.recomb(srgb, m)
-        end
-      end)
-    end
+    without_alpha_band(image, fn image ->
+      with_colorspace(image, :srgb, &tint_srgb(&1, color))
+    end)
   end
 
   @doc """
@@ -12836,6 +12859,29 @@ defmodule Image do
       {:ok, image} -> image
       {:error, reason} -> raise Image.Error, reason
     end
+  end
+
+  # The colour is resolved to sRGB, so it is three channels in 0..255
+  # (and an alpha, which is ignored) whatever the source image's colour
+  # space. Each output channel is the source luminance scaled by the
+  # corresponding tint channel: out_r = luma * r/255, etc. One libvips
+  # `recomb` pass replaces a `to_colorspace(:bw) → bandjoin → linear`
+  # chain that would produce a 3-band image with a stale B&W
+  # interpretation flag.
+  defp tint_srgb(srgb, color) do
+    with {:ok, [r, g, b | _]} <-
+           Image.Error.put_operation(Image.Pixel.to_srgb(color), :tint),
+         {:ok, matrix} <- VipsImage.new_matrix_from_array(3, 3, tint_matrix(r, g, b)) do
+      Operation.recomb(srgb, matrix)
+    end
+  end
+
+  defp tint_matrix(r, g, b) do
+    [
+      [@luma_r * r / 255, @luma_g * r / 255, @luma_b * r / 255],
+      [@luma_r * g / 255, @luma_g * g / 255, @luma_b * g / 255],
+      [@luma_r * b / 255, @luma_g * b / 255, @luma_b * b / 255]
+    ]
   end
 
   @doc """

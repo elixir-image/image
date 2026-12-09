@@ -926,6 +926,66 @@ defmodule Image.AdjustmentsCoverageTest do
 
       assert_raise Image.Error, fn -> Image.tint!(image, "not a colour") end
     end
+
+    test "tints an image in any colour space as it tints sRGB", %{hk: image} do
+      [r, g, b] = image |> Image.tint!(:orange) |> Image.get_pixel!(500, 300)
+
+      for colorspace <- [:rgb16, :scrgb, :lab, :lch, :hsv, :xyz, :oklab, :oklch, :cmyk] do
+        converted = Image.to_colorspace!(image, colorspace)
+        assert {:ok, %Vimage{} = tinted} = Image.tint(converted, :orange)
+        assert Image.colorspace(tinted) == colorspace
+
+        [r2, g2, b2] =
+          tinted
+          |> Image.to_colorspace!(:srgb)
+          |> Image.get_pixel!(500, 300)
+
+        # CMYK goes through an ICC profile each way, which lifts the
+        # zero blue channel, so it is checked for the tint's order only.
+        if colorspace == :cmyk do
+          assert r2 > g2 and g2 > b2
+        else
+          assert_in_delta r, r2, 3, "#{colorspace}: red"
+          assert_in_delta g, g2, 3, "#{colorspace}: green"
+          assert_in_delta b, b2, 3, "#{colorspace}: blue"
+        end
+      end
+    end
+
+    test "returns a greyscale image as an image in its own colour space", %{hk: image} do
+      for grey <- [:bw, :grey16] do
+        converted = Image.to_colorspace!(image, grey)
+
+        assert {:ok, %Vimage{} = tinted} = Image.tint(converted, :orange)
+        assert Image.colorspace(tinted) == grey
+        assert Image.shape(tinted) == Image.shape(converted)
+      end
+    end
+
+    test "keeps the alpha band of a greyscale image" do
+      image =
+        Image.new!(10, 10, color: [200, 150, 100, 200])
+        |> Image.to_colorspace!(:bw)
+
+      assert {:ok, tinted} = Image.tint(image, :orange)
+      assert Image.shape(tinted) == {10, 10, 2}
+      assert [_, 200] = Image.get_pixel!(tinted, 5, 5)
+    end
+
+    test "tints a one-band image labelled sRGB" do
+      # Image.new/3 labels a one-band image sRGB, so it is converted to
+      # three-band sRGB and tinted.
+      image = Image.new!(10, 10, color: 128, bands: 1)
+
+      assert {:ok, tinted} = Image.tint(image, :orange)
+      assert [red, green, blue] = Image.get_pixel!(tinted, 5, 5)
+      assert red > green and green > blue
+    end
+
+    test "returns an invalid colour error naming the operation", %{hk: image} do
+      assert {:error, %Image.Error{reason: :invalid_color, operation: :tint}} =
+               Image.tint(image, "no-such-colour")
+    end
   end
 
   describe "fade/2 and fade!/2" do

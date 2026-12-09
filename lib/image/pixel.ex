@@ -48,12 +48,19 @@ defmodule Image.Pixel do
   alias Image.Vips.Operation
 
   @typedoc """
-  Anything that `to_pixel/3` knows how to turn into a pixel.
+  Anything that `to_pixel/3` and `to_srgb/1` know how to turn into a
+  pixel.
 
   This includes any input accepted by `Color.new/2` (a `Color.*`
   struct, a numeric list of length 3..5, a hex string, a CSS named
   color string or atom), plus `:none`, `:transparent` and
-  `:opaque`.
+  `:opaque`, and two shorthands for a uniform grey: an integer in
+  `0..255` and a float in `0.0..1.0`.
+
+  A `{color, opacity: opacity}` tuple is not a pixel color. It is a
+  background spec, `t:Image.BackgroundColor.spec/0`, which only
+  `:background` options accept. To set the alpha of a pixel, use the
+  `:opacity` option of `to_pixel/3`.
 
   """
   @type t ::
@@ -61,6 +68,8 @@ defmodule Image.Pixel do
           | [number()]
           | String.t()
           | atom()
+          | 0..255
+          | float()
 
   @typedoc """
   How opaque something should be, expressed relative to full
@@ -146,10 +155,12 @@ defmodule Image.Pixel do
   * `image` is the target `t:Vix.Vips.Image.t/0`. Its interpretation
     and band count determine the output shape and value range.
 
-  * `color` is anything `Color.new/2` accepts: a `Color.*` struct, a
-    list of 3/4/5 numbers, a hex string (`"#ff0000"`, `"#f80"`,
-    `"#ff000080"`), a CSS named color (`"rebeccapurple"`,
-    `:misty_rose`), or `:none`, `:transparent` or `:opaque`.
+  * `color` is any `t:t/0`: anything `Color.new/2` accepts (a
+    `Color.*` struct, a list of 3/4/5 numbers, a hex string
+    (`"#ff0000"`, `"#f80"`, `"#ff000080"`), a CSS named color
+    (`"rebeccapurple"`, `:misty_rose`)), `:none`, `:transparent` or
+    `:opaque`, or a grey as an integer in `0..255` or a float in
+    `0.0..1.0`.
 
   * `options` is a keyword list — see below.
 
@@ -525,8 +536,9 @@ defmodule Image.Pixel do
 
   ### Arguments
 
-  * `color` is anything `Color.new/2` accepts, plus `:none`,
-    `:transparent` and `:opaque`.
+  * `color` is any `t:t/0`: anything `Color.new/2` accepts, plus
+    `:none`, `:transparent` and `:opaque`, and a grey as an integer
+    in `0..255` or a float in `0.0..1.0`.
 
   ### Returns
 
@@ -546,6 +558,9 @@ defmodule Image.Pixel do
 
       iex> Image.Pixel.to_srgb(%Color.Lab{l: 53.24, a: 80.09, b: 67.20})
       {:ok, [255, 0, 0]}
+
+      iex> Image.Pixel.to_srgb(128)
+      {:ok, [128, 128, 128]}
 
   """
   @spec to_srgb(color :: t()) :: {:ok, [0..255]} | {:error, Image.Error.t()}
@@ -574,8 +589,9 @@ defmodule Image.Pixel do
 
   ### Arguments
 
-  * `color` is anything `Color.new/2` accepts, plus `:none`,
-    `:transparent` and `:opaque`.
+  * `color` is any `t:t/0`: anything `Color.new/2` accepts, plus
+    `:none`, `:transparent` and `:opaque`, and a grey as an integer
+    in `0..255` or a float in `0.0..1.0`.
 
   ### Returns
 
