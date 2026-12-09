@@ -117,7 +117,7 @@ defmodule Image.Options.Open do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> Image.Options.Open.validate_options([])
       {:ok, [access: :VIPS_ACCESS_RANDOM]}

@@ -60,7 +60,7 @@ defmodule Image.Options.ToneCurve do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, options} = Image.Options.ToneCurve.validate_options([])
       iex> options.black_point

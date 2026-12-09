@@ -36,7 +36,7 @@ defmodule Image.Options.LinearGradient do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, options} = Image.Options.LinearGradient.validate_options([])
       iex> options.angle

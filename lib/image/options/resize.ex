@@ -32,7 +32,7 @@ defmodule Image.Options.Resize do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> Image.Options.Resize.validate_options([])
       {:ok, []}

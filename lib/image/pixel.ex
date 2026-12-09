@@ -499,7 +499,7 @@ defmodule Image.Pixel do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: [0, 0, 0, 255])
       iex> Image.Pixel.put_alpha!([255, 0, 0, 255], image, 0.5)
@@ -673,7 +673,7 @@ defmodule Image.Pixel do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: :black)
       iex> Image.Pixel.alpha_for!(image, :opaque)
@@ -743,7 +743,7 @@ defmodule Image.Pixel do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> Image.Pixel.opacity_fraction!(:transparent)
       0.0

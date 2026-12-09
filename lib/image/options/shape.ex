@@ -41,7 +41,7 @@ defmodule Image.Options.Shape do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> Image.Options.Shape.validate_options([width: 10], [])
       {:ok, %{width: 10}}

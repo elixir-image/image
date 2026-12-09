@@ -72,7 +72,7 @@ defmodule Image.Options.Text do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, options} = Image.Options.Text.validate_options([])
       iex> options.font

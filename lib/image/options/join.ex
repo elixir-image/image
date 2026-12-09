@@ -73,7 +73,7 @@ defmodule Image.Options.Join do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> {:ok, options} = Image.Options.Join.validate_options(image, [])

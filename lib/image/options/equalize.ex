@@ -26,7 +26,7 @@ defmodule Image.Options.Equalize do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, options} = Image.Options.Equalize.validate_options([])
       iex> options.bands

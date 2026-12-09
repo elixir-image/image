@@ -100,7 +100,7 @@ defmodule Image.Options.Affine do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> {:ok, options} = Image.Options.Affine.validate_options(image, [])

@@ -44,7 +44,7 @@ This is the changelog for Image version 1.0.0 released on December 8th, 2026. Fo
 
 * Dependency floors are raised to the lowest versions the suite passes on, now tested in CI: `req` 0.5.11, `plug` 1.15, `nx` 0.12.1 and `phoenix_html` 2.14. The unused optional `rustler` dependency is removed.
 
-* `Image.warp_perspective/4`, `Image.straighten_perspective/3`, `Image.transform_matrix/3` and `Image.distort/3` no longer need `Nx` and are always available. The perspective transform is solved in Elixir.
+* `Image.warp_perspective/4`, `Image.straighten_perspective/3`, `Image.transform_matrix/3` and `Image.distort/4` no longer need `Nx` and are always available. The perspective transform is solved in Elixir.
 
 ### Fixed
 

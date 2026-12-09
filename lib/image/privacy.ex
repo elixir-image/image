@@ -273,7 +273,7 @@ defmodule Image.Privacy do
     `pages: :all`. Rewrite a file only when `scan/1` has findings to
     remove, and choose the `:quality` deliberately when you do.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.open!("./test/support/images/gain_map.jpg")
       iex> {:ok, findings} = Image.Privacy.scan(image)

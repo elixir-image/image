@@ -38,7 +38,7 @@ defmodule Image.Options.Sharpen do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, options} = Image.Options.Sharpen.validate_options([])
       iex> options.sigma

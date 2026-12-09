@@ -158,6 +158,30 @@ defmodule Image.Palette.Test do
     end
   end
 
+  describe "Image.ColorHistogram conversions with invalid input" do
+    # A value of the wrong type is rejected at the function head, as for
+    # every other function, rather than failing inside the arithmetic.
+
+    # The invalid values come from `Enum.random/1` so that the compiler's
+    # type checker does not warn about a call it can prove is wrong.
+
+    test "a non-numeric channel is rejected" do
+      color = Enum.random([{:a, 1, 2}])
+
+      assert_raise FunctionClauseError, fn -> Image.ColorHistogram.to_oklab(color) end
+      assert_raise FunctionClauseError, fn -> Image.ColorHistogram.to_srgb(color) end
+      assert_raise FunctionClauseError, fn -> Image.ColorHistogram.to_srgb_color(color) end
+    end
+
+    test "a bin index outside the bins is rejected" do
+      for index <- [-1, 32_768, Enum.random([:a])] do
+        assert_raise FunctionClauseError, fn -> Image.ColorHistogram.bin_centre(index) end
+      end
+
+      assert {251.5, 251.5, 251.5} = Image.ColorHistogram.bin_centre(32_767)
+    end
+  end
+
   describe "a truncated image" do
     # libvips reports a truncated JPEG opened with fail_on: :truncated
     # only when the pixels are read, so the error comes from the

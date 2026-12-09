@@ -157,7 +157,7 @@ defmodule Image.Draw do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :white)
       iex> with_dot = Image.Draw.point!(image, 5, 5, color: :red)
@@ -378,7 +378,7 @@ defmodule Image.Draw do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(20, 20, color: :white)
       iex> with_rect = Image.Draw.rect!(image, 4, 4, 10, 10, color: :blue)
@@ -462,7 +462,7 @@ defmodule Image.Draw do
 
   * or `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(20, 20, color: :white)
       iex> {:ok, with_circle} = Image.Draw.circle(image, 10, 10, 5, color: :red)
@@ -584,7 +584,7 @@ defmodule Image.Draw do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(20, 20, color: :white)
       iex> with_circle = Image.Draw.circle!(image, 10, 10, 5, color: :red)
@@ -652,7 +652,7 @@ defmodule Image.Draw do
 
   * or `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(20, 20, color: :white)
       iex> {:ok, with_line} = Image.Draw.line(image, 0, 0, 19, 19, color: :red)
@@ -745,7 +745,7 @@ defmodule Image.Draw do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(20, 20, color: :white)
       iex> with_line = Image.Draw.line!(image, 0, 0, 19, 19, color: :red)
@@ -818,7 +818,7 @@ defmodule Image.Draw do
 
   * or `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> base = Image.new!(20, 20, color: :white)
       iex> sub_image = Image.new!(5, 5, color: :red)
@@ -920,7 +920,7 @@ defmodule Image.Draw do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> base = Image.new!(20, 20, color: :white)
       iex> sub_image = Image.new!(5, 5, color: :red)
@@ -1001,7 +1001,7 @@ defmodule Image.Draw do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :white)
       iex> {:ok, {flooded, box}} = Image.Draw.flood(image, 0, 0, color: :green, equal: true)
@@ -1098,7 +1098,7 @@ defmodule Image.Draw do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :white)
       iex> flooded = Image.Draw.flood!(image, 0, 0, color: :green, equal: true)
@@ -1165,7 +1165,7 @@ defmodule Image.Draw do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> base = Image.new!(20, 20, color: :white)
       iex> mask = Image.new!(5, 5, color: 255, bands: 1)
@@ -1237,8 +1237,11 @@ defmodule Image.Draw do
 
   * `height` is the height in pixels of the area to smudge.
 
-  * `options` is a keyword list of options. There are currently
-    no options.
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * There are currently no options.
 
   ### Returns
 
@@ -1246,7 +1249,7 @@ defmodule Image.Draw do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(20, 20, color: :white)
       iex> {:ok, smudged} = Image.Draw.smudge(image, 2, 2, 5, 5)

@@ -41,7 +41,7 @@ defmodule Image.Options.Vignette do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, options} = Image.Options.Vignette.validate_options([])
       iex> options.k1

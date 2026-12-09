@@ -71,7 +71,7 @@ defmodule Image.Options.Embed do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> {:ok, options} = Image.Options.Embed.validate_options(image, 20, 20, [])

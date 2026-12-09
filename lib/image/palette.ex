@@ -111,7 +111,7 @@ defmodule Image.Palette do
   * `{:error, %Image.Error{}}` when an option is invalid, the image
     has no opaque pixels or it cannot be converted to sRGB.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, image} = Image.open("./test/support/images/Hong-Kong-2015-07-1998.jpg")
       iex> {:ok, palette} = Image.Palette.extract(image)
@@ -157,7 +157,7 @@ defmodule Image.Palette do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.open!("./test/support/images/Hong-Kong-2015-07-1998.jpg")
       iex> palette = Image.Palette.extract!(image)

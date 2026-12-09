@@ -34,7 +34,7 @@ defmodule Image.Options.Avatar do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, options} = Image.Options.Avatar.validate_options(size: 100)
       iex> Keyword.fetch!(options, :size)

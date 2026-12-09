@@ -179,7 +179,7 @@ defmodule Image.GainMap do
 
   * `{:ok, nil}` if `image` has no gain map.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.open!("./test/support/images/gain_map.jpg")
       iex> {:ok, info} = Image.GainMap.info(image)
@@ -246,7 +246,7 @@ defmodule Image.GainMap do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.open!("./test/support/images/gain_map.jpg")
       iex> {:ok, sdr} = Image.GainMap.remove(image)
@@ -304,7 +304,7 @@ defmodule Image.GainMap do
 
   * `{:error, reason}`, including when libvips was built without libuhdr.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.open!("./test/support/images/gain_map.jpg")
       iex> {:ok, hdr} = Image.GainMap.apply(image)

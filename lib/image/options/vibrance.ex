@@ -34,7 +34,7 @@ defmodule Image.Options.Vibrance do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, options} = Image.Options.Vibrance.validate_options([])
       iex> options.threshold

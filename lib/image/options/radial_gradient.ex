@@ -77,7 +77,7 @@ defmodule Image.Options.RadialGradient do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, options} = Image.Options.RadialGradient.validate_options([])
       iex> options.radius

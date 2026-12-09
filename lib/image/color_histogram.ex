@@ -62,7 +62,7 @@ defmodule Image.ColorHistogram do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(4, 4, color: [255, 0, 0])
       iex> {:ok, %{bins: [{index, {l, _a, _b}, 16}], pixels: 16}} =
@@ -95,7 +95,7 @@ defmodule Image.ColorHistogram do
 
   * a list of `{{l, a, b}, weight}` tuples.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: [255, 255, 255])
       iex> {:ok, histogram} = Image.ColorHistogram.from_image(image)
@@ -133,7 +133,7 @@ defmodule Image.ColorHistogram do
   * `{:error, %Image.Error{}}` whose `:reason` is the reason
     `Color.Palette.KMeans.fit/3` returned.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: [0, 0, 0])
       iex> {:ok, histogram} = Image.ColorHistogram.from_image(image)
@@ -174,7 +174,7 @@ defmodule Image.ColorHistogram do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: [0, 0, 255])
       iex> {:ok, index} = Image.ColorHistogram.index_image(image)
@@ -196,7 +196,7 @@ defmodule Image.ColorHistogram do
 
   * the number of bins as a positive integer.
 
-  ### Examples
+  ### Example
 
       iex> Image.ColorHistogram.bin_count()
       32768
@@ -218,14 +218,14 @@ defmodule Image.ColorHistogram do
 
   * an `{r, g, b}` tuple of numbers from 0 to 255.
 
-  ### Examples
+  ### Example
 
       iex> Image.ColorHistogram.bin_centre(0)
       {3.5, 3.5, 3.5}
 
   """
   @spec bin_centre(non_neg_integer()) :: {float(), float(), float()}
-  def bin_centre(index) do
+  def bin_centre(index) when is_integer(index) and index >= 0 and index < @bin_count do
     mask = @levels - 1
     width = 1 <<< @shift
     half = (width - 1) / 2
@@ -245,7 +245,7 @@ defmodule Image.ColorHistogram do
 
   * an `{l, a, b}` Oklab tuple.
 
-  ### Examples
+  ### Example
 
       iex> {l, a, b} = Image.ColorHistogram.to_oklab({255, 0, 0})
       iex> {Float.round(l, 3), Float.round(a, 3), Float.round(b, 3)}
@@ -253,7 +253,7 @@ defmodule Image.ColorHistogram do
 
   """
   @spec to_oklab({number(), number(), number()}) :: oklab()
-  def to_oklab({r, g, b}) do
+  def to_oklab({r, g, b}) when is_number(r) and is_number(g) and is_number(b) do
     srgb = %Color.SRGB{r: r / 255, g: g / 255, b: b / 255}
 
     # Both conversions are arithmetic on the struct's numbers and always
@@ -275,14 +275,14 @@ defmodule Image.ColorHistogram do
 
   * an `[r, g, b]` list of integers from 0 to 255.
 
-  ### Examples
+  ### Example
 
       iex> Image.ColorHistogram.to_srgb({1.0, 0.0, 0.0})
       [255, 255, 255]
 
   """
   @spec to_srgb(oklab()) :: [0..255]
-  def to_srgb(oklab) do
+  def to_srgb({l, a, b} = oklab) when is_number(l) and is_number(a) and is_number(b) do
     oklab
     |> to_srgb_color()
     |> Color.SRGB.scale255()
@@ -303,7 +303,7 @@ defmodule Image.ColorHistogram do
   * a `t:Color.SRGB.t/0`. A colour that cannot be gamut mapped is
     returned as mid grey.
 
-  ### Examples
+  ### Example
 
       iex> %Color.SRGB{r: r} = Image.ColorHistogram.to_srgb_color({1.0, 0.0, 0.0})
       iex> Float.round(r, 3)
@@ -311,7 +311,7 @@ defmodule Image.ColorHistogram do
 
   """
   @spec to_srgb_color(oklab()) :: Color.SRGB.t()
-  def to_srgb_color({l, a, b}) do
+  def to_srgb_color({l, a, b}) when is_number(l) and is_number(a) and is_number(b) do
     case Color.Gamut.to_gamut(%Color.Oklab{l: l, a: a, b: b}, :SRGB) do
       {:ok, %Color.SRGB{} = srgb} -> srgb
       _other -> %Color.SRGB{r: 0.5, g: 0.5, b: 0.5}

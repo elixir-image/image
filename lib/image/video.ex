@@ -195,9 +195,12 @@ if Image.xav_configured?() do
 
       * a device path string interpreted by FFmpeg directly.
 
-    * `options` is a keyword list. Currently no options are
-      defined; the `:backend` option supported by previous
-      releases has been removed.
+    * `options` is a keyword list of options.
+
+    ### Options
+
+    * There are currently no options. The `:backend` option
+      supported by previous releases has been removed.
 
     ### Returns
 
@@ -234,6 +237,17 @@ if Image.xav_configured?() do
     Opens a video for frame extraction, raising on error.
 
     See `open/2`.
+
+    ### Arguments
+
+    * `source` is a file path or URL accepted by FFmpeg,
+      `:default_camera`, or a camera index as a non-negative integer.
+
+    ### Returns
+
+    * a `t:Image.Video.t/0`, or
+
+    * raises an exception.
 
     ### Example
 
@@ -323,6 +337,16 @@ if Image.xav_configured?() do
 
     See `close/1`.
 
+    ### Arguments
+
+    * `video` is any `t:Image.Video.t/0` returned from `open/2`.
+
+    ### Returns
+
+    * the closed `t:Image.Video.t/0`, whose `:reader` is `nil`, or
+
+    * raises an exception.
+
     ### Example
 
         iex> video = Image.Video.open!("./test/support/video/video_sample.mp4")
@@ -332,7 +356,7 @@ if Image.xav_configured?() do
 
     """
     @doc subject: "Load and save"
-    @spec close!(t()) :: t()
+    @spec close!(t()) :: t() | no_return()
     def close!(%__MODULE__{} = video) do
       closed(video)
     end
@@ -371,12 +395,16 @@ if Image.xav_configured?() do
     ### Returns
 
     * A `Stream` that produces `t:Vix.Vips.Image.t/0` images
-      lazily as enumerated.
+      lazily as enumerated, or
+
+    * raises an exception for a closed video or an invalid option.
 
     ### Example
 
         iex> video = Image.Video.open!("./test/support/video/video_sample.mp4")
-        iex> video |> Image.Video.stream!(start: 0, finish: 2) |> Enum.count()
+        iex> video
+        ...> |> Image.Video.stream!(start: 0, finish: 2)
+        ...> |> Enum.count()
         3
 
     """
@@ -501,12 +529,17 @@ if Image.xav_configured?() do
 
     * `video` is any `t:Image.Video.t/0` returned from `open/2`.
 
-    * `options` is a keyword list with **exactly one** of:
+    * `options` is a keyword list of options.
 
-      * `frame: non_neg_integer()` — seek to a frame offset.
+    ### Options
 
-      * `millisecond: non_neg_integer()` — seek to a millisecond
-        offset.
+    Exactly one of these options is required:
+
+    * `:frame` is the non-negative integer frame offset to
+      seek to.
+
+    * `:millisecond` is the non-negative integer millisecond
+      offset to seek to.
 
     ### Returns
 
@@ -627,6 +660,22 @@ if Image.xav_configured?() do
     Seeks the video head to a frame or millisecond offset,
     raising on error. See `seek/2`.
 
+    ### Arguments
+
+    * `video` is any `t:Image.Video.t/0` returned from `open/2`.
+
+    * `options` is a keyword list of options.
+
+    ### Options
+
+    * The options are those of `seek/2`.
+
+    ### Returns
+
+    * the `t:Image.Video.t/0` positioned at the offset, or
+
+    * raises an exception.
+
     ### Example
 
         iex> video = Image.Video.open!("./test/support/video/video_sample.mp4")
@@ -692,7 +741,18 @@ if Image.xav_configured?() do
 
     * `video` is any `t:Image.Video.t/0` returned from `open/2`.
 
-    * `options` is `[]`, `[frame: n]`, or `[millisecond: n]`.
+    * `options` is a keyword list of options.
+
+    ### Options
+
+    With no options, the next frame is read. Otherwise give
+    exactly one of:
+
+    * `:frame` is the non-negative integer frame offset to
+      seek to before reading the frame.
+
+    * `:millisecond` is the non-negative integer millisecond
+      offset to seek to before reading the frame.
 
     ### Returns
 
@@ -748,6 +808,22 @@ if Image.xav_configured?() do
     Reads a single frame from a video as an
     `t:Vix.Vips.Image.t/0`, raising on error. See
     `image_from_video/2`.
+
+    ### Arguments
+
+    * `video` is any `t:Image.Video.t/0` returned from `open/2`.
+
+    * `options` is a keyword list of options.
+
+    ### Options
+
+    * The options are those of `image_from_video/2`.
+
+    ### Returns
+
+    * the frame as a `t:Vix.Vips.Image.t/0`, or
+
+    * raises an exception.
 
     ### Example
 

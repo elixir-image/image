@@ -64,7 +64,7 @@ defmodule Image.Options.New do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, options} = Image.Options.New.validate_options([])
       iex> options.bands

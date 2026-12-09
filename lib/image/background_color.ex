@@ -43,7 +43,7 @@ defmodule Image.BackgroundColor do
 
   * `{:error, t:Image.Error.t/0}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(3, 3, color: :red)
       iex> Image.BackgroundColor.resolve(image, :average)

@@ -121,7 +121,7 @@ defmodule Image.Options.Draw do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> {:ok, options} = Image.Options.Draw.validate_options(image, :circle, fill: false)

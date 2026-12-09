@@ -345,7 +345,7 @@ defmodule Image.Social do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(1500, 1500, color: :blue)
       iex> resized = Image.Social.resize!(image, :x, usage: :profile)

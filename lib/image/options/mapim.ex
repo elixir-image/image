@@ -100,7 +100,7 @@ defmodule Image.Options.Mapim do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> {:ok, options} = Image.Options.Mapim.validate_options(image, [])

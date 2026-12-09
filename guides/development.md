@@ -113,7 +113,7 @@ Run with `--include s3` and no server, or without the credentials exported, and 
 
 Every image the tests need is committed, so a clone is all you need and there is nothing to download.
 
-* **`test/support/images`** — the source images tests read, around 24MB across 39 files.
+* **`test/support/images`** — the source images tests read, around 25MB across 43 files.
 
 * **`test/support/validate`** — the reference images that output is compared against, 88 files.
 

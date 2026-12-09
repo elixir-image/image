@@ -87,7 +87,7 @@ defmodule Image.Options.Crop do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> Image.Options.Crop.validate_options([])
       {:ok, []}

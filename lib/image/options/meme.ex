@@ -50,7 +50,7 @@ defmodule Image.Options.Meme do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(300, 300, color: :red)
       iex> {:ok, options} = Image.Options.Meme.validate_options(image, [])

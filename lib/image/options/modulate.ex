@@ -38,7 +38,7 @@ defmodule Image.Options.Modulate do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, options} = Image.Options.Modulate.validate_options([])
       iex> options.hue

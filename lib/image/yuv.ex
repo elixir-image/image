@@ -158,7 +158,7 @@ defmodule Image.YUV do
 
   * a list of encoding atoms.
 
-  ### Examples
+  ### Example
 
       iex> Image.YUV.valid_encodings()
       [:C444, :C422, :C420]
@@ -177,7 +177,7 @@ defmodule Image.YUV do
 
   * a list of colorspace atoms.
 
-  ### Examples
+  ### Example
 
       iex> Image.YUV.valid_colorspaces()
       [:bt601, :bt709]
@@ -197,7 +197,7 @@ defmodule Image.YUV do
 
   * a list of range atoms.
 
-  ### Examples
+  ### Example
 
       iex> Image.YUV.valid_ranges()
       [:limited, :full]
@@ -244,7 +244,7 @@ defmodule Image.YUV do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(8, 8, color: :green)
       iex> path = Path.join(System.tmp_dir!(), "yuv_new_from_file_doctest.yuv")
@@ -317,7 +317,7 @@ defmodule Image.YUV do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> binary = :binary.copy(<<128>>, 3 * 8 * 8)
       iex> {:ok, image} = Image.YUV.new_from_binary(binary, 8, 8, :C444)
@@ -373,7 +373,7 @@ defmodule Image.YUV do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(8, 8, color: :green)
       iex> path = Path.join(System.tmp_dir!(), "yuv_write_to_file_doctest.yuv")
@@ -432,7 +432,7 @@ defmodule Image.YUV do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(8, 8, color: :green)
       iex> {:ok, binary} = Image.YUV.write_to_binary(image, :C420)
@@ -479,7 +479,7 @@ defmodule Image.YUV do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> yuv_image = Image.new!(8, 8, color: [128, 128, 128])
       iex> {:ok, rgb_image} = Image.YUV.to_rgb(yuv_image, :bt601)
@@ -532,7 +532,7 @@ defmodule Image.YUV do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> y = :binary.copy(<<235>>, 64)
       iex> u = :binary.copy(<<128>>, 64)
@@ -612,7 +612,7 @@ defmodule Image.YUV do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(8, 8, color: :red)
       iex> {:ok, [y, u, v]} = Image.YUV.to_yuv(image, :C420)
@@ -667,7 +667,7 @@ defmodule Image.YUV do
 
   * `{:error, Image.error()}`.
 
-  ### Examples
+  ### Example
 
       iex> yuv_image = Image.new!(8, 8, color: [128, 128, 128])
       iex> {:ok, [y, u, v]} = Image.YUV.encode(yuv_image, :C422)

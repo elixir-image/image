@@ -116,7 +116,7 @@ defmodule Image.Math do
 
   * a number when `a` is a number.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -154,7 +154,7 @@ defmodule Image.Math do
 
   * a number when both are numbers.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -187,7 +187,7 @@ defmodule Image.Math do
 
   * a number when both are numbers.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -220,7 +220,7 @@ defmodule Image.Math do
 
   * a number when both are numbers.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -253,7 +253,7 @@ defmodule Image.Math do
 
   * a number when both are numbers.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -285,7 +285,7 @@ defmodule Image.Math do
 
   * a number when both are numbers.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -320,7 +320,7 @@ defmodule Image.Math do
 
   * a boolean when neither is.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -355,7 +355,7 @@ defmodule Image.Math do
 
   * a boolean when neither is.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -390,7 +390,7 @@ defmodule Image.Math do
 
   * a boolean when neither is.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -425,7 +425,7 @@ defmodule Image.Math do
 
   * a boolean when neither is.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -460,7 +460,7 @@ defmodule Image.Math do
 
   * a boolean when neither is.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -495,7 +495,7 @@ defmodule Image.Math do
 
   * a boolean when neither is.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -526,7 +526,7 @@ defmodule Image.Math do
 
   * an integer when neither is.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -557,7 +557,7 @@ defmodule Image.Math do
 
   * an integer when neither is.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -597,7 +597,7 @@ defmodule Image.Math do
 
   * an integer when neither is.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -629,7 +629,7 @@ defmodule Image.Math do
 
   * an integer when neither is.
 
-  ### Examples
+  ### Example
 
       iex> use Image.Math
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
@@ -738,7 +738,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
       iex> Image.Math.max(image)
@@ -772,7 +772,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
       iex> Image.Math.min(image)
@@ -1208,7 +1208,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
       iex> {:ok, result} = Image.Math.less_than(image, 20)
@@ -1259,7 +1259,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
       iex> {:ok, result} = Image.Math.less_than_or_equal(image, 20)
@@ -1310,7 +1310,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
       iex> {:ok, result} = Image.Math.greater_than(image, 20)
@@ -1361,7 +1361,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
       iex> {:ok, result} = Image.Math.greater_than_or_equal(image, 20)
@@ -1412,7 +1412,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
       iex> {:ok, result} = Image.Math.equal(image, [10, 0, 30])
@@ -1463,7 +1463,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
       iex> {:ok, result} = Image.Math.not_equal(image, [10, 0, 30])
@@ -1920,7 +1920,7 @@ defmodule Image.Math do
 
   * a float for a number.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(1, 1, color: [0, 1, 2])
       iex> Enum.map(Image.get_pixel!(Image.Math.exp!(image), 0, 0), &Float.round(&1, 3))
@@ -1973,7 +1973,7 @@ defmodule Image.Math do
 
   * the maximum as a float.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
       iex> Image.Math.max!(image)
@@ -1997,7 +1997,7 @@ defmodule Image.Math do
 
   * the minimum as a float.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(2, 2, color: [10, 20, 30])
       iex> Image.Math.min!(image)
@@ -2125,7 +2125,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image_1 = Image.new!(2, 2, color: [10, 20, 30])
       iex> image_2 = Image.new!(2, 2, color: [1, 2, 3])
@@ -2198,7 +2198,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image_1 = Image.new!(2, 2, color: [10, 20, 30])
       iex> image_2 = Image.new!(2, 2, color: [1, 2, 3])
@@ -2271,7 +2271,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image_1 = Image.new!(2, 2, color: [10, 20, 30])
       iex> image_2 = Image.new!(2, 2, color: [1, 2, 3])
@@ -2344,7 +2344,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image_1 = Image.new!(2, 2, color: [10, 20, 30])
       iex> image_2 = Image.new!(2, 2, color: [1, 2, 3])
@@ -2417,7 +2417,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image_1 = Image.new!(2, 2, color: [10, 20, 30])
       iex> image_2 = Image.new!(2, 2, color: [1, 2, 3])
@@ -2496,7 +2496,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, image} = Vix.Vips.Image.new_from_list([[1, 2], [3, 4]])
       iex> {:ok, {maximum, x_max, y_max, _coordinates}} = Image.Math.top_n(image, 2)
@@ -2547,7 +2547,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, image} = Vix.Vips.Image.new_from_list([[1, 2], [3, 4]])
       iex> {:ok, {minimum, x_min, y_min, _coordinates}} = Image.Math.bottom_n(image, 2)
@@ -2674,7 +2674,7 @@ defmodule Image.Math do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, image} = Vix.Vips.Image.new_from_list([[1, 2], [3, 4]])
       iex> Image.Math.minpos(image, 2)

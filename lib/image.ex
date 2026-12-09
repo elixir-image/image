@@ -1499,8 +1499,11 @@ defmodule Image do
   * `binary` is a binary representation of a formatted image
     including `.jpg`, `.png`, `.webp` and `.svg` binary data.
 
-  * `options` is a keyword list of options. See `Image.open/2`
-    for the list of applicable options.
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * The options are those of `Image.open/2`.
 
   > #### Note {: .info}
   >
@@ -1562,8 +1565,11 @@ defmodule Image do
 
   * `binary` is a binary representation of a formatted image.
 
-  * `options` is a keyword list of options. See `Image.open/2`
-    for the list of applicable options.
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * The options are those of `Image.open/2`.
 
   ### Returns
 
@@ -1614,8 +1620,12 @@ defmodule Image do
 
       * `:format` which is the image band format which must be `:rgb` or `:png`.
 
-    * `options` is a keyword list of options that is passed to `Image.open/2`
-      in the case of a `:png` image.
+    * `options` is a keyword list of options.
+
+    ### Options
+
+    * The options are those of `Image.open/2`. They apply only to a
+      `:png` image, which is opened with `Image.open/2`.
 
     ### Notes
 
@@ -1692,8 +1702,12 @@ defmodule Image do
 
     ### Options
 
-    * `options` is a keyword list of options that is passed to `Image.open/2`
-      in the case of a `:png` image.
+    * `options` is a keyword list of options.
+
+    ### Options
+
+    * The options are those of `Image.open/2`. They apply only to a
+      `:png` image, which is opened with `Image.open/2`.
 
     ### Notes
 
@@ -1955,7 +1969,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(5, 5, color: :red)
       iex> {:ok, binary} = Image.write(image, :memory, suffix: ".png")
@@ -2325,7 +2339,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(5, 5, color: :red)
       iex> binary = Image.write!(image, :memory, suffix: ".png")
@@ -2433,7 +2447,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(40, 20, color: :blue)
       iex> ico = Image.to_ico!(image, sizes: [16])
@@ -3494,7 +3508,7 @@ defmodule Image do
   For screen output sharpening the default options are recommended.
   Adjust `:sigma` for other output devices as required.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.open!("./test/support/images/Kip_small.jpg")
       iex> {:ok, sharpened} = Image.sharpen(image)
@@ -3614,7 +3628,7 @@ defmodule Image do
   For screen output sharpening the default options are recommended.
   Adjust `:sigma` for other output devices as required.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.open!("./test/support/images/Kip_small.jpg")
       iex> sharpened = Image.sharpen!(image, sigma: 1.0)
@@ -3946,7 +3960,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Example
+  ### Examples
 
       iex> image = Image.new!(3, 3, color: [10, 20, 30])
       iex> {:ok, with_alpha} = Image.add_alpha(image, 128)
@@ -5038,7 +5052,7 @@ defmodule Image do
   * `{:error, %Image.Error{reason: :invalid_exif}}` if its
     EXIF data cannot be read.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.open!("./test/support/images/Kip_small.jpg")
       iex> {:ok, exif} = Image.exif(image)
@@ -5119,7 +5133,7 @@ defmodule Image do
   * `{:error, %Image.Error{reason: :invalid_xmp}}` if its
     XMP data cannot be read.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.open!("./test/support/images/Kip_small.jpg")
       iex> {:ok, xmp} = Image.xmp(image)
@@ -5212,7 +5226,7 @@ defmodule Image do
 
   * The image width as an integer.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.open!("./test/support/images/Kip_small.jpg")
       iex> Image.width(image)
@@ -5262,7 +5276,7 @@ defmodule Image do
 
   * The band format of the image in `Nx` notation.
 
-  ### Examples
+  ### Example
 
         iex> image = Image.open!("./test/support/images/Singapore-2016-09-5887.jpg")
         iex> Image.band_format(image)
@@ -5294,7 +5308,7 @@ defmodule Image do
     floats for signed images. Float and complex images
     have a nominal range of `{0.0, 1.0}`.
 
-  ### Examples
+  ### Example
 
         iex> image = Image.open!("./test/support/images/Singapore-2016-09-5887.jpg")
         iex> Image.range(image)
@@ -5363,7 +5377,7 @@ defmodule Image do
 
   * `integer` number of pages in the `image`.
 
-  ### Example
+  ### Examples
 
       iex> image = Image.open!("./test/support/images/animated.webp")
       iex> Image.pages(image)
@@ -5991,7 +6005,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> thumbnail = Image.thumbnail!("./test/support/images/Kip_small.jpg", 100)
       iex> Image.shape(thumbnail)
@@ -6050,7 +6064,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> thumbnail = Image.thumbnail!("./test/support/images/Kip_small.png", 90)
       iex> {:ok, reusable} = Image.copy_memory(thumbnail)
@@ -6084,7 +6098,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> thumbnail = Image.thumbnail!("./test/support/images/Kip_small.png", 90)
       iex> reusable = Image.copy_memory!(thumbnail)
@@ -7139,7 +7153,7 @@ defmodule Image do
     to be only the background color the error message
     is "Could not find anything to trim".
 
-  ### Examples
+  ### Example
 
       iex> background = Image.new!(30, 30, color: :white)
       iex> square = Image.new!(10, 10, color: :red)
@@ -7206,7 +7220,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> background = Image.new!(30, 30, color: :white)
       iex> square = Image.new!(10, 10, color: :red)
@@ -8189,7 +8203,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.open!("./test/support/images/Hong-Kong-2015-07-1998.jpg")
       iex> rotated_metadata = Image.set_orientation!(image, 6)
@@ -8349,6 +8363,12 @@ defmodule Image do
   ### Arguments
 
   * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * There are currently no options.
 
   ### Returns
 
@@ -8612,7 +8632,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(30, 30, color: :red)
       iex> squircled = Image.squircle!(image)
@@ -9860,7 +9880,7 @@ defmodule Image do
     and the dominant color will be returned as an sRGB
     list.
 
-  ### Example
+  ### Examples
 
       iex> image = Image.open!("./test/support/images/Hong-Kong-2015-07-1998.jpg")
       iex> Image.dominant_color!(image)
@@ -11122,7 +11142,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> {:ok, polar} = Image.to_polar_coordinates(image)
@@ -11168,7 +11188,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> polar = Image.to_polar_coordinates!(image)
@@ -11221,7 +11241,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> polar = Image.to_polar_coordinates!(image)
@@ -11269,7 +11289,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> polar = Image.to_polar_coordinates!(image)
@@ -11740,7 +11760,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.open!("./test/support/images/Kip_small.jpg")
       iex> {:ok, _} = Image.vignette(image)
@@ -11805,7 +11825,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.open!("./test/support/images/Kip_small.jpg")
       iex> vignetted = Image.vignette!(image, strength: 0.8)
@@ -12465,7 +12485,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> {:ok, saturated} = Image.saturation(image, 1.5)
@@ -12523,7 +12543,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> saturated = Image.saturation!(image, 0.5)
@@ -12693,7 +12713,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> toned = Image.sepia!(image)
@@ -12791,7 +12811,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> tinted = Image.tint!(image, "#a08020")
@@ -13503,7 +13523,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> {:ok, adjusted} = Image.vibrance(image, 1.2)
@@ -13588,7 +13608,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> adjusted = Image.vibrance!(image, 1.2)
@@ -14170,7 +14190,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> {:ok, translated} = Image.translate(image, 3, 2, background: :black)
@@ -14233,7 +14253,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> translated = Image.translate!(image, 3, 2, background: :black)
@@ -14295,7 +14315,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> {:ok, sheared} = Image.shear(image, 0.5, 0.0)
@@ -14347,7 +14367,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> sheared = Image.shear!(image, 0.5, 0.0)
@@ -14780,7 +14800,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(100, 100, color: :white)
       iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
@@ -14835,7 +14855,7 @@ defmodule Image do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(100, 100, color: :white)
       iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
@@ -14919,7 +14939,7 @@ defmodule Image do
     written as an SDR image. See the
     [HDR and gain maps](hdr_and_gain_maps.md) guide.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(100, 100, color: :white)
       iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
@@ -14983,7 +15003,7 @@ defmodule Image do
     a parameter to `Image.crop/2` to crop the transformed image
     to the subject-of-interest that was warped.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(100, 100, color: :white)
       iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
@@ -15200,7 +15220,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(100, 100, color: :white)
       iex> source = [{20, 10}, {90, 30}, {90, 90}, {10, 80}]
@@ -15444,7 +15464,7 @@ defmodule Image do
         `Evision` requires the data to be in `bgr` order. This function
         also reorders the data appropriately.
 
-      ### Examples
+      ### Example
 
           iex> image = Image.new!(4, 4, color: :red)
           iex> {:ok, mat} = Image.to_evision(image)
@@ -16404,7 +16424,7 @@ defmodule Image do
   * a list of single band images extracted
     from `image`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(3, 3, color: [10, 20, 30])
       iex> bands = Image.split_bands(image)
@@ -16879,7 +16899,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(5, 5, color: [10, 20, 30, 255], bands: 4)
       iex> {:ok, result} = Image.without_alpha_band(image, fn without_alpha ->
@@ -16929,7 +16949,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> {:ok, adjusted} = Image.with_colorspace(image, :lch, fn converted ->
@@ -17500,7 +17520,7 @@ defmodule Image do
   * `:error` if the version string reported by `libvips`
     cannot be parsed.
 
-  ### Examples
+  ### Example
 
       iex> match?({:ok, %Version{}}, Image.vips_version())
       true

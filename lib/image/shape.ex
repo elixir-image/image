@@ -94,6 +94,8 @@ defmodule Image.Shape do
   ### Example
 
         iex> {:ok, rectangle} = Image.Shape.rect(50, 100, fill_color: :red, stroke_color: :yellow)
+        iex> Image.shape(rectangle)
+        {50, 100, 4}
 
   """
   @doc since: "0.27.0"
@@ -170,9 +172,11 @@ defmodule Image.Shape do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
         iex> rectangle = Image.Shape.rect!(50, 100, fill_color: :red, stroke_color: :yellow)
+        iex> Image.shape(rectangle)
+        {50, 100, 4}
 
   """
   @doc since: "0.27.0"
@@ -257,6 +261,15 @@ defmodule Image.Shape do
   * `{:error, reason}`.
 
   ### Examples
+
+      iex> points = [[0, 0], [100, 50], [0, 100]]
+      iex> {:ok, triangle} = Image.Shape.polygon(points, width: 200, height: 100, fill_color: :red)
+      iex> Image.shape(triangle)
+      {200, 100, 4}
+
+      iex> {:ok, hexagon} = Image.Shape.polygon(6, width: 100, height: 100)
+      iex> Image.shape(hexagon)
+      {100, 100, 4}
 
   """
   @spec polygon(points :: path(), options :: Keyword.t() | map()) ::
@@ -418,7 +431,11 @@ defmodule Image.Shape do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
+
+      iex> hexagon = Image.Shape.polygon!(6, width: 100, height: 100)
+      iex> Image.shape(hexagon)
+      {100, 100, 4}
 
   """
   @spec polygon!(points :: path(), options :: Keyword.t()) ::
@@ -464,8 +481,13 @@ defmodule Image.Shape do
 
   ### Examples
 
-      iex> {:ok, star} = Image.Shape.star
+      iex> {:ok, star} = Image.Shape.star()
+      iex> Image.shape(star)
+      {500, 526, 4}
+
       iex> {:ok, star} = Image.Shape.star(5, rotation: 90, fill_color: :red, stroke_color: :green)
+      iex> Image.shape(star)
+      {500, 476, 4}
 
   """
   @spec star(points :: pos_integer(), options :: Keyword.t()) ::
@@ -539,8 +561,13 @@ defmodule Image.Shape do
 
   ### Examples
 
-      iex> star = Image.Shape.star!
+      iex> star = Image.Shape.star!()
+      iex> Image.shape(star)
+      {500, 526, 4}
+
       iex> star = Image.Shape.star!(5, rotation: 90, fill_color: :red, stroke_color: :green)
+      iex> Image.shape(star)
+      {500, 476, 4}
 
   """
   @spec star!(points :: pos_integer(), options :: Keyword.t()) :: Vimage.t() | no_return()
@@ -585,6 +612,8 @@ defmodule Image.Shape do
   ### Example
 
         iex> {:ok, circle} = Image.Shape.circle(50, fill_color: :green, stroke_color: :blue)
+        iex> Image.shape(circle)
+        {100, 100, 4}
 
   """
   @doc since: "0.38.0"
@@ -660,6 +689,8 @@ defmodule Image.Shape do
   ### Example
 
         iex> circle = Image.Shape.circle!(50, fill_color: :green, stroke_color: :blue)
+        iex> Image.shape(circle)
+        {100, 100, 4}
 
   """
   @doc since: "0.38.0"
@@ -709,9 +740,11 @@ defmodule Image.Shape do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
         iex> {:ok, ellipse} = Image.Shape.ellipse(50, 100, fill_color: :green, stroke_color: :none)
+        iex> Image.shape(ellipse)
+        {100, 200, 4}
 
   """
   @doc since: "0.38.0"
@@ -792,6 +825,8 @@ defmodule Image.Shape do
   ### Example
 
         iex> ellipse = Image.Shape.ellipse!(50, 100, fill_color: :green, stroke_color: :none)
+        iex> Image.shape(ellipse)
+        {100, 200, 4}
 
   """
   @doc since: "0.38.0"
@@ -847,9 +882,11 @@ defmodule Image.Shape do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
         iex> {:ok, line} = Image.Shape.line(5, 5, 50, 50, stroke_width: 10, stroke_color: :white)
+        iex> Image.shape(line)
+        {55, 55, 4}
 
   """
   @doc since: "0.38.0"
@@ -938,6 +975,8 @@ defmodule Image.Shape do
   ### Example
 
         iex> line = Image.Shape.line!(5, 5, 50, 50, stroke_width: 10, stroke_color: :white)
+        iex> Image.shape(line)
+        {55, 55, 4}
 
   """
   @doc since: "0.38.0"

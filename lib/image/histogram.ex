@@ -98,7 +98,7 @@ defmodule Image.Histogram do
   Thanks to [Alex Plescan](https://alexplescan.com/posts/2023/07/08/easy-svg-sparklines/)
   for the inspiration for the SVG design.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :green)
       iex> {:ok, svg} = Image.Histogram.as_svg(image, width: 100, height: 100)
@@ -182,7 +182,7 @@ defmodule Image.Histogram do
   Thanks to [Alex Plescan](https://alexplescan.com/posts/2023/07/08/easy-svg-sparklines/)
   for the inspiration for the SVG design.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :green)
       iex> svg = Image.Histogram.as_svg!(image)
@@ -239,7 +239,7 @@ defmodule Image.Histogram do
   of the underlying SVG viewbox which is `#{@max_value}` pixels
   wide and `#{@max_value}` pixels high.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :green)
       iex> {:ok, histogram} = Image.Histogram.as_image(image, width: 100, height: 100)
@@ -298,7 +298,7 @@ defmodule Image.Histogram do
   of the underlying SVG viewbox which is `#{@max_value}` pixels
   wide and `#{@max_value}` pixels high.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :green)
       iex> histogram = Image.Histogram.as_image!(image, width: 64, height: 32)

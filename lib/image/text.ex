@@ -465,7 +465,7 @@ defmodule Image.Text do
     options are ignored since this implies the user is taking full control
     of the markup.
 
-  ### Examples
+  ### Example
 
       iex> text_image = Image.Text.text!("hello", font_size: 24)
       iex> Image.bands(text_image)
@@ -494,8 +494,11 @@ defmodule Image.Text do
   * `string` is any string, or markup passed with
     `Phoenix.HTML.raw/1`, as for `text/2`.
 
-  * `options` is a `t:Keyword.t/0` list of options. The options are
-    those of `text/2`.
+  * `options` is a `t:Keyword.t/0` list of options.
+
+  ### Options
+
+  * The options are those of `text/2`.
 
   ### Returns
 
@@ -563,8 +566,11 @@ defmodule Image.Text do
   * `string` is any string, or markup passed with
     `Phoenix.HTML.raw/1`, as for `text/2`.
 
-  * `options` is a `t:Keyword.t/0` list of options. The options are
-    those of `text/2`.
+  * `options` is a `t:Keyword.t/0` list of options.
+
+  ### Options
+
+  * The options are those of `text/2`.
 
   ### Returns
 
@@ -572,7 +578,7 @@ defmodule Image.Text do
 
   * raises an exception.
 
-  ### Examples
+  ### Example
 
       iex> {_image, fit} = Image.Text.text_with_fit!("Hello", font_size: 24)
       iex> fit.font_size
@@ -829,7 +835,7 @@ defmodule Image.Text do
     a six hexadecimal digit string prefixed with `#`. For example
     `#FF00FF` for the color "Fuchsia".
 
-  ### Examples
+  ### Example
 
       iex> image = Image.Text.simple_text!("hi", font_size: 24)
       iex> Image.bands(image)
@@ -880,7 +886,7 @@ defmodule Image.Text do
     a six hexadecimal digit string prefixed with `#`. For example
     `#FF00FF` for the color "Fuchsia".
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(20, 10, color: [255, 255, 255, 255], bands: 4)
       iex> {:ok, with_background} = Image.Text.add_background(image, background_fill_color: :blue)
@@ -946,7 +952,7 @@ defmodule Image.Text do
     a six hexadecimal digit string prefixed with `#`. For example
     `#FF00FF` for the color "Fuchsia".
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(20, 10, color: [255, 255, 255, 255], bands: 4)
       iex> with_background = Image.Text.add_background!(image, background_fill_color: :blue)
@@ -1009,7 +1015,7 @@ defmodule Image.Text do
     a six hexadecimal digit string prefixed with `#`. For example
     `#FF00FF` for the color "Fuchsia".
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(20, 10, color: [255, 255, 255, 255], bands: 4)
       iex> {:ok, padded} = Image.Text.add_background_padding(image, background_fill_color: :blue, padding: 5)
@@ -1124,7 +1130,7 @@ defmodule Image.Text do
     a six hexadecimal digit string prefixed with `#`. For example
     `#FF00FF` for the color "Fuchsia".
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(20, 10, color: [255, 255, 255, 255], bands: 4)
       iex> padded = Image.Text.add_background_padding!(image, background_fill_color: :blue, padding: 5)
@@ -1186,7 +1192,7 @@ defmodule Image.Text do
     a six hexadecimal digit string prefixed with `#`. For example
     `#FF00FF` for the color "Fuchsia".
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(30, 20, color: [0, 0, 255, 255], bands: 4)
       iex> {:ok, bordered} = Image.Text.add_background_border(image, background_stroke_color: :red, padding: 5)
@@ -1258,7 +1264,7 @@ defmodule Image.Text do
     a six hexadecimal digit string prefixed with `#`. For example
     `#FF00FF` for the color "Fuchsia".
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(30, 20, color: [0, 0, 255, 255], bands: 4)
       iex> bordered = Image.Text.add_background_border!(image, background_stroke_color: :red, padding: 5)

@@ -16,6 +16,8 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
+* [x] **Readiness review nits** — `### Example` for one example and `### Examples` for more, missing `### Options` sections added, `Image.Shape.polygon/2` examples and doctests, `Image.ColorHistogram` conversions reject bad values at the head, guide and CHANGELOG corrections. 2026-12-08, 1.0.0.
+
 * [x] **Error vocabulary drift** — `crop` `:invalid_argument` values hold the argument alone; `Video.seek/2` non-integer offsets are `:invalid_option`, no offset `:missing_option`; `Video.stream!/2` raises atom reasons. 2026-12-08, 1.0.0.
 
 * [x] **Non-bang functions return errors** — Vix argument errors rescued in the `Image.Vips` proxies; `Math.divide` by zero, `embed`, `reduce_noise`, `compose`, `open(nil)`, `to_nx`, `Draw`, `Shape`, `Text`, `Iptc` and `mutate` validated. 2026-12-08, 1.0.0.

@@ -41,7 +41,7 @@ defmodule Image.Options.Blur do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, options} = Image.Options.Blur.validate_options(sigma: 2)
       iex> options.sigma

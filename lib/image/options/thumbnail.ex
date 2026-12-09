@@ -62,7 +62,7 @@ defmodule Image.Options.Thumbnail do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> Image.Options.Thumbnail.validate_options([])
       {:ok, []}

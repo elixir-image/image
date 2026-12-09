@@ -38,7 +38,7 @@ defmodule Image.Options.LocalContrast do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, options} = Image.Options.LocalContrast.validate_options([])
       iex> options.window_size

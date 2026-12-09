@@ -5,11 +5,11 @@ defmodule Image.ICCProfile do
   ## What "built-in" means
 
   libvips ships with a small set of built-in colour profile *names*
-  (`:srgb`, `:cmyk`, `:p3`). They are loaded by libvips itself on
-  demand from its own profile collection — `:image` does *not* ship
-  any `.icc` files. The four atoms are simply the names libvips
-  recognises and resolves to its own internal profiles when you pass
-  them to a vips operation that takes a profile.
+  (`:srgb`, `:cmyk`, `:p3`), plus `:none` for no profile. They are
+  loaded by libvips itself on demand from its own profile collection —
+  `:image` does *not* ship any `.icc` files. The four atoms are simply
+  the names libvips recognises and resolves to its own internal
+  profiles when you pass them to a vips operation that takes a profile.
 
   Anything else (the `t:Path.t/0` form) is treated as a path to an
   `.icc` file on disk. Absolute paths are used as-is. Relative paths
@@ -25,11 +25,6 @@ defmodule Image.ICCProfile do
 
   * `known?/1` returns `true` for any built-in *or* any loadable file
     path. Use it to validate user-supplied profile arguments.
-
-  ## Migration
-
-  This module is the new home for the ICC-related helpers that used
-  to live in `Image.Color`. The contracts are unchanged.
 
   """
 
@@ -70,7 +65,7 @@ defmodule Image.ICCProfile do
 
   * a list of the built-in profile atoms.
 
-  ### Examples
+  ### Example
 
       iex> Image.ICCProfile.inbuilt()
       [:none, :srgb, :cmyk, :p3]

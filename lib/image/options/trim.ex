@@ -32,7 +32,7 @@ defmodule Image.Options.Trim do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> {:ok, options} = Image.Options.Trim.validate_options(image, [])

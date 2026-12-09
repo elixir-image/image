@@ -39,7 +39,7 @@ if match?({:module, _module}, Code.ensure_compiled(Kino)) do
     * `{:error, %Image.Error{}}` when `:max_height` is not a positive
       number or the image cannot be resized or encoded.
 
-    ### Examples
+    ### Example
 
     The return value is a Kino widget rendered by the Livebook
     runtime, so these are shown as code rather than as doctests.

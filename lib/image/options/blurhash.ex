@@ -41,7 +41,7 @@ defmodule Image.Options.Blurhash do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> image = Image.new!(10, 10, color: :red)
       iex> {:ok, options} = Image.Options.Blurhash.validate_options(image, [])

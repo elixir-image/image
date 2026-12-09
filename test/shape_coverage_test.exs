@@ -1,5 +1,6 @@
 defmodule Image.ShapeCoverage.Test do
   use ExUnit.Case, async: true
+  doctest Image.Shape
 
   alias Image.Shape
   alias Vix.Vips.Image, as: Vimage

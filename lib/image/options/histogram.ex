@@ -30,7 +30,7 @@ defmodule Image.Options.Histogram do
 
   * `{:error, reason}`.
 
-  ### Examples
+  ### Example
 
       iex> {:ok, options} = Image.Options.Histogram.validate_options([])
       iex> options.width
