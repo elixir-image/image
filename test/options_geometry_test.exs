@@ -209,6 +209,19 @@ defmodule Image.Options.Geometry.Test do
 
       assert message =~ "Invalid crop bounding box"
     end
+
+    test "normalize_box rejects invalid top and generic invalid combinations" do
+      assert {:error, %Image.Error{}} =
+               Image.Options.Crop.normalize_box({100, 100}, 0, :bogus, 10, 10)
+
+      assert {:error, %Image.Error{}} =
+               Image.Options.Crop.normalize_box({100, 100}, :bogus, :bogus, :x, :y)
+    end
+
+    test "validate_options passes unknown options through" do
+      assert {:ok, []} = Image.Options.Crop.validate_options([])
+      assert {:ok, [crop: :bogus]} = Image.Options.Crop.validate_options(crop: :bogus)
+    end
   end
 
   describe "Image.trim/2 options" do
@@ -258,6 +271,19 @@ defmodule Image.Options.Geometry.Test do
 
     test "with an unknown option", %{trimmable: trimmable} do
       assert {:error, %Image.Error{}} = Image.trim(trimmable, tolerance: 5)
+    end
+
+    test "trim with :alpha background option" do
+      assert {:ok, _} =
+               Image.Options.Trim.validate_options(Image.new!(20, 20, color: [10, 20, 30, 255]),
+                 background: :alpha
+               )
+    end
+
+    test "trim with an explicit background on an alpha image strips the alpha band" do
+      canvas = Image.new!(30, 30, color: [255, 0, 0, 255])
+      assert {:ok, options} = Image.Options.Trim.validate_options(canvas, background: :red)
+      assert options.background == [255, 0, 0]
     end
   end
 
@@ -487,6 +513,20 @@ defmodule Image.Options.Geometry.Test do
       assert {:ok, image} = Image.new(2, 2, color: :red, colorspace: :multiband)
       assert {:ok, [255, 0, 0]} = Image.get_pixel(image, 0, 0)
     end
+
+    test "a hex color is converted via to_srgb" do
+      assert {:ok, image} = Image.new(4, 4, color: "#ff0000")
+      assert Image.get_pixel!(image, 0, 0) == [255, 0, 0]
+    end
+
+    test "a format option is validated" do
+      assert {:ok, image} = Image.new(4, 4, format: {:u, 16})
+      assert Image.band_format(image) == {:u, 16}
+    end
+
+    test "an invalid color list returns an error" do
+      assert {:error, _} = Image.new(4, 4, color: ["not", "numbers", "here"])
+    end
   end
 
   defp rounded_srgb_pixel(image) do
@@ -625,6 +665,36 @@ defmodule Image.Options.Geometry.Test do
                Image.compose(base, [{overlay, x: 10, y: :bogus}])
 
       assert message =~ "Invalid value for :y"
+    end
+
+    test "a function-valued :x and :y are evaluated" do
+      base = Image.new!(50, 50, color: :white)
+      overlay = Image.new!(10, 10, color: :red)
+
+      x_fun = fn _image, prev_x, _prev_width, _x, _dx, _baseline -> prev_x + 5 end
+      y_fun = fn _image, prev_y, _prev_height, _y, _dy, _baseline -> prev_y + 5 end
+
+      assert {:ok, %Vix.Vips.Image{}} =
+               Image.compose(base, [{overlay, x: x_fun, y: y_fun}])
+    end
+
+    test "a function-valued :dx and :dy are evaluated" do
+      base = Image.new!(50, 50, color: :white)
+      overlay = Image.new!(10, 10, color: :red)
+
+      dx_fun = fn _image, _prev_x, _prev_width, _x, _dx, _baseline -> 2 end
+      dy_fun = fn _image, _prev_y, _prev_height, _y, _dy, _baseline -> 2 end
+
+      assert {:ok, %Vix.Vips.Image{}} =
+               Image.compose(base, [{overlay, x: 1, y: 1, dx: dx_fun, dy: dy_fun}])
+    end
+
+    test "a nil :x with an :x_baseline of :right" do
+      base = Image.new!(50, 50, color: :white)
+      overlay = Image.new!(10, 10, color: :red)
+
+      assert {:ok, %Vix.Vips.Image{}} =
+               Image.compose(base, [{overlay, x: nil, y: 1, x_baseline: :right}])
     end
   end
 

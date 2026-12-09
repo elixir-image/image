@@ -309,6 +309,10 @@ defmodule Image.AnalysisCoverageTest do
       assert {:ok, reduced} = Image.reduce_colors(image, colors: 300, max_iterations: 5)
       assert length(color_counts(reduced)) > 256
     end
+
+    test "k_means with default options" do
+      assert {:ok, _colors} = Image.k_means(Image.new!(4, 4, color: [10, 20, 30]))
+    end
   end
 
   describe "Image.preview/1 and Image.p/1" do

@@ -645,6 +645,57 @@ defmodule Image.TextCoverageTest do
     end
   end
 
+  describe "Image.Options.Text" do
+    test "integer x and y positions validate" do
+      assert {:ok, options} = Image.Options.Text.validate_options(x: 3, y: 4)
+      assert options.x == 3
+      assert options.y == 4
+    end
+
+    test "out-of-bounds x and y return an error struct" do
+      assert {:error, %Image.Error{reason: :out_of_bounds, value: {90, 4}, message: message}} =
+               Image.Text.text("hello world", x: 90, y: 4, width: 100, height: 50)
+
+      assert message =~ "outside the image bounds"
+    end
+
+    test "explicit nil width and height" do
+      assert {:ok, _} = Image.Text.text("hi", width: nil, height: nil)
+    end
+
+    test "integer font weight and dpi" do
+      assert {:ok, _} = Image.Text.text("hi", font_weight: 700, dpi: 100)
+    end
+
+    test "deprecated :font_file key is renamed and nil is removed" do
+      assert {:ok, _} = Image.Text.text("hi", font_file: nil)
+    end
+
+    test ":fontfile as a binary is accepted" do
+      # The font file does not need to exist for option validation;
+      # pango falls back to the default font.
+      assert {:ok, options} = Image.Options.Text.validate_options(fontfile: "/no/such/font.ttf")
+      assert options.fontfile == "/no/such/font.ttf"
+    end
+
+    test "align :right, :center and raw vips atoms" do
+      assert {:ok, _} = Image.Text.text("hi", align: :right, width: 100)
+      assert {:ok, _} = Image.Text.text("hi", align: :center, width: 100)
+      assert {:ok, _} = Image.Text.text("hi", align: :VIPS_ALIGN_LOW, width: 100)
+    end
+
+    test "transparent text applies the default black background" do
+      assert {:ok, options} =
+               Image.Options.Text.validate_options(text_fill_color: :transparent)
+
+      assert options.background_fill_color == "black"
+    end
+
+    test "height without width is an error" do
+      assert {:error, _} = Image.Options.Text.validate_options(height: 50, width: nil)
+    end
+  end
+
   defp opaque_colors(image) do
     {:ok, binary} = Vimage.write_to_binary(image)
 

@@ -107,4 +107,89 @@ defmodule Image.Embed.Test do
     # {:ok, _image} = Image.write(embedded, validate_path)
     assert_images_equal(embedded, validate_path)
   end
+
+  describe "Image.embed/4 options" do
+    alias Image.Options.Embed
+
+    test "the default is a background extend with no injected background" do
+      # With no :background passed, libvips fills with its native all-zeros
+      # pixel: transparent on this alpha image.
+      assert {:ok, %{extend_mode: :VIPS_EXTEND_BACKGROUND} = options} =
+               Embed.validate_options(Image.new!(20, 20, color: [10, 20, 30, 255]), 40, 40, [])
+
+      refute Map.has_key?(options, :background)
+    end
+
+    test "an explicit :background combined with a content extend_mode is an error" do
+      # A content mode consumes no color, so the combination is contradictory
+      # rather than one option silently winning.
+      assert {:error, %Image.Error{reason: :invalid_option, message: message}} =
+               Embed.validate_options(Image.new!(20, 20, color: [10, 20, 30, 255]), 40, 40,
+                 background: :red,
+                 extend_mode: :copy
+               )
+
+      assert message =~ "cannot be combined with an explicit :background"
+    end
+
+    test "a geometric extend_mode is honored when no :background is given" do
+      assert {:ok, %{extend_mode: :VIPS_EXTEND_COPY}} =
+               Embed.validate_options(Image.new!(20, 20, color: [10, 20, 30, 255]), 40, 40,
+                 extend_mode: :copy
+               )
+    end
+
+    test "extend_mode: :background explicitly selects the color fill" do
+      assert {:ok, %{extend_mode: :VIPS_EXTEND_BACKGROUND, background: [255, 0, 0, 255]}} =
+               Embed.validate_options(Image.new!(20, 20, color: [10, 20, 30, 255]), 40, 40,
+                 extend_mode: :background,
+                 background: :red
+               )
+    end
+
+    test "extend_mode: :background with no color uses the native fill" do
+      assert {:ok, %{extend_mode: :VIPS_EXTEND_BACKGROUND} = options} =
+               Embed.validate_options(Image.new!(20, 20, color: [10, 20, 30, 255]), 40, 40,
+                 extend_mode: :background
+               )
+
+      refute Map.has_key?(options, :background)
+    end
+
+    test ":background nil is treated as unset and does not override a content extend mode" do
+      assert {:ok, %{extend_mode: :VIPS_EXTEND_COPY}} =
+               Embed.validate_options(Image.new!(20, 20, color: [10, 20, 30, 255]), 40, 40,
+                 background: nil,
+                 extend_mode: :copy
+               )
+    end
+
+    test ":average background color on an alpha image" do
+      assert {:ok, embedded} =
+               Image.embed(Image.new!(20, 20, color: [10, 20, 30, 255]), 40, 40,
+                 background: :average
+               )
+
+      assert Image.shape(embedded) == {40, 40, 4}
+    end
+
+    test ":average background color on an rgb image" do
+      assert {:ok, embedded} =
+               Image.embed(Image.new!(20, 20, color: [10, 20, 30]), 40, 40, background: :average)
+
+      assert Image.get_pixel!(embedded, 0, 0) == [10, 20, 30]
+    end
+
+    test "negative offsets are normalized from the far edge" do
+      assert {:ok, embedded} =
+               Image.embed(Image.new!(20, 20, color: [10, 20, 30]), 40, 40, x: -1, y: -1)
+
+      assert Image.shape(embedded) == {40, 40, 3}
+    end
+
+    test "invalid offsets return errors" do
+      assert {:error, %Image.Error{}} =
+               Image.embed(Image.new!(20, 20, color: [10, 20, 30]), 40, 40, x: :bogus)
+    end
+  end
 end

@@ -102,4 +102,15 @@ defmodule Image.Avatar.Test do
     # Image.write!(avatar, validate_path)
     assert_images_equal(avatar, validate_path)
   end
+
+  describe "Image.avatar/2 options" do
+    test "an unknown option returns an error" do
+      assert {:error, %Image.Error{}} =
+               Image.avatar(Image.new!(100, 100, color: [10, 20, 30]), bogus: 1)
+    end
+
+    test "an invalid size propagates the error" do
+      assert {:error, _} = Image.avatar(Image.new!(100, 100, color: [10, 20, 30]), size: -1)
+    end
+  end
 end

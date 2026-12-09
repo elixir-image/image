@@ -72,6 +72,37 @@ defmodule Image.Palette.Test do
       assert {:ok, [swatch]} = Image.Palette.extract(image)
       assert Color.to_hex!(swatch) == "#ff0000"
     end
+
+    test "extract with default options" do
+      {:ok, image} = Image.open(image_path("Hong-Kong-2015-07-1998.jpg"))
+      assert {:ok, palette} = Image.Palette.extract(image)
+      refute Enum.empty?(palette)
+    end
+
+    test "extract! with default options" do
+      {:ok, image} = Image.open(image_path("Hong-Kong-2015-07-1998.jpg"))
+      assert is_list(Image.Palette.extract!(image))
+    end
+
+    test "sort: nil returns unsorted swatches" do
+      {:ok, palette} = Image.Palette.extract(Image.new!(20, 20, color: [10, 20, 30]), sort: nil)
+      refute Enum.empty?(palette)
+    end
+
+    test "a 4-band image with some transparent pixels extracts from opaque pixels" do
+      transparent = Image.new!(20, 20, color: [255, 0, 0, 0])
+      opaque = Image.new!(10, 10, color: [0, 0, 255, 255])
+      {:ok, composed} = Image.compose(transparent, opaque, x: 0, y: 0)
+
+      assert {:ok, palette} = Image.Palette.extract(composed)
+      refute Enum.empty?(palette)
+    end
+
+    test "a 16-bit image is converted to u8 before clustering" do
+      rgb16 = Image.to_colorspace!(Image.new!(20, 20, color: [10, 20, 30]), :rgb16)
+      assert {:ok, palette} = Image.Palette.extract(rgb16)
+      refute Enum.empty?(palette)
+    end
   end
 
   describe "Image.Palette.extract/2 with invalid input" do
@@ -119,6 +150,19 @@ defmodule Image.Palette.Test do
       assert_raise Image.Error, fn ->
         Image.Palette.extract!(Image.new!(4, 4, color: :red), k: 0)
       end
+    end
+
+    test "extract! raises on invalid options" do
+      assert_raise Image.Error, fn ->
+        Image.Palette.extract!(Image.new!(20, 20, color: [10, 20, 30]), k: 0)
+      end
+    end
+
+    test "an invalid option returns an error" do
+      assert {:error, %Image.Error{message: message}} =
+               Image.Palette.extract(Image.new!(20, 20, color: [10, 20, 30]), final: 0)
+
+      assert message =~ ":final"
     end
   end
 

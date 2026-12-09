@@ -74,4 +74,16 @@ defmodule Image.BlurhashTest do
       assert Image.height(decoded) == 20
     end
   end
+
+  describe "encode/2 options and band count" do
+    test "an unknown option returns an error" do
+      assert {:error, %Image.Error{}} =
+               Image.Blurhash.encode(Image.new!(20, 20, color: [10, 20, 30]), bogus: 1)
+    end
+
+    test "encoding a non-3-band image returns an error" do
+      grey = Image.to_colorspace!(Image.new!(20, 20, color: [10, 20, 30]), :bw)
+      assert {:error, _} = Image.Blurhash.encode(grey)
+    end
+  end
 end

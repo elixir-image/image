@@ -235,4 +235,69 @@ defmodule Image.Perspective.Test do
                Image.straighten_perspective(image, collinear)
     end
   end
+
+  describe "Image.warp_perspective/4 options" do
+    test "an unknown option returns an error" do
+      from = [{10, 10}, {90, 12}, {88, 90}, {12, 88}]
+      to = [{0, 0}, {100, 0}, {100, 100}, {0, 100}]
+
+      assert {:error, %Image.Error{}} =
+               Image.warp_perspective(Image.new!(100, 100, color: [10, 20, 30]), from, to, bogus: 1)
+    end
+
+    test "an invalid background color returns an error" do
+      from = [{10, 10}, {90, 12}, {88, 90}, {12, 88}]
+      to = [{0, 0}, {100, 0}, {100, 100}, {0, 100}]
+
+      assert {:error, _} =
+               Image.warp_perspective(Image.new!(100, 100, color: [10, 20, 30]), from, to,
+                 background_color: :not_a_color
+               )
+    end
+
+    test ":extend defaults to background" do
+      assert {:ok, options} =
+               Image.Options.Mapim.validate_options(Image.new!(100, 100, color: [10, 20, 30]), [])
+
+      assert Keyword.get(options, :extend) == :VIPS_EXTEND_BACKGROUND
+      refute Keyword.has_key?(options, :extend_mode)
+    end
+
+    test ":interpolate selects an interpolator from the public vocabulary" do
+      for interpolator <- [:nearest, :bilinear, :bicubic, :lbb, :nohalo, :vsqbs] do
+        assert {:ok, options} =
+                 Image.Options.Mapim.validate_options(Image.new!(100, 100, color: [10, 20, 30]),
+                   interpolate: interpolator
+                 )
+
+        assert %Vix.Vips.Interpolate{} = Keyword.get(options, :interpolate)
+      end
+    end
+
+    test "rejects an unknown :interpolate value" do
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:interpolate, :unknown}}} =
+               Image.Options.Mapim.validate_options(Image.new!(100, 100, color: [10, 20, 30]),
+                 interpolate: :unknown
+               )
+    end
+
+    test ":extend_mode is renamed for libvips" do
+      assert {:ok, options} =
+               Image.Options.Mapim.validate_options(Image.new!(100, 100, color: [10, 20, 30]),
+                 extend_mode: :copy
+               )
+
+      assert Keyword.get(options, :extend) == :VIPS_EXTEND_COPY
+      refute Keyword.has_key?(options, :extend_mode)
+    end
+
+    test "only :background and :copy are valid extend modes" do
+      for extend_mode <- [:repeat, :mirror, :black, :white] do
+        assert {:error, %Image.Error{reason: :invalid_option}} =
+                 Image.Options.Mapim.validate_options(Image.new!(100, 100, color: [10, 20, 30]),
+                   extend_mode: extend_mode
+                 )
+      end
+    end
+  end
 end

@@ -248,4 +248,19 @@ defmodule Image.CompareTest do
       assert Image.get_pixel!(composed, 30, 30) != Image.get_pixel!(composed, 400, 250)
     end
   end
+
+  describe "Image.compare/3 options" do
+    test "an unknown option returns an error" do
+      image = Image.new!(20, 20, color: [10, 20, 30])
+
+      assert {:error, %Image.Error{}} = Image.compare(image, image, bogus: 1)
+    end
+
+    test "an invalid difference color returns an error" do
+      image = Image.new!(20, 20, color: [10, 20, 30])
+
+      assert {:error, %Image.Error{}} =
+               Image.compare(image, image, difference_color: :not_a_color)
+    end
+  end
 end
