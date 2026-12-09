@@ -527,6 +527,63 @@ defmodule Image.Options.Geometry.Test do
     test "an invalid color list returns an error" do
       assert {:error, _} = Image.new(4, 4, color: ["not", "numbers", "here"])
     end
+
+    test "defaults the colour space by band count and format, as libvips does" do
+      for {bands, format, colorspace, alpha?} <- [
+            {1, {:u, 8}, :bw, false},
+            {2, {:u, 8}, :bw, true},
+            {3, {:u, 8}, :srgb, false},
+            {4, {:u, 8}, :srgb, true},
+            {5, {:u, 8}, :multiband, false},
+            {1, {:u, 16}, :grey16, false},
+            {2, {:u, 16}, :grey16, true},
+            {3, {:u, 16}, :rgb16, false},
+            {4, {:u, 16}, :rgb16, true}
+          ] do
+        assert {:ok, image} = Image.new(2, 2, bands: bands, format: format)
+        assert Image.colorspace(image) == colorspace, "#{bands} bands #{inspect(format)}"
+        assert Image.has_alpha?(image) == alpha?, "#{bands} bands #{inspect(format)}"
+      end
+    end
+
+    test "keeps an explicit :colorspace whatever the band count" do
+      assert {:ok, image} = Image.new(2, 2, color: 128, bands: 1, colorspace: :srgb)
+      assert Image.colorspace(image) == :srgb
+    end
+
+    test "fits a named color to an explicit :bands" do
+      assert {:ok, grey} = Image.new(2, 2, color: :red, bands: 1)
+      assert {Image.colorspace(grey), Image.bands(grey)} == {:bw, 1}
+
+      assert {:ok, grey_alpha} = Image.new(2, 2, color: :red, bands: 2)
+      assert {Image.colorspace(grey_alpha), Image.has_alpha?(grey_alpha)} == {:bw, true}
+      assert [_luma, 255] = Image.get_pixel!(grey_alpha, 0, 0)
+
+      assert {:ok, opaque} = Image.new(2, 2, color: :red, bands: 4)
+      assert Image.get_pixel!(opaque, 0, 0) == [255, 0, 0, 255]
+
+      assert {:ok, without_alpha} = Image.new(2, 2, color: "#ff000080", bands: 3)
+      assert Image.get_pixel!(without_alpha, 0, 0) == [255, 0, 0]
+
+      assert {:ok, grey16} = Image.new(2, 2, color: :red, bands: 2, format: {:u, 16})
+      assert Image.colorspace(grey16) == :grey16
+      assert [_luma, 65_535] = Image.get_pixel!(grey16, 0, 0)
+    end
+
+    test "fits a named color to the bands of a given image" do
+      with_alpha = Image.new!(2, 2, color: [0, 0, 0, 255])
+
+      assert {:ok, image} = Image.new(with_alpha, color: :red)
+      assert Image.get_pixel!(image, 0, 0) == [255, 0, 0, 255]
+    end
+
+    test "returns an error for a band count a named color cannot fit" do
+      assert {:error, %Image.Error{reason: :wrong_band_count, operation: :new, value: 5}} =
+               Image.new(2, 2, color: :red, bands: 5)
+
+      assert {:error, %Image.Error{reason: :wrong_band_count, value: 1}} =
+               Image.new(2, 2, color: :red, bands: 1, colorspace: :srgb)
+    end
   end
 
   defp rounded_srgb_pixel(image) do

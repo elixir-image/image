@@ -574,7 +574,10 @@ defmodule Image do
   * `:bands` defines the number of bands (channels)
     to be created. The default is the number of bands of
     `:color` option or if `:color` is an integer then the
-    default value is `3`.
+    default value is `3`. A named color is fitted to an
+    explicit `:bands`: one band more than the color gives adds
+    an opaque alpha band, one fewer drops the color's alpha, and
+    any other difference returns a `:wrong_band_count` error.
 
   * `:format` defines the format of the image. The
     default is `{:u, 8}`, except when a named color is
@@ -587,7 +590,12 @@ defmodule Image do
     always used.
 
   * `:colorspace` defines the color space of the image.
-    The default is `:srgb`. A named color (an atom, a string
+    The default is the one libvips gives an image of that band
+    count and format: `:bw` for one or two bands (`:grey16` for
+    `{:u, 16}`), `:srgb` for three or four (`:rgb16` for
+    `{:u, 16}`) and `:multiband` for more. The last band of a
+    two-band greyscale or four-band sRGB image is alpha. A named
+    color (an atom, a string
     or a `Color` struct) is converted into this color space,
     so `Image.new(1, 1, color: :red, colorspace: :lab)` holds
     the Lab value of red. A list of numbers is taken to be
@@ -642,10 +650,7 @@ defmodule Image do
   def new(width, height, options)
       when is_integer(width) and is_integer(height) and width > 0 and height > 0 do
     with {:ok, options} <- Options.New.validate_options(options),
-         {:ok, black} <- Operation.black(1, 1, bands: options.bands),
-         {:ok, colored} <- Image.Math.add(black, options.color),
-         {:ok, converted} <- convert_new_pixel(colored, options.convert_to),
-         {:ok, pixel} <- cast_new_pixel(converted, options.format),
+         {:ok, pixel} <- new_pixel(options),
          {:ok, image} <- Operation.embed(pixel, 0, 0, width, height, extend: :VIPS_EXTEND_COPY) do
       Operation.copy(image,
         interpretation: options.colorspace,
@@ -657,18 +662,72 @@ defmodule Image do
     end
   end
 
-  # A named color arrives as sRGB values. When another color space is
-  # requested, libvips converts the pixel into it, which also sets the
-  # band count and format that color space uses.
+  # A named color arrives as sRGB values, three bands or four with alpha.
+  # When another color space is requested, libvips converts the pixel into
+  # it, which also sets the band count and format that color space uses.
+  # The result is then fitted to an explicit `:bands`.
+  defp new_pixel(%{named_color: true} = options) do
+    with {:ok, black} <- Operation.black(1, 1, bands: length(options.color)),
+         {:ok, srgb} <- Image.Math.add(black, options.color),
+         {:ok, srgb} <- Operation.cast(srgb, :VIPS_FORMAT_UCHAR),
+         {:ok, srgb} <- Operation.copy(srgb, interpretation: :VIPS_INTERPRETATION_sRGB),
+         {:ok, converted} <- convert_new_pixel(srgb, options.convert_to),
+         {:ok, fitted} <- fit_new_pixel(converted, options) do
+      cast_new_pixel(fitted, options.format)
+    end
+  end
+
+  # A numeric color is already encoded, one value per band.
+  defp new_pixel(options) do
+    with {:ok, black} <- Operation.black(1, 1, bands: options.bands),
+         {:ok, colored} <- Image.Math.add(black, options.color) do
+      cast_new_pixel(colored, options.format)
+    end
+  end
+
   defp convert_new_pixel(pixel, nil) do
     {:ok, pixel}
   end
 
   defp convert_new_pixel(pixel, colorspace) do
-    with {:ok, pixel} <- Operation.cast(pixel, :VIPS_FORMAT_UCHAR),
-         {:ok, pixel} <- Operation.copy(pixel, interpretation: :VIPS_INTERPRETATION_sRGB) do
-      Operation.colourspace(pixel, colorspace)
+    Operation.colourspace(pixel, colorspace)
+  end
+
+  # An explicit band count one more than the color gives adds an opaque
+  # alpha band, and one fewer drops the color's alpha. Any other difference
+  # cannot be reconciled.
+  defp fit_new_pixel(pixel, %{explicit_bands: false}) do
+    {:ok, pixel}
+  end
+
+  defp fit_new_pixel(pixel, %{bands: bands} = options) do
+    pixel_bands = bands(pixel)
+    alpha? = has_alpha?(pixel)
+
+    cond do
+      bands == pixel_bands ->
+        {:ok, pixel}
+
+      bands == pixel_bands + 1 and not alpha? ->
+        add_alpha(pixel, :opaque)
+
+      bands == pixel_bands - 1 and alpha? ->
+        Operation.extract_band(pixel, 0, n: bands)
+
+      true ->
+        {:error, new_band_count_error(pixel_bands, options)}
     end
+  end
+
+  defp new_band_count_error(pixel_bands, options) do
+    %Image.Error{
+      reason: :wrong_band_count,
+      operation: :new,
+      value: options.bands,
+      message:
+        "The color gives #{pixel_bands} bands in #{inspect(Image.Interpretation.decode_interpretation(options.colorspace))} " <>
+          "but :bands is #{options.bands}"
+    }
   end
 
   # A `nil` format keeps the format of a converted named color.
@@ -701,7 +760,12 @@ defmodule Image do
   ### Options
 
   * `:bands` defines the number of bands (channels)
-    to be created. The default is `3`.
+    to be created. The default is the number of bands of
+    `:color` option or if `:color` is an integer then the
+    default value is `3`. A named color is fitted to an
+    explicit `:bands`: one band more than the color gives adds
+    an opaque alpha band, one fewer drops the color's alpha, and
+    any other difference returns a `:wrong_band_count` error.
 
   * `:color` defines the color of the image. This
     can be specified as a single integer which will
@@ -723,7 +787,12 @@ defmodule Image do
     always used.
 
   * `:colorspace` defines the color space of the image.
-    The default is `:srgb`. A named color (an atom, a string
+    The default is the one libvips gives an image of that band
+    count and format: `:bw` for one or two bands (`:grey16` for
+    `{:u, 16}`), `:srgb` for three or four (`:rgb16` for
+    `{:u, 16}`) and `:multiband` for more. The last band of a
+    two-band greyscale or four-band sRGB image is alpha. A named
+    color (an atom, a string
     or a `Color` struct) is converted into this color space,
     so `Image.new(1, 1, color: :red, colorspace: :lab)` holds
     the Lab value of red. A list of numbers is taken to be
@@ -847,7 +916,10 @@ defmodule Image do
 
   * `:bands` defines the number of bands (channels)
     to be created. The default is the number of bands
-    in `image`.
+    in `image`. A named color is fitted to it: one band more
+    than the color gives adds an opaque alpha band, one fewer
+    drops the color's alpha, and any other difference returns a
+    `:wrong_band_count` error.
 
   * `:color` defines the color of the image. This
     can be specified as a single integer which will
@@ -869,7 +941,12 @@ defmodule Image do
     always used.
 
   * `:colorspace` defines the color space of the image.
-    The default is `:srgb`. A named color (an atom, a string
+    The default is the one libvips gives an image of that band
+    count and format: `:bw` for one or two bands (`:grey16` for
+    `{:u, 16}`), `:srgb` for three or four (`:rgb16` for
+    `{:u, 16}`) and `:multiband` for more. The last band of a
+    two-band greyscale or four-band sRGB image is alpha. A named
+    color (an atom, a string
     or a `Color` struct) is converted into this color space,
     so `Image.new(1, 1, color: :red, colorspace: :lab)` holds
     the Lab value of red. A list of numbers is taken to be

@@ -1668,7 +1668,7 @@ defmodule Image.Text do
   end
 
   defp colorize_text(text_mask, text_fill_color) do
-    with {:ok, color_layer} <- Image.new(text_mask, color: text_fill_color) do
+    with {:ok, color_layer} <- Image.new(text_mask, color: text_fill_color, bands: 3) do
       Operation.bandjoin([color_layer, text_mask])
     end
   end

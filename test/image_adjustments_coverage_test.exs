@@ -318,9 +318,9 @@ defmodule Image.AdjustmentsCoverageTest do
     end
 
     test "tones a one-band image labelled sRGB" do
-      # Image.new/3 labels a one-band image sRGB, so it is converted to
-      # three-band sRGB and toned.
-      image = Image.new!(10, 10, color: 128, bands: 1)
+      # A one-band image labelled sRGB (Image.new/3 labels it greyscale
+      # unless told otherwise) is converted to three-band sRGB and toned.
+      image = Image.new!(10, 10, color: 128, bands: 1, colorspace: :srgb)
 
       assert {:ok, toned} = Image.sepia(image)
       assert [red, green, blue] = Image.get_pixel!(toned, 5, 5)
@@ -1108,9 +1108,9 @@ defmodule Image.AdjustmentsCoverageTest do
     end
 
     test "tints a one-band image labelled sRGB" do
-      # Image.new/3 labels a one-band image sRGB, so it is converted to
-      # three-band sRGB and tinted.
-      image = Image.new!(10, 10, color: 128, bands: 1)
+      # A one-band image labelled sRGB (Image.new/3 labels it greyscale
+      # unless told otherwise) is converted to three-band sRGB and tinted.
+      image = Image.new!(10, 10, color: 128, bands: 1, colorspace: :srgb)
 
       assert {:ok, tinted} = Image.tint(image, :orange)
       assert [red, green, blue] = Image.get_pixel!(tinted, 5, 5)

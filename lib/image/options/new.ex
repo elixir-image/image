@@ -36,7 +36,6 @@ defmodule Image.Options.New do
   defp default_options do
     [
       format: {:u, 8},
-      colorspace: :srgb,
       color: 0,
       x_res: 0,
       y_res: 0,
@@ -60,7 +59,11 @@ defmodule Image.Options.New do
     `:convert_to` holds the libvips interpretation to convert
     the color into, and `:format` is `nil` unless it was given
     explicitly, meaning the converted format is kept. Otherwise
-    `:convert_to` is `nil`, or
+    `:convert_to` is `nil`. `:named_color` is `true` when the
+    color was given by name and is held as sRGB values, and
+    `:explicit_bands` is `true` when
+    `:bands` was given, `:colorspace` defaults to the interpretation
+    libvips gives an image of that band count and format, or
 
   * `{:error, reason}`.
 
@@ -75,6 +78,7 @@ defmodule Image.Options.New do
           {:ok, map()} | {:error, Image.error()}
   def validate_options(options) do
     explicit_format? = Keyword.has_key?(options, :format)
+    explicit_bands? = Keyword.has_key?(options, :bands)
     options = Keyword.merge(default_options(), options)
 
     options =
@@ -90,7 +94,9 @@ defmodule Image.Options.New do
       {:ok, options} ->
         options
         |> Map.new()
+        |> Map.put(:explicit_bands, explicit_bands?)
         |> set_default_bands()
+        |> set_default_colorspace()
         |> set_conversion(explicit_format?)
 
       other ->
@@ -187,10 +193,54 @@ defmodule Image.Options.New do
     Map.put(options, :bands, length(color))
   end
 
+  defp set_default_colorspace(%{colorspace: _colorspace} = options) do
+    options
+  end
+
+  defp set_default_colorspace(%{bands: bands, format: format} = options) do
+    Map.put(options, :colorspace, default_colorspace(bands, format))
+  end
+
+  # The interpretation libvips gives an image of this band count and
+  # format when none is set (`vips_image_default_interpretation`): grey
+  # for one or two bands (the second is alpha), RGB for three or four
+  # and multiband for more, with the 16-bit forms for ushort.
+  defp default_colorspace(bands, :VIPS_FORMAT_USHORT) when bands in 1..2 do
+    :VIPS_INTERPRETATION_GREY16
+  end
+
+  defp default_colorspace(bands, :VIPS_FORMAT_USHORT) when bands in 3..4 do
+    :VIPS_INTERPRETATION_RGB16
+  end
+
+  defp default_colorspace(1, :VIPS_FORMAT_CHAR) do
+    :VIPS_INTERPRETATION_MATRIX
+  end
+
+  defp default_colorspace(_bands, format)
+       when format in [:VIPS_FORMAT_CHAR, :VIPS_FORMAT_USHORT] do
+    :VIPS_INTERPRETATION_MULTIBAND
+  end
+
+  defp default_colorspace(_bands, format)
+       when format in [:VIPS_FORMAT_COMPLEX, :VIPS_FORMAT_DPCOMPLEX] do
+    :VIPS_INTERPRETATION_FOURIER
+  end
+
+  defp default_colorspace(bands, _format) when bands in 1..2 do
+    :VIPS_INTERPRETATION_B_W
+  end
+
+  defp default_colorspace(bands, _format) when bands in 3..4 do
+    :VIPS_INTERPRETATION_sRGB
+  end
+
+  defp default_colorspace(_bands, _format) do
+    :VIPS_INTERPRETATION_MULTIBAND
+  end
+
   defp set_conversion(%{named_color: true, colorspace: colorspace} = options, explicit_format?)
        when colorspace not in @not_converted do
-    options = Map.delete(options, :named_color)
-
     cond do
       colorspace == :VIPS_INTERPRETATION_LABQ and options.bands > 3 ->
         {:error, labq_alpha(options.color)}
@@ -206,7 +256,7 @@ defmodule Image.Options.New do
   defp set_conversion(options, _explicit_format?) do
     options =
       options
-      |> Map.delete(:named_color)
+      |> Map.put_new(:named_color, false)
       |> Map.put(:convert_to, nil)
 
     {:ok, options}

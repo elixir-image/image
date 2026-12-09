@@ -6,6 +6,8 @@ This is the changelog for Image version 1.0.0 released on December 9th, 2026. Fo
 
 ### Breaking changes
 
+* `Image.new/3` labels an image by band count and format as libvips does: `:bw` (or `:grey16`) for one or two bands, `:srgb` (or `:rgb16`) for three or four, `:multiband` for more. A two-band image now has an alpha band, and a named colour is fitted to an explicit `:bands`.
+
 * `Image.k_means/2`, `Image.reduce_colors/2` and `Image.Palette` no longer need Scholar or Nx: colours are binned by libvips and clustered in Oklab by `Color.Palette.KMeans.fit/3`. The Nx `:key` option is replaced by an integer `:seed`, and results are deterministic.
 
 * `Image.k_means/2` weights colours by pixel count and returns clusters heaviest first. Options other than `:num_clusters`, `:seed`, `:ab_weight`, `:max_iterations` and `:tolerance` are rejected.
