@@ -12,6 +12,16 @@ defmodule Image.MathCoverage.Test do
     Image.new!(4, 4, color: value)
   end
 
+  defp rgb_image do
+    Image.new!(20, 20, color: [10, 20, 30])
+  end
+
+  # Five bands make most binary libvips operations fail against a
+  # three-band image, which exercises the bang functions' raise branches.
+  defp mismatched_image do
+    Image.new!(20, 20, color: [1, 2, 3, 4, 5], bands: 5)
+  end
+
   describe "add/2" do
     test "image and image" do
       {:ok, sum} = Math.add(grey_image(100), grey_image(30))
@@ -358,6 +368,23 @@ defmodule Image.MathCoverage.Test do
       assert {:ok, {minimum, [{2, 2}], nil}} = Math.minpos(image)
       assert minimum == trunc(Math.min!(image))
     end
+
+    test "top_n and bottom_n with default n" do
+      assert {:ok, {_value, _x, _y, positions}} = Math.top_n(Image.to_colorspace!(rgb_image(), :bw))
+      assert is_list(positions)
+
+      assert {:ok, {_value, _x, _y, positions}} =
+               Math.bottom_n(Image.to_colorspace!(rgb_image(), :bw))
+
+      assert is_list(positions)
+    end
+
+    test "minpos and maxpos on a constant image flag possible overflow" do
+      grey = Image.new!(10, 10, color: 128) |> Image.to_colorspace!(:bw)
+
+      assert {:ok, {_value, _coordinates, :maybe_overflow}} = Math.minpos(grey)
+      assert {:ok, {_value, _coordinates, :maybe_overflow}} = Math.maxpos(grey)
+    end
   end
 
   describe "list helpers" do
@@ -642,6 +669,45 @@ defmodule Image.MathCoverage.Test do
           arguments <- [[image, 0], [image, :bogus], [:not_an_image, 2]] do
         assert {:error, %Image.Error{reason: :invalid_argument}} =
                  apply(Math, function, arguments)
+      end
+    end
+  end
+
+  describe "bang functions with incompatible images" do
+    test "arithmetic bangs raise Image.Error on incompatible images" do
+      for fun <- [:add!, :subtract!, :multiply!, :divide!, :pow!] do
+        assert_raise Image.Error, fn ->
+          apply(Math, fun, [rgb_image(), mismatched_image()])
+        end
+      end
+    end
+
+    test "relational bangs raise Image.Error on incompatible images" do
+      for fun <- [
+            :less_than!,
+            :less_than_or_equal!,
+            :greater_than!,
+            :greater_than_or_equal!,
+            :equal!,
+            :not_equal!
+          ] do
+        assert_raise Image.Error, fn ->
+          apply(Math, fun, [rgb_image(), mismatched_image()])
+        end
+      end
+    end
+
+    test "boolean bangs raise Image.Error on incompatible images" do
+      for fun <- [
+            :boolean_and!,
+            :boolean_or!,
+            :boolean_xor!,
+            :boolean_lshift!,
+            :boolean_rshift!
+          ] do
+        assert_raise Image.Error, fn ->
+          apply(Math, fun, [rgb_image(), mismatched_image()])
+        end
       end
     end
   end

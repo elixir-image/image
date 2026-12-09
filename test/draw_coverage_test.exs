@@ -13,6 +13,10 @@ defmodule Image.DrawCoverage.Test do
     Image.new!(10, 10, color: 255) |> Image.to_colorspace!(:bw)
   end
 
+  defp rgb_image do
+    Image.new!(20, 20, color: [10, 20, 30])
+  end
+
   describe "point/4" do
     test "draws a point on an image" do
       assert {:ok, %Vimage{} = drawn} = Draw.point(white_image(), 5, 5, color: :red)
@@ -387,6 +391,26 @@ defmodule Image.DrawCoverage.Test do
 
     test "mask/5 returns an error on a mutable image", %{broken: broken, mutable: mutable} do
       assert {:error, %Image.Error{operation: :draw_mask}} = Draw.mask(mutable, broken, 0, 0)
+    end
+  end
+
+  describe "every drawing function with default options" do
+    test "point, rect, circle, line, flood, mask with default options" do
+      mask = Image.new!(5, 5, color: 255) |> Image.to_colorspace!(:bw)
+
+      assert {:ok, _} = Draw.point(rgb_image(), 1, 1)
+      assert {:ok, _} = Draw.rect(rgb_image(), 1, 1, 3, 3)
+      assert {:ok, _} = Draw.circle(rgb_image(), 10, 10, 4)
+      assert {:ok, _} = Draw.line(rgb_image(), 0, 0, 9, 9)
+      assert {:ok, _} = Draw.flood(rgb_image(), 0, 0)
+      assert {:ok, _} = Draw.mask(rgb_image(), mask, 1, 1)
+    end
+
+    test "bang variants with default options" do
+      assert %Vix.Vips.Image{} = Draw.rect!(rgb_image(), 1, 1, 3, 3)
+      assert %Vix.Vips.Image{} = Draw.circle!(rgb_image(), 10, 10, 4)
+      assert %Vix.Vips.Image{} = Draw.line!(rgb_image(), 0, 0, 9, 9)
+      assert %Vix.Vips.Image{} = Draw.flood!(rgb_image(), 0, 0)
     end
   end
 end

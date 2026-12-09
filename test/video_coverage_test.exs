@@ -190,7 +190,13 @@ if Code.ensure_loaded?(Image.Video) do
       end
     end
 
-    describe "image_from_video!/2" do
+    describe "image_from_video/2 and image_from_video!/2" do
+      setup do
+        {:ok, video} = Image.Video.open(@video_path)
+        on_exit(fn -> Image.Video.close(video) end)
+        {:ok, %{video: video}}
+      end
+
       test "returns an image on success" do
         video = open!()
         assert %Vix.Vips.Image{} = Image.Video.image_from_video!(video, frame: 1)
@@ -202,6 +208,14 @@ if Code.ensure_loaded?(Image.Video) do
         assert_raise Image.Error, fn ->
           Image.Video.image_from_video!(video, frame: -1)
         end
+      end
+
+      test "image_from_video! with default options", %{video: video} do
+        assert %Vix.Vips.Image{} = Image.Video.image_from_video!(video)
+      end
+
+      test "seeking beyond the end returns an error", %{video: video} do
+        assert {:error, _} = Image.Video.image_from_video(video, frame: 1_000_000)
       end
     end
 

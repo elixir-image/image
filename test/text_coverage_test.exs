@@ -99,6 +99,11 @@ defmodule Image.TextCoverageTest do
     test "returns an error when :height is given without :width" do
       assert {:error, %Image.Error{}} = Image.Text.text("hello", height: 100)
     end
+
+    test "x and y locations :right and :bottom with canvas dimensions" do
+      assert {:ok, _} =
+               Image.Text.text("hi", x: :right, y: :bottom, width: 300, height: 200)
+    end
   end
 
   describe "Image.Text.text!/2" do
@@ -131,6 +136,10 @@ defmodule Image.TextCoverageTest do
       assert_raise Image.Error, fn ->
         Image.Text.simple_text!("hey", align: :bogus)
       end
+    end
+
+    test "a pango span string is passed through unescaped" do
+      assert {:ok, _} = Image.Text.simple_text("<span foreground=\"red\">hi</span>")
     end
   end
 
@@ -225,6 +234,13 @@ defmodule Image.TextCoverageTest do
     test "add_background!/2 returns an image", %{text: text} do
       assert %Vimage{} = Image.Text.add_background!(text, background_fill_color: "blue")
     end
+
+    test "add_background with :none background is a no-op" do
+      {:ok, text} = Image.Text.simple_text("hi")
+
+      assert {:ok, ^text} =
+               Image.Text.add_background(text, %{background_fill_color: :none})
+    end
   end
 
   describe "Image.Text.add_background_padding/2" do
@@ -288,6 +304,19 @@ defmodule Image.TextCoverageTest do
                  background_stroke_color: "red",
                  padding: 5
                )
+    end
+
+    test "add_background_border with :none stroke or zero padding is a no-op" do
+      {:ok, text} = Image.Text.simple_text("hi")
+
+      assert {:ok, ^text} =
+               Image.Text.add_background_border(text, %{background_stroke_color: :none})
+
+      assert {:ok, ^text} =
+               Image.Text.add_background_border(text, %{
+                 background_stroke_color: :blue,
+                 padding: 0
+               })
     end
   end
 
@@ -596,6 +625,26 @@ defmodule Image.TextCoverageTest do
 
   # The distinct fully opaque colors in a four band image, read straight from
   # the pixel data. This is what the Pango markup determines.
+  describe "Image.Text default arguments" do
+    test "text and simple_text with default options" do
+      assert {:ok, _} = Image.Text.text("hi")
+      assert %Vix.Vips.Image{} = Image.Text.text!("hi")
+      assert {:ok, _} = Image.Text.simple_text("hi")
+      assert %Vix.Vips.Image{} = Image.Text.simple_text!("hi")
+    end
+
+    test "add_background and friends with default options" do
+      {:ok, text} = Image.Text.simple_text("hi")
+
+      assert {:ok, _} = Image.Text.add_background(text)
+      assert %Vix.Vips.Image{} = Image.Text.add_background!(text)
+      assert {:ok, _} = Image.Text.add_background_padding(text)
+      assert %Vix.Vips.Image{} = Image.Text.add_background_padding!(text)
+      assert {:ok, _} = Image.Text.add_background_border(text)
+      assert %Vix.Vips.Image{} = Image.Text.add_background_border!(text)
+    end
+  end
+
   defp opaque_colors(image) do
     {:ok, binary} = Vimage.write_to_binary(image)
 
