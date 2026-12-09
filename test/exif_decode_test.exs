@@ -1,4 +1,4 @@
-defmodule Image.ExifDecodeGapTest do
+defmodule Image.Exif.DecodeTest do
   use ExUnit.Case, async: true
 
   alias Image.Exif.Decode
