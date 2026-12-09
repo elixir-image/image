@@ -12499,8 +12499,10 @@ defmodule Image do
   @spec saturation(image :: Vimage.t(), saturation :: float()) ::
           {:ok, Vimage.t()} | {:error, error()}
   def saturation(%Vimage{} = image, saturation) when is_multiplier(saturation) do
-    with_colorspace(image, :lch, fn i ->
-      Image.Math.multiply(i, [1.0, saturation, 1.0])
+    without_alpha_band(image, fn image ->
+      with_colorspace(image, :lch, fn i ->
+        Image.Math.multiply(i, [1.0, saturation, 1.0])
+      end)
     end)
   end
 
