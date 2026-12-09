@@ -518,4 +518,43 @@ defmodule Image.GeometryCoverageTest do
       assert Image.height(cropped) == 20 * 12
     end
   end
+
+  describe "set_orientation/2 and set_orientation!/2" do
+    setup do
+      %{
+        hk: Image.open!(image_path("Hong-Kong-2015-07-1998.jpg"))
+      }
+    end
+
+    test "writes the EXIF orientation header", %{hk: image} do
+      {:ok, with_o} = Image.set_orientation(image, 6)
+      assert Vix.Vips.Image.header_value(with_o, "orientation") == {:ok, 6}
+    end
+
+    test "leaves pixels untouched", %{hk: image} do
+      orig = Image.get_pixel!(image, 100, 100)
+      {:ok, with_o} = Image.set_orientation(image, 8)
+      assert Image.get_pixel!(with_o, 100, 100) == orig
+    end
+
+    test "returns an error for out-of-range orientations", %{hk: image} do
+      assert {:error, %Image.Error{reason: :invalid_argument, value: 0}} =
+               Image.set_orientation(image, 0)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, value: 9}} =
+               Image.set_orientation(image, 9)
+    end
+
+    test "returns an error for an orientation of the wrong type", %{hk: image} do
+      for orientation <- [nil, "", :"", :bad, [1], %{}] do
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^orientation}} =
+                 Image.set_orientation(image, orientation),
+               "#{inspect(orientation)} was not rejected"
+      end
+    end
+
+    test "set_orientation!/2 raises Image.Error, not FunctionClauseError", %{hk: image} do
+      assert_raise Image.Error, fn -> Image.set_orientation!(image, 0) end
+    end
+  end
 end

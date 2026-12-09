@@ -41,4 +41,48 @@ defmodule Image.WriteTest do
       end
     end
   end
+
+  describe "write/3 :lossy and :chroma_subsampling options" do
+    setup do
+      %{
+        hk: Image.open!(Image.TestSupport.image_path("Hong-Kong-2015-07-1998.jpg"))
+      }
+    end
+
+    test ":chroma_subsampling on JPEG controls chroma layout", %{hk: image} do
+      {:ok, off} =
+        Image.write(image, :memory, suffix: ".jpg", quality: 75, chroma_subsampling: :off)
+
+      {:ok, default} = Image.write(image, :memory, suffix: ".jpg", quality: 75)
+
+      # 4:4:4 (off) keeps full chroma resolution → file is larger
+      # than the libvips default (which sub-samples at q=75).
+      assert byte_size(off) > byte_size(default)
+    end
+
+    test ":chroma_subsampling :auto / :on / :off all valid on JPEG", %{hk: image} do
+      for mode <- [:auto, :on, :off] do
+        assert {:ok, _bytes} =
+                 Image.write(image, :memory, suffix: ".jpg", chroma_subsampling: mode)
+      end
+    end
+
+    test ":chroma_subsampling rejected on PNG", %{hk: image} do
+      assert {:error, %Image.Error{}} =
+               Image.write(image, :memory, suffix: ".png", chroma_subsampling: :on)
+    end
+
+    test ":lossy true/false on WebP toggles lossless wire format", %{hk: image} do
+      {:ok, lossy} = Image.write(image, :memory, suffix: ".webp", quality: 75, lossy: true)
+
+      {:ok, lossless} = Image.write(image, :memory, suffix: ".webp", quality: 75, lossy: false)
+
+      # Lossless is dramatically larger than lossy.
+      assert byte_size(lossless) > byte_size(lossy) * 2
+    end
+
+    test ":lossy rejected on JPEG", %{hk: image} do
+      assert {:error, %Image.Error{}} = Image.write(image, :memory, suffix: ".jpg", lossy: true)
+    end
+  end
 end
