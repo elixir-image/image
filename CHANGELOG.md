@@ -2,7 +2,7 @@
 
 ## Image 1.0.0
 
-This is the changelog for Image version 1.0.0 released on December 8th, 2026. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)
+This is the changelog for Image version 1.0.0 released on December 9th, 2026. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)
 
 ### Breaking changes
 
