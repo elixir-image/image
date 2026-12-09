@@ -84,6 +84,17 @@ defmodule Image.BackgroundColorTest do
       assert pixel == raw ++ [255]
       assert length(pixel) == Image.bands(image)
     end
+
+    # libvips counts a band as alpha only in a color interpretation, and
+    # Image.Pixel supports them all, so the opaque alpha is always known.
+    test "resolving :average for an alpha image in Yxy appends an opaque alpha" do
+      alpha_image = Image.new!(2, 2, color: [10, 20, 30, 255])
+
+      {:ok, yxy_alpha} =
+        Vix.Vips.Operation.copy(alpha_image, interpretation: :VIPS_INTERPRETATION_YXY)
+
+      assert {:ok, [10, 20, 30, 255]} = Image.BackgroundColor.resolve(yxy_alpha, :average)
+    end
   end
 
   describe "resolve/2 with a color spec" do
@@ -190,6 +201,15 @@ defmodule Image.BackgroundColorTest do
 
       assert {:error, %Image.Error{reason: :invalid_color, value: "not-a-hex"}} =
                BackgroundColor.resolve(image, "not-a-hex")
+    end
+
+    test "resolving an invalid color errors" do
+      image = Image.new!(2, 2, color: :black)
+
+      assert {:error, %Image.Error{message: message}} =
+               Image.BackgroundColor.resolve(image, "no-such-color")
+
+      assert message =~ "Invalid background color"
     end
   end
 end

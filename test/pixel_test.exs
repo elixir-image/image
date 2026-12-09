@@ -435,4 +435,88 @@ defmodule Image.PixelTest do
       assert {:ok, 128} = Pixel.alpha_for(with_alpha(:lch), 0.5)
     end
   end
+
+  describe "to_pixel/3 pre-encoded list detection" do
+    test "an in-range integer list passes through unchanged for an rgb16 image" do
+      image = Image.new!(2, 2, color: :black) |> Image.to_colorspace!(:rgb16)
+      assert Pixel.to_pixel(image, [10, 20, 30]) == {:ok, [10, 20, 30]}
+    end
+
+    test "a float list passes through unchanged for a lab image" do
+      image = Image.new!(2, 2, color: :black) |> Image.to_colorspace!(:lab)
+      assert Pixel.to_pixel(image, [50.0, 10.0, 10.0]) == {:ok, [50.0, 10.0, 10.0]}
+    end
+
+    test "a list for an unsupported interpretation is not pre-encoded and errors" do
+      image = Image.new!(2, 2, color: :black)
+      {:ok, fourier} = Vix.Vips.Operation.copy(image, interpretation: :VIPS_INTERPRETATION_FOURIER)
+
+      assert {:error, %Image.Error{reason: :unsupported_interpretation, value: :fourier}} =
+               Pixel.to_pixel(fourier, [1, 2, 3])
+    end
+
+    test "a non-pre-encoded float list on a mutable image is converted" do
+      image = Image.new!(2, 2, color: :black)
+
+      {:ok, _image} =
+        Image.mutate(image, fn mutable ->
+          send(self(), {:pixel, Pixel.to_pixel(mutable, [0.5, 0.5, 0.5])})
+          :ok
+        end)
+
+      assert_received {:pixel, {:ok, [r, g, b]}}
+      assert Enum.all?([r, g, b], &(&1 in 127..128))
+    end
+  end
+
+  describe "to_pixel/3 interpretation targets" do
+    test "a 1-band grey16 image encodes to a single ushort luma value" do
+      image = Image.new!(2, 2, color: :black) |> Image.to_colorspace!(:grey16)
+
+      assert {:ok, [luma]} = Pixel.to_pixel(image, :red)
+      assert is_integer(luma)
+      assert luma in 0..65_535
+      assert luma == 34_891
+    end
+
+    test "a 1-band lab image truncates the pixel to the band count" do
+      lab = Image.new!(2, 2, color: :black) |> Image.to_colorspace!(:lab)
+      band0 = lab[0]
+
+      assert {:ok, [l]} = Pixel.to_pixel(band0, :red)
+      assert_in_delta l, 53.24, 0.01
+    end
+
+    test "an image with more bands than the encoded pixel is padded" do
+      image = Image.new!(2, 2, color: :black)
+      {:ok, six_band} = Vix.Vips.Operation.bandjoin([image, image])
+
+      assert {:ok, pixel} = Pixel.to_pixel(six_band, :red)
+      assert length(pixel) == 6
+      assert pixel == [255, 0, 0, 255, 255, 255]
+    end
+  end
+
+  describe "to_pixel!/3 and to_srgb!/1, and out-of-gamut clamping" do
+    test "to_pixel! raises on an invalid color" do
+      image = Image.new!(2, 2, color: :black)
+
+      assert_raise Image.Error, fn ->
+        Pixel.to_pixel!(image, "no-such-color")
+      end
+    end
+
+    test "to_srgb! returns a pixel and raises on an invalid color" do
+      assert Pixel.to_srgb!(:red) == [255, 0, 0]
+
+      assert_raise Image.Error, fn ->
+        Pixel.to_srgb!("no-such-color")
+      end
+    end
+
+    test "out of gamut colors are clamped to the channel range" do
+      assert Pixel.to_srgb(%Color.Lab{l: 150.0, a: 0.0, b: 0.0}) == {:ok, [255, 255, 255]}
+      assert Pixel.to_srgb(%Color.Lab{l: -10.0, a: 0.0, b: 0.0}) == {:ok, [0, 0, 0]}
+    end
+  end
 end
