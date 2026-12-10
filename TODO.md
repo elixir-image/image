@@ -2,6 +2,10 @@
 
 Work tracking for `Image`. Design documents live under [plans/](plans/), and anything longer than a short paragraph belongs there rather than here.
 
+## Open
+
+* [ ] **`Image.crop/5` box past the edge is a libvips string error** — `Options.Crop.normalize_box/5` checks the box's size but not `left + width` and `top + height`, so a box that fits in size but is placed past the edge fails in `extract_area` with `"bad extract area"` instead of a structured reason. Check the placement and return an atom reason (`:crop_too_large` or `:out_of_bounds`). Found by the kino_image crop sweep, 2026-12-10.
+
 ## Blocked
 
 * [ ] **Drawing on an unreadable image kills the caller** — `Vix.Vips.MutableImage.new/1` uses `start_link`, so when `init` cannot copy the image into memory the link takes the caller down, and `Vix.Vips.Image.mutate/2` matches `{:ok, _}` on it. Every `Image.Draw` call and `Image.mutate/2` on such a `Vimage` is affected. Still present in vix 0.44.1; blocked on a later vix release fixing it upstream.
