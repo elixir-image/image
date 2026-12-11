@@ -2259,8 +2259,8 @@ defmodule Image do
 
     ### Arguments
 
-    * `url_or_request` is any URL representing an image, or a
-      `t:Req.Request.t/0`.
+    * `url_or_request` is an `http` or `https` URL of an image, as a
+      string or a `t:URI.t/0`, or a `t:Req.Request.t/0`.
 
     * `options` is a keyword list of options.
 
@@ -2302,7 +2302,10 @@ defmodule Image do
     """
     @doc since: "0.61.0"
 
-    @spec from_req_stream(url_or_request :: binary() | Req.Request.t(), options :: Keyword.t()) ::
+    @spec from_req_stream(
+            url_or_request :: binary() | URI.t() | Req.Request.t(),
+            options :: Keyword.t()
+          ) ::
             {:ok, image :: Vimage.t()} | {:error, error()}
 
     def from_req_stream(url_or_request, options \\ []) do
@@ -2323,8 +2326,8 @@ defmodule Image do
 
     ### Arguments
 
-    * `url_or_request` is any URL representing an image, or a
-      `t:Req.Request.t/0`.
+    * `url_or_request` is an `http` or `https` URL of an image, as a
+      string or a `t:URI.t/0`, or a `t:Req.Request.t/0`.
 
     * `options` is a keyword list of options.
 
@@ -2348,13 +2351,13 @@ defmodule Image do
         url = "https://files.amoi.no/dog.webp"
         {:ok, image, response} = Image.from_req_stream_with_response(url)
         Req.Response.get_header(response, "etag")
-        ["\"5f2e8c-4b2a\""]
+        ["\"f068a33c4c0686db3537d3e7996d0cec\""]
 
     """
     @doc since: "1.1.0"
 
     @spec from_req_stream_with_response(
-            url_or_request :: binary() | Req.Request.t(),
+            url_or_request :: binary() | URI.t() | Req.Request.t(),
             options :: Keyword.t()
           ) ::
             {:ok, image :: Vimage.t(), response :: Req.Response.t()} | {:error, error()}
