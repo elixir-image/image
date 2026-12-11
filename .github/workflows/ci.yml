@@ -64,31 +64,31 @@ jobs:
           - elixir: "1.17.3-otp-26"
             otp: "26.2.5.21"
           - elixir: "1.17.3-otp-27"
-            otp: "27.3.4.20"
+            otp: "27.3.4.21"
 
           # Elixir 1.18 — supports OTP 25–27
           - elixir: "1.18.6-otp-26"
             otp: "26.2.5.21"
           - elixir: "1.18.6-otp-27"
-            otp: "27.3.4.20"
+            otp: "27.3.4.21"
 
           # Elixir 1.19 — supports OTP 26–28
           - elixir: "1.19.7-otp-26"
             otp: "26.2.5.21"
           - elixir: "1.19.7-otp-27"
-            otp: "27.3.4.20"
+            otp: "27.3.4.21"
           - elixir: "1.19.7-otp-28"
-            otp: "28.5.0.9"
+            otp: "28.5.0.10"
 
           # Elixir 1.20 — supports OTP 27–29. The 1.20.5-otp-29 entry is the
           # canonical toolchain and the lint entry (format, credo,
           # warnings-as-errors, dialyzer, docs).
           - elixir: "1.20.5-otp-27"
-            otp: "27.3.4.20"
+            otp: "27.3.4.21"
           - elixir: "1.20.5-otp-28"
-            otp: "28.5.0.9"
+            otp: "28.5.0.10"
           - elixir: "1.20.5-otp-29"
-            otp: "29.1.3"
+            otp: "29.2"
             lint: true
 
           # The lint toolchain again, but with mix.lock discarded and every
@@ -96,7 +96,7 @@ jobs:
           # The rows above prove the committed lock; this one proves the
           # newest versions the requirements in mix.exs allow.
           - elixir: "1.20.5-otp-29"
-            otp: "29.1.3"
+            otp: "29.2"
             latest_deps: true
 
           # The latest-dependencies row again without xav, whose own
@@ -104,7 +104,7 @@ jobs:
           # the only row that resolves it. The video tests are excluded by
           # test_helper.exs when xav is absent.
           - elixir: "1.20.5-otp-29"
-            otp: "29.1.3"
+            otp: "29.2"
             latest_deps: true
             without_xav: true
 
@@ -113,7 +113,7 @@ jobs:
           # is how a consumer who adds only :image builds it. Tests that
           # need one are tagged and excluded by test_helper.exs.
           - elixir: "1.20.5-otp-29"
-            otp: "29.1.3"
+            otp: "29.2"
             no_optional_deps: true
 
           # The oldest toolchain with every dependency at the lowest version
