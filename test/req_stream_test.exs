@@ -95,5 +95,26 @@ if Code.ensure_loaded?(Req) do
                 operation: :from_req_stream
               }} = Image.from_req_stream(request)
     end
+
+    test "a value that is not an http or https URL returns :invalid_argument" do
+      for source <- ["", "not a url", "ftp://example.com/image.jpg", "http://", 123, :atom, nil] do
+        assert {:error,
+                %Image.Error{reason: :invalid_argument, value: ^source, operation: :from_req_stream}} =
+                 Image.from_req_stream(source)
+
+        assert {:error,
+                %Image.Error{
+                  reason: :invalid_argument,
+                  operation: :from_req_stream_with_response
+                }} = Image.from_req_stream_with_response(source)
+      end
+    end
+
+    test "a :timeout that is not a non-negative integer returns :invalid_option" do
+      for timeout <- [:x, -1, 1.5, "1"] do
+        assert {:error, %Image.Error{reason: :invalid_option, value: {:timeout, ^timeout}}} =
+                 Image.from_req_stream("http://127.0.0.1:1/image.jpg", timeout: timeout)
+      end
+    end
   end
 end

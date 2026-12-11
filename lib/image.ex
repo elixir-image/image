@@ -2266,7 +2266,7 @@ defmodule Image do
 
     ### Options
 
-    * `:timeout` is an integer number of milliseconds upon which
+    * `:timeout` is a non-negative integer number of milliseconds upon which
       the next chunk of the image stream is waited. If the timeout is
       exceeded then an error is returned. The default is #{@default_req_timeout}
       milliseconds.
@@ -2274,6 +2274,13 @@ defmodule Image do
     ### Returns
 
     * `{:ok, image}`, or
+
+    * `{:error, %Image.Error{reason: :invalid_argument}}` when
+      `url_or_request` is not an http or https URL or a
+      `t:Req.Request.t/0`, or
+
+    * `{:error, %Image.Error{reason: :invalid_option}}` when
+      `:timeout` is not a non-negative integer, or
 
     * `{:error, %Image.Error{reason: :http_error, value: status}}` when
       the response status is not 200, or
@@ -2323,7 +2330,7 @@ defmodule Image do
 
     ### Options
 
-    * `:timeout` is an integer number of milliseconds upon which
+    * `:timeout` is a non-negative integer number of milliseconds upon which
       the next chunk of the image stream is waited. If the timeout is
       exceeded then an error is returned. The default is #{@default_req_timeout}
       milliseconds.
@@ -2359,9 +2366,71 @@ defmodule Image do
     end
 
     defp req_stream(url_or_request, options) do
-      timeout = Keyword.get(options, :timeout, @default_req_timeout)
-      response = Req.get(url_or_request, into: :self)
+      with {:ok, url_or_request} <- validate_req_source(url_or_request),
+           {:ok, timeout} <- validate_req_timeout(options) do
+        url_or_request
+        |> Req.get(into: :self)
+        |> handle_req_response(timeout)
+      end
+    end
 
+    # Req raises ArgumentError for a URL it cannot request, so the
+    # source is checked before it is called.
+    defp validate_req_source(%Req.Request{} = request) do
+      {:ok, request}
+    end
+
+    defp validate_req_source(url) when is_binary(url) or is_struct(url, URI) do
+      url
+      |> URI.parse()
+      |> check_req_uri(url)
+    end
+
+    defp validate_req_source(other) do
+      {:error, invalid_req_source(other)}
+    end
+
+    defp check_req_uri(%URI{scheme: scheme, host: host}, url)
+         when scheme in ["http", "https"] and is_binary(host) and host != "" do
+      {:ok, url}
+    end
+
+    defp check_req_uri(_uri, url) do
+      {:error, invalid_req_source(url)}
+    end
+
+    defp invalid_req_source(value) do
+      %Image.Error{
+        reason: :invalid_argument,
+        value: value,
+        operation: :from_req_stream,
+        message:
+          "Expected an http or https URL, or a Req.Request, for the image stream. " <>
+            "Found #{inspect(value)}"
+      }
+    end
+
+    defp validate_req_timeout(options) do
+      options
+      |> Keyword.get(:timeout, @default_req_timeout)
+      |> check_req_timeout()
+    end
+
+    defp check_req_timeout(timeout) when is_integer(timeout) and timeout >= 0 do
+      {:ok, timeout}
+    end
+
+    defp check_req_timeout(timeout) do
+      {:error,
+       %Image.Error{
+         reason: :invalid_option,
+         value: {:timeout, timeout},
+         operation: :from_req_stream,
+         message: "Expected :timeout to be a non-negative integer. Found #{inspect(timeout)}"
+       }}
+    end
+
+    defp handle_req_response(response, timeout) do
       case response do
         {:ok, %Req.Response{status: 200, body: %Req.Response.Async{}} = resp} ->
           open_req_stream(resp, timeout)
