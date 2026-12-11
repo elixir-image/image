@@ -213,4 +213,42 @@ defmodule Image.Crop.Test do
                Image.crop(odd, 0.5, 0.0, 0.001, 1.0)
     end
   end
+
+  describe "a multi-page image" do
+    setup do
+      {:ok, image} = Image.open(image_path("animated.webp"), pages: :all)
+      {:ok, page_height} = Image.Vips.Image.header_value(image, "page-height")
+      %{animated: image, page_height: page_height, pages: Image.pages(image)}
+    end
+
+    test "resolves a fractional box against one page", context do
+      %{animated: animated, page_height: page_height, pages: pages} = context
+
+      assert {:ok, cropped} = Image.crop(animated, 0.0, 0.0, 0.5, 0.05)
+      cropped_page_height = round(page_height * 0.05)
+
+      assert Image.width(cropped) == div(Image.width(animated), 2)
+      assert Image.height(cropped) == cropped_page_height * pages
+      assert {:ok, ^cropped_page_height} = Image.Vips.Image.header_value(cropped, "page-height")
+    end
+
+    test "resolves negative and symbolic positions against one page", context do
+      %{animated: animated, pages: pages} = context
+
+      for top <- [-10, :middle, :bottom, 0.5] do
+        assert {:ok, cropped} = Image.crop(animated, 0, top, 10, 10)
+        assert Image.height(cropped) == 10 * pages
+      end
+
+      assert {:ok, cropped} = Image.crop(animated, 0, 0, 10, 0.5)
+      assert Image.height(cropped) == div(Image.height(animated), 2)
+    end
+
+    test "is :out_of_bounds for a box taller than one page", context do
+      %{animated: animated, page_height: page_height} = context
+
+      assert {:error, %Image.Error{reason: :out_of_bounds, operation: :crop}} =
+               Image.crop(animated, 0, page_height - 100, 10, 200)
+    end
+  end
 end

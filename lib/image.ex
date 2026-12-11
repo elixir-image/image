@@ -6594,7 +6594,9 @@ defmodule Image do
 
   * If the image has multiple pages, like an animated
     `.gif` or `.webp` then each page is extracted,
-    cropped and then the image reassembled.
+    cropped and then the image reassembled. Positions
+    and sizes are resolved against the height of one
+    page, not the height of all pages together.
 
   * The gain map of an UltraHDR image is transformed with the image,
     so its HDR rendition stays aligned. See the
@@ -6631,28 +6633,40 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
 
   def crop(%Vimage{} = image, left, top, width, height) do
-    total_height = height(image)
-    dims = {width(image), total_height}
+    frame_height = crop_frame_height(image)
+    dims = {width(image), frame_height}
 
     with {left, top, width, height} <- Options.Crop.normalize_box(dims, left, top, width, height) do
       image
-      |> crop_pages(left, top, width, height, total_height)
+      |> crop_pages(left, top, width, height, frame_height)
       |> GainMap.carry(image, &crop_gain_map(&1, &2, {left, top, width, height}))
     end
   end
 
-  defp crop_pages(image, left, top, width, height, total_height) do
+  # The box is resolved against one frame: a page of a multi-page
+  # image (an animated GIF or WebP opened with `pages: :all`), or
+  # the whole image otherwise.
+  defp crop_frame_height(image) do
+    total_height = height(image)
+
     case page_height(image, :crop) do
-      {:ok, page_height} ->
-        if total_height == page_height do
-          Operation.extract_area(image, left, top, width, height)
+      {:ok, page_height} when page_height > 0 and page_height < total_height ->
+        if rem(total_height, page_height) == 0 do
+          page_height
         else
-          pages = pages(image)
-          map_join_pages(image, &Operation.extract_area(&1, left, top, width, height), pages)
+          total_height
         end
 
-      {:error, _} ->
-        Operation.extract_area(image, left, top, width, height)
+      _other ->
+        total_height
+    end
+  end
+
+  defp crop_pages(image, left, top, width, height, frame_height) do
+    if frame_height == height(image) do
+      Operation.extract_area(image, left, top, width, height)
+    else
+      map_join_pages(image, &Operation.extract_area(&1, left, top, width, height), pages(image))
     end
   end
 

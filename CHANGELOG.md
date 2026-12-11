@@ -19,6 +19,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * The `Image.crop/5` and `Image.crop!/5` specs accept fractional positions and sizes, so Dialyzer no longer rejects `Image.crop(image, 0.5, 0.0, 0.5, 1.0)` in callers.
 
+* `Image.crop/5` on a multi-page image (an animated GIF or WebP opened with `pages: :all`) resolves the box against one page, not the whole page strip, so fractional, negative and symbolic positions crop each page correctly.
+
 * `Image.Draw` functions and `Image.mutate/2` return an error for an image that cannot be read into memory (a truncated file, for example) instead of killing the caller.
 
 * `Image.Draw.image/5` and `image!/5` name their offsets `left, top`, the order they are used in; the signature had them swapped.
