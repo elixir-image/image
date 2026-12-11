@@ -251,4 +251,31 @@ defmodule Image.Crop.Test do
                Image.crop(animated, 0, page_height - 100, 10, 200)
     end
   end
+
+  describe "a quadrilateral crop" do
+    setup do
+      %{image: Image.new!(101, 51, color: :red)}
+    end
+
+    test "crops the rectangle between its corners", %{image: image} do
+      assert {:ok, cropped} = Image.crop(image, [{0, 0}, {49, 0}, {49, 29}, {0, 29}])
+      assert {50, 30, 3} = Image.shape(cropped)
+    end
+
+    test "is :out_of_bounds for a negative corner", %{image: image} do
+      for quadrilateral <- [
+            [{-1, 0}, {50, 0}, {50, 50}, {-1, 50}],
+            [{0, -3}, {50, -3}, {50, 20}, {0, 20}]
+          ] do
+        assert {:error,
+                %Image.Error{reason: :out_of_bounds, operation: :crop, value: ^quadrilateral}} =
+                 Image.crop(image, quadrilateral)
+      end
+    end
+
+    test "is :out_of_bounds for a corner past the far edge", %{image: image} do
+      assert {:error, %Image.Error{reason: :out_of_bounds}} =
+               Image.crop(image, [{50, 0}, {101, 0}, {101, 10}, {50, 10}])
+    end
+  end
 end

@@ -6695,7 +6695,9 @@ defmodule Image do
 
   * `{:ok, cropped_image}`, or
 
-  * `{:error, reason}`.
+  * `{:error, reason}`. The reason is `:out_of_bounds` when
+    a corner lies outside the image, including a negative
+    corner.
 
   ### Note
 
@@ -6717,9 +6719,25 @@ defmodule Image do
   def crop(%Vimage{} = image, [top_left, top_right, bottom_right, bottom_left] = quadrilateral)
       when is_rectangle(top_left, top_right, bottom_right, bottom_left) do
     [{left, top}, _, {bottom_right_x, bottom_right_y}, _] = quadrilateral
-    width = bottom_right_x - left + 1
-    height = bottom_right_y - top + 1
-    crop(image, left, top, width, height)
+
+    # A corner is an offset from the top left, so a negative one lies
+    # outside the image. Passed on to crop/5 it would be read as
+    # measured from the far edge.
+    if left < 0 or top < 0 do
+      {:error,
+       %Image.Error{
+         reason: :out_of_bounds,
+         operation: :crop,
+         value: quadrilateral,
+         message:
+           "Cannot define a crop region that extends past the edge of the image. " <>
+             "Found #{inspect(quadrilateral)}"
+       }}
+    else
+      width = bottom_right_x - left + 1
+      height = bottom_right_y - top + 1
+      crop(image, left, top, width, height)
+    end
   end
 
   def crop(%Vimage{} = _image, quadrilateral) do
