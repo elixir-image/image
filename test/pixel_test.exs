@@ -37,7 +37,7 @@ defmodule Image.PixelTest do
 
     test "a mid grey is the same in every band", %{image: image} do
       # color 1.2.0 converted sRGB to sRGB through XYZ, and the float
-      # drift gave [128, 127, 128]; color 1.2.1 returns it unchanged.
+      # drift gave [128, 127, 128]; color 1.3 returns it unchanged.
       assert {:ok, [128, 128, 128]} = Pixel.to_pixel(image, 0.5)
       assert {:ok, [128, 128, 128]} = Pixel.to_pixel(image, [0.5, 0.5, 0.5])
       assert {:ok, [128, 128, 128]} = Pixel.to_srgb(0.5)

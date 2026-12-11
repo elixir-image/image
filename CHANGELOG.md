@@ -21,7 +21,7 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.Draw.image/5` and `image!/5` name their offsets `left, top`, the order they are used in; the signature had them swapped.
 
-* A mid grey (`0.5`, or `[0.5, 0.5, 0.5]`) resolves to `[128, 128, 128]`, not `[128, 127, 128]`; Image now requires color 1.2.1, which converts within one space without drift.
+* A mid grey (`0.5`, or `[0.5, 0.5, 0.5]`) resolves to `[128, 128, 128]`, not `[128, 127, 128]`; Image now requires color 1.3, which converts within one space without drift.
 
 * The `Image.new/3` `:color` option type accepts colour names and hex strings, as the function does, so Dialyzer no longer rejects `Image.new(w, h, color: "#fde2e2")` in callers.
 
