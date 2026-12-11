@@ -125,6 +125,19 @@ if match?({:module, _module}, Code.ensure_compiled(Plug)) do
       end
     end
 
+    test "Image.stream/2 returns the stream, or an error for invalid options" do
+      image = Image.new!(8, 8, color: :red)
+
+      assert {:ok, stream} = Image.stream(image, suffix: ".jpg", buffer_size: 16)
+      assert <<0xFF, 0xD8, _rest::binary>> = Enum.into(stream, <<>>)
+
+      assert {:error, %Image.Error{reason: :missing_option, value: :suffix, operation: :stream}} =
+               Image.stream(image)
+
+      assert {:error, %Image.Error{reason: :invalid_option, operation: :stream}} =
+               Image.stream(image, suffix: ".jpg", quality: :high)
+    end
+
     # test "Streaming from a req async response" do
     #   url = "https://files.amoi.no/dog.webp"
     #   assert {:ok, %Vix.Vips.Image{}} = Image.from_req_stream(url)

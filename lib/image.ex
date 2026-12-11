@@ -2659,6 +2659,61 @@ defmodule Image do
 
   @spec stream!(Vimage.t(), options :: Options.Write.image_write_options()) :: Enumerable.t()
   def stream!(%Vimage{} = image, options \\ []) do
+    case stream(image, options) do
+      {:ok, stream} -> stream
+      {:error, reason} -> raise Image.Error, reason
+    end
+  end
+
+  @doc """
+  Convert an image into an enumerable stream, returning an error
+  for invalid options instead of raising.
+
+  This is `stream!/2` for a caller that handles errors as values.
+  The image is encoded as the stream is consumed, so an error from
+  libvips while encoding is still raised during enumeration.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * `:suffix` is the file suffix that selects the format, such as
+    `".jpg"`. It is required.
+
+  * `:buffer_size` is the size in bytes for each chunk in the
+    stream. The default is unbuffered.
+
+  For additional options see `Image.write/3`.
+
+  ### Returns
+
+  * `{:ok, stream}` where `stream` is an `t:Enumerable.t/0` of
+    binaries, or
+
+  * `{:error, %Image.Error{reason: :invalid_option}}` or
+    `{:error, %Image.Error{reason: :missing_option}}` when the
+    options are invalid.
+
+  ### Examples
+
+      iex> image = Image.new!(4, 4, color: :blue)
+      iex> {:ok, stream} = Image.stream(image, suffix: ".png")
+      iex> <<137, "PNG", _rest::binary>> = Enum.into(stream, <<>>)
+
+      iex> image = Image.new!(4, 4, color: :blue)
+      iex> {:error, %Image.Error{operation: :stream}} = Image.stream(image, suffix: ".png", nope: 1)
+
+  """
+  @doc subject: "Load and save", since: "1.1.0"
+
+  @spec stream(Vimage.t(), options :: Options.Write.image_write_options()) ::
+          {:ok, Enumerable.t()} | {:error, error()}
+
+  def stream(%Vimage{} = image, options \\ []) do
     case Options.Write.validate_options(image, options, :require_suffix) do
       {:ok, options} ->
         {suffix, options} = Keyword.pop(options, :suffix)
@@ -2668,13 +2723,13 @@ defmodule Image do
         stream = Vimage.write_to_stream(image, options)
 
         if buffer_size == :unbuffered || buffer_size == 0 do
-          stream
+          {:ok, stream}
         else
-          buffer!(stream, buffer_size)
+          {:ok, buffer!(stream, buffer_size)}
         end
 
-      {:error, reason} ->
-        raise Image.Error, reason
+      {:error, _reason} = error ->
+        Image.Error.put_operation(error, :stream)
     end
   end
 

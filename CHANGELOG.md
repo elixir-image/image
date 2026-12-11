@@ -8,6 +8,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.from_req_stream_with_response/2` returns `{:ok, image, response}`, so a caller can read the upstream headers (such as `etag` and `last-modified`) without a second request.
 
+* `Image.stream/2` returns `{:ok, stream}`, or an error for invalid options instead of raising like `Image.stream!/2`.
+
 ### Fixed
 
 * `Image.crop/5` returns reason `:out_of_bounds` for a box that runs past the image's edge, instead of a libvips message.
