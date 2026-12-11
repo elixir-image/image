@@ -190,23 +190,25 @@ defmodule Image do
 
   @typedoc """
   The x location on an image which is either a
-  non_negative 0-based integer relative to the image left or
-  a negative -1-based integer relative to the image right or
-  the symbolic references `:left`, `:center` and
-  `:right`.
+  non_negative 0-based integer relative to the image left,
+  a negative -1-based integer relative to the image right,
+  a float in the range `-1.0..1.0` that is a fraction of the
+  image width, or one of the symbolic references `:left`,
+  `:center` and `:right`.
 
   """
-  @type x_location :: integer() | :left | :center | :right
+  @type x_location :: integer() | float() | :left | :center | :right
 
   @typedoc """
   The y location on an image which is either a
-  non_negative 0-based integer relative to the image top or
-  a negative -1-based integer relative to the image right or
-  the symbolic references `:top`, `:middle` and
-  `:bottom`.
+  non_negative 0-based integer relative to the image top,
+  a negative -1-based integer relative to the image bottom,
+  a float in the range `-1.0..1.0` that is a fraction of the
+  image height, or one of the symbolic references `:top`,
+  `:middle` and `:bottom`.
 
   """
-  @type y_location :: integer() | :top | :middle | :bottom
+  @type y_location :: integer() | float() | :top | :middle | :bottom
 
   @typedoc """
   A list of images or images with placement options used in
@@ -6623,8 +6625,8 @@ defmodule Image do
           image :: Vimage.t(),
           left :: x_location(),
           top :: y_location(),
-          width :: pos_integer(),
-          height :: pos_integer()
+          width :: pos_integer() | float(),
+          height :: pos_integer() | float()
         ) ::
           {:ok, Vimage.t()} | {:error, error()}
 
@@ -6820,8 +6822,8 @@ defmodule Image do
           image :: Vimage.t(),
           left :: x_location(),
           top :: y_location(),
-          width :: pos_integer(),
-          height :: pos_integer()
+          width :: pos_integer() | float(),
+          height :: pos_integer() | float()
         ) ::
           Vimage.t() | no_return
 
