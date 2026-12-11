@@ -688,7 +688,29 @@ defmodule Image.TextCoverageTest do
       assert {:ok, options} =
                Image.Options.Text.validate_options(text_fill_color: :transparent)
 
-      assert options.background_fill_color == "black"
+      assert options.background_fill_color == "#000000"
+    end
+
+    test "any Image.Pixel color is accepted" do
+      for color <- [0.5, [0.5, 0.5, 0.5], 128, [128, 128, 128], :gray, "hsl(0 0% 50%)"] do
+        assert {:ok, options} =
+                 Image.Options.Text.validate_options(
+                   text_fill_color: color,
+                   background_fill_color: color,
+                   background_stroke_color: color
+                 )
+
+        assert options.text_fill_color == "#808080"
+        assert options.background_fill_color == "#808080"
+        assert options.background_stroke_color == "#808080"
+      end
+    end
+
+    test "a padded background is filled with the color times the opacity" do
+      for {color, expected} <- [{0.5, [128, 128, 128, 179]}, {[255, 0, 0, 128], [255, 0, 0, 90]}] do
+        assert {:ok, image} = Image.Text.text("Hi", background_fill_color: color, padding: 10)
+        assert Image.get_pixel(image, 1, 1) == {:ok, expected}
+      end
     end
 
     test "height without width is an error" do

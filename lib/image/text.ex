@@ -1077,9 +1077,9 @@ defmodule Image.Text do
 
   defp background_to_rgba(color, opacity)
        when is_float(opacity) and opacity >= 0.0 and opacity <= 1.0 do
-    with {:ok, [r, g, b | _]} <-
+    with {:ok, pixel} <-
            Image.Error.put_operation(Image.Pixel.to_srgb(color), :add_background_padding) do
-      {:ok, [r, g, b, round(255 * opacity)]}
+      {:ok, apply_background_opacity(pixel, opacity)}
     end
   end
 

@@ -260,7 +260,7 @@ defmodule Image.ShapeCoverage.Test do
 
       assert options.opacity == 0.7
       assert options.stroke_width == 1
-      assert options.stroke_color == "white"
+      assert options.stroke_color == "#FFFFFF"
       assert options.fill_color == :transparent
     end
 
@@ -272,6 +272,28 @@ defmodule Image.ShapeCoverage.Test do
     test "a :none color is converted to :transparent" do
       assert {:ok, %{stroke_color: :transparent}} =
                Image.Options.Shape.validate_polygon_options(stroke_color: :none)
+    end
+
+    test "any Image.Pixel color is converted to a hex string" do
+      for color <- [0.5, [0.5, 0.5, 0.5], 128, [128, 128, 128], :gray, "hsl(0 0% 50%)"] do
+        assert {:ok, %{fill_color: "#808080"}} =
+                 Image.Options.Shape.validate_polygon_options(fill_color: color)
+      end
+
+      assert {:ok, %{fill_color: "#FF000080"}} =
+               Image.Options.Shape.validate_polygon_options(fill_color: [255, 0, 0, 128])
+    end
+
+    test "an invalid color is an error" do
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:fill_color, :not_a_color}}} =
+               Image.Options.Shape.validate_polygon_options(fill_color: :not_a_color)
+    end
+
+    test "a mid grey fill is drawn mid grey" do
+      {:ok, rect} =
+        Shape.rect(10, 10, fill_color: [0.5, 0.5, 0.5], stroke_color: :none, opacity: 1.0)
+
+      assert Image.get_pixel(rect, 5, 5) == {:ok, [128, 128, 128, 255]}
     end
 
     test "a hex string color is accepted" do

@@ -319,15 +319,12 @@ defmodule Image.Options.Text do
     {:halt, {:error, invalid_option(option)}}
   end
 
+  # A color is any `t:Image.Pixel.t/0`, resolved to an sRGB hex string,
+  # with alpha when the color has it, since the shapes are drawn as SVG.
+  # `:none` and `:transparent` are kept as markers the renderers act on.
   @doc false
   def validate_color(option, color, options) do
     cond do
-      named_or_hex_color?(color) ->
-        {:cont, options}
-
-      match?([_r, _g, _b], color) ->
-        {:cont, Keyword.put(options, option, hex_from_rgb(color))}
-
       color in [:none, "none", :transparent, "transparent"] ->
         {:cont, Keyword.put(options, option, :transparent)}
 
@@ -335,17 +332,19 @@ defmodule Image.Options.Text do
         {:cont, Keyword.put(options, option, :none)}
 
       true ->
-        {:halt, {:error, invalid_option(option, color)}}
+        resolve_color(option, color, options)
     end
   end
 
-  defp named_or_hex_color?(color) do
-    ((is_binary(color) or is_atom(color)) && match?({:ok, _}, Color.CSS.Names.lookup(color))) ||
-      match?(<<"#", _rest::bytes-6>>, color)
+  defp resolve_color(option, color, options) do
+    case Pixel.to_srgb(color) do
+      {:ok, pixel} -> {:cont, Keyword.put(options, option, hex_from_pixel(pixel))}
+      {:error, _reason} -> {:halt, {:error, invalid_option(option, color)}}
+    end
   end
 
-  defp hex_from_rgb([r, g, b]) do
-    :erlang.iolist_to_binary(["#", convert_color(r), convert_color(g), convert_color(b)])
+  defp hex_from_pixel(pixel) do
+    :erlang.iolist_to_binary(["#" | Enum.map(pixel, &hex_byte/1)])
   end
 
   # Any `t:Image.Pixel.opacity/0`, normalized to the 0.0..1.0 fraction
@@ -473,8 +472,8 @@ defmodule Image.Options.Text do
      }}
   end
 
-  defp convert_color(c) do
-    c
+  defp hex_byte(value) do
+    value
     |> round()
     |> Integer.to_string(16)
     |> String.pad_leading(2, "0")

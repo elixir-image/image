@@ -16,6 +16,9 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 ### Fixed
 
+* `Image.Text` and `Image.Shape` colour options accept any `t:Image.Pixel.t/0`, as every other colour option does, such as `0.5`, `128` or `"hsl(0 0% 50%)"`, with alpha kept.
+  `[0.5, 0.5, 0.5]` is mid grey there, not `#010101`.
+
 * `Image.crop/5` reports a box less than one pixel wide or high, such as a width of `0.0`, with the sizes as given, not as "negative sizes" with the resolved ones.
   Its docs say `left` is the left edge and how a negative position places the box.
 
