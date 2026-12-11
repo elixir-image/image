@@ -163,7 +163,7 @@ Enum.map(findings, &{&1.kind, &1.field})
 
 ### QR codes
 
-QR encoding and decoding live in the sibling [`image_qrcode`](https://hex.pm/packages/image_qrcode) package — add it to your deps and call `Image.QRCode.encode/2` / `Image.QRCode.decode/1`. The earlier in-tree `Image.QRcode` module (which depended on `:evision`) was removed in 0.67.0; `image_qrcode` is a drop-in replacement built on Nayuki's QR-Code-generator and `quirc`, with no `:evision` requirement.
+QR encoding and decoding live in the sibling [`image_qrcode`](https://hex.pm/packages/image_qrcode) package — add it to your deps and call `Image.QRCode.encode/2` / `Image.QRCode.decode/1`. The earlier in-tree `Image.QRcode` module (which depended on `:evision`) was removed in 0.67.0; `image_qrcode` replaces it, built on Nayuki's QR-Code-generator and `quirc`, with no `:evision` requirement. It is not a drop-in: the module is `Image.QRCode` (capital "C"), `decode/1` returns `{:ok, [%{payload: payload, version: version, ecc_level: level, data_type: type, corners: corners}]}` rather than a string, errors are `%Image.Error{}`, and an `Evision.Mat` is not accepted.
 
 ### Pattern-matching errors
 
@@ -230,7 +230,7 @@ Windows is not currently supported by Xav. See the [Xav installation guide](http
 | `:xav` | `Image.Video` (FFmpeg-backed frame extraction) |
 | `:evision` | `Image.to_evision/2`, `Image.from_evision/1` (Mat ↔ Vimage interop) |
 | `:image_vision` | `Image.Detection`, `Image.Classification`, `Image.Segmentation`, `Image.FaceDetection`, `Image.Captioning`, `Image.Background`, and `Image.ZeroShot` (has dependencies to Nx, EXLA, and optionally Bumblebee and Ortex) |
-| `:image_qrcode` | QR code encoding and decoding (sibling package — drop-in for the removed `Image.QRcode`) |
+| `:image_qrcode` | QR code encoding and decoding (sibling package — replaces the removed `Image.QRcode`) |
 | `:image_lens_correction` | Correct camera-lens distortion, vignetting, or chromatic aberration |
 | `:image_ocr` | Run OCR over image content |
 | `:plug` | streaming via `Plug.Conn` |

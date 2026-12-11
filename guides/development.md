@@ -37,7 +37,7 @@ That matters because large parts of the library are compiled conditionally. A mo
 | `xav` | `Image.Video` |
 | `kino` | `Image.Kino` |
 | `plug` | `Image.write/3` to a `Plug.Conn`, and the streaming tests |
-| `req` | `Image.from_req_stream/2` |
+| `req` | `Image.from_req_stream/2`, `Image.from_req_stream_with_response/2` |
 | libvips built with FFTW | `Image.fft`, `Image.fft!` and `Image.skew_angle` |
 
 The last row is not a mix dependency. Those three functions exist only when the libvips in use was built with FFTW, which the bundled build may not have been, so they can be undefined on your machine and defined in CI. They are written without an arity above for that reason — a documentation reference to a function that does not exist on the machine building the documentation fails the build.

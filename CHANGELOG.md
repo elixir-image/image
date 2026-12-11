@@ -19,6 +19,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.Draw.image/5` and `image!/5` name their offsets `left, top`, the order they are used in; the signature had them swapped.
 
+* A mid grey (`0.5`, or `[0.5, 0.5, 0.5]`) resolves to `[128, 128, 128]`, not `[128, 127, 128]`; Image now requires color 1.2.1, which converts within one space without drift.
+
 * `Image.flatten/2` returns reason `:invalid_option` for an unknown option instead of ignoring it, so a misspelled `:background` is caught.
 
 ## Image 1.0.0
@@ -579,7 +581,7 @@ This is the changelog for Image version 0.67.0 released on May 3rd, 2026.  For o
 
 ### Removed
 
-* `Image.QRcode` is removed. QR encoding and decoding move to the sibling [`image_qrcode`](https://hex.pm/packages/image_qrcode) package, which is built on Nayuki's QR-Code-generator + `quirc` and does not depend on `:evision`. Migration: replace `Image.QRcode.encode/2` / `Image.QRcode.decode/1` with `Image.QRCode.encode/2` / `Image.QRCode.decode/1` (note the capital "C") and add `{:image_qrcode, "~> 0.1"}` to your deps. The `Image.to_evision/2` and `Image.from_evision/1` interop helpers are unchanged.
+* `Image.QRcode` is removed. QR encoding and decoding move to the sibling [`image_qrcode`](https://hex.pm/packages/image_qrcode) package, which is built on Nayuki's QR-Code-generator + `quirc` and does not depend on `:evision`. It is not a drop-in: add `{:image_qrcode, "~> 0.1"}` to your deps, call `Image.QRCode.encode/2` / `Image.QRCode.decode/1` (note the capital "C"), and expect `decode/1` to return a list of maps, one per code found (`[%{payload: payload, ...}]`), rather than a string; an `Evision.Mat` is not accepted. The `Image.to_evision/2` and `Image.from_evision/1` interop helpers are unchanged.
 
 ### Bug Fixes
 
