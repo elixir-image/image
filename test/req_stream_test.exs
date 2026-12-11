@@ -58,6 +58,31 @@ if Code.ensure_loaded?(Req) do
       assert {:messages, []} = Process.info(self(), :messages)
     end
 
+    test "from_req_stream_with_response returns the response headers without the body", %{
+      base_url: base_url
+    } do
+      assert {:ok, %Vix.Vips.Image{} = image, %Req.Response{status: 200, body: nil} = response} =
+               Image.from_req_stream_with_response(base_url <> "/Kip_small.jpg")
+
+      assert Image.shape(image) == Image.shape(Image.open!(image_path("Kip_small.jpg")))
+      assert [_etag] = Req.Response.get_header(response, "etag")
+      assert [_last_modified] = Req.Response.get_header(response, "last-modified")
+      assert {:messages, []} = Process.info(self(), :messages)
+    end
+
+    test "from_req_stream_with_response returns the same errors as from_req_stream", %{
+      base_url: base_url
+    } do
+      request = Req.new(url: base_url <> "/no_such_image.jpg", retry: false)
+
+      assert {:error,
+              %Image.Error{
+                reason: :http_error,
+                value: 404,
+                operation: :from_req_stream_with_response
+              }} = Image.from_req_stream_with_response(request)
+    end
+
     test "a failed request returns an error" do
       # Nothing listens on port 1. Req reports the refusal as a
       # Req.TransportError, and Req 0.5 as a Finch.TransportError.

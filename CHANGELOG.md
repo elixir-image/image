@@ -1,8 +1,12 @@
 # Changelog
 
-## Image 1.0.1
+## Image 1.1.0
 
-This is the changelog for Image version 1.0.1, not yet released. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)
+This is the changelog for Image version 1.1.0, not yet released. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)
+
+### Added
+
+* `Image.from_req_stream_with_response/2` returns `{:ok, image, response}`, so a caller can read the upstream headers (such as `etag` and `last-modified`) without a second request.
 
 ### Fixed
 

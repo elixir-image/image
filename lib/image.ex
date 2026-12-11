@@ -2297,6 +2297,66 @@ defmodule Image do
             {:ok, image :: Vimage.t()} | {:error, error()}
 
     def from_req_stream(url_or_request, options \\ []) do
+      case req_stream(url_or_request, options) do
+        {:ok, image, _response} -> {:ok, image}
+        {:error, _reason} = error -> error
+      end
+    end
+
+    @doc """
+    Opens an image as a stream from a URL that will be retrieved
+    by [Req](https://github.com/wojtekmach/req) request, and returns
+    the HTTP response alongside it.
+
+    This is `from_req_stream/2` for a caller that also needs the
+    response's status and headers, such as its `etag` or
+    `last-modified`, without making a second request.
+
+    ### Arguments
+
+    * `url_or_request` is any URL representing an image, or a
+      `t:Req.Request.t/0`.
+
+    * `options` is a keyword list of options.
+
+    ### Options
+
+    * `:timeout` is an integer number of milliseconds upon which
+      the next chunk of the image stream is waited. If the timeout is
+      exceeded then an error is returned. The default is #{@default_req_timeout}
+      milliseconds.
+
+    ### Returns
+
+    * `{:ok, image, response}` where `response` is the
+      `t:Req.Response.t/0` with its `:body` set to `nil`, since the body
+      has been streamed into the image, or
+
+    * `{:error, reason}` as for `from_req_stream/2`.
+
+    ### Example
+
+        url = "https://files.amoi.no/dog.webp"
+        {:ok, image, response} = Image.from_req_stream_with_response(url)
+        Req.Response.get_header(response, "etag")
+        ["\"5f2e8c-4b2a\""]
+
+    """
+    @doc since: "1.1.0"
+
+    @spec from_req_stream_with_response(
+            url_or_request :: binary() | Req.Request.t(),
+            options :: Keyword.t()
+          ) ::
+            {:ok, image :: Vimage.t(), response :: Req.Response.t()} | {:error, error()}
+
+    def from_req_stream_with_response(url_or_request, options \\ []) do
+      url_or_request
+      |> req_stream(options)
+      |> Image.Error.put_operation(:from_req_stream_with_response)
+    end
+
+    defp req_stream(url_or_request, options) do
       timeout = Keyword.get(options, :timeout, @default_req_timeout)
       response = Req.get(url_or_request, into: :self)
 
@@ -2341,7 +2401,10 @@ defmodule Image do
           &cancel_req_response/1
         )
 
-      VipsImage.new_from_enum(body_stream)
+      case VipsImage.new_from_enum(body_stream) do
+        {:ok, image} -> {:ok, image, %{resp | body: nil}}
+        {:error, _reason} = error -> error
+      end
     catch
       {:image_req_timeout, timeout} ->
         message = "Timed out after #{timeout}ms waiting for the image stream"
