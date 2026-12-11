@@ -11,7 +11,7 @@ defmodule Image.Vips.Image do
   # `%Vimage{}` patterns and `Vimage.t()`.
   #
   # An error that is already an `Image.Error` is returned unchanged:
-  # `mutate/2` returns whatever its callback returned, and wrapping
+  # `mutate/2` (defined below) returns whatever its callback returned, and wrapping
   # that again would replace the operation it names.
 
   @fallible [
@@ -23,7 +23,6 @@ defmodule Image.Vips.Image do
     :header_field_names,
     :header_value,
     :header_value_as_string,
-    :mutate,
     :new_from_binary,
     :new_from_buffer,
     :new_from_enum,
@@ -57,31 +56,43 @@ defmodule Image.Vips.Image do
           reraise Image.Error.invalid_argument(error, unquote(base_name)), __STACKTRACE__
       end
     else
-      if name == :mutate do
-        # The callback runs inside mutate/2, so an ArgumentError raised by
-        # the caller's own code is not rescued here. `Image.mutate/2`
-        # checks the value the callback returns instead.
-        def unquote(name)(unquote_splicing(args)) do
-          case Vix.Vips.Image.unquote(name)(unquote_splicing(args)) do
-            {:error, %Image.Error{}} = error -> error
-            {:error, reason} -> {:error, Image.Error.wrap(reason, operation: unquote(name))}
-            other -> other
-          end
+      def unquote(name)(unquote_splicing(args)) do
+        case Vix.Vips.Image.unquote(name)(unquote_splicing(args)) do
+          {:error, %Image.Error{}} = error -> error
+          {:error, reason} -> {:error, Image.Error.wrap(reason, operation: unquote(name))}
+          other -> other
         end
-      else
-        def unquote(name)(unquote_splicing(args)) do
-          case Vix.Vips.Image.unquote(name)(unquote_splicing(args)) do
-            {:error, %Image.Error{}} = error -> error
-            {:error, reason} -> {:error, Image.Error.wrap(reason, operation: unquote(name))}
-            other -> other
-          end
-        rescue
-          # Vix raises when an argument has the wrong type or is outside
-          # the range libvips accepts.
-          error in ArgumentError ->
-            {:error, Image.Error.invalid_argument(error, unquote(name))}
-        end
+      rescue
+        # Vix raises when an argument has the wrong type or is outside
+        # the range libvips accepts.
+        error in ArgumentError ->
+          {:error, Image.Error.invalid_argument(error, unquote(name))}
       end
+    end
+  end
+
+  # `Vix.Vips.MutableImage.new/1` starts its server with `start_link`,
+  # and the server stops when it cannot copy the image into memory, so
+  # the link takes the caller down (vix 0.44.1). Copying the image into
+  # memory here first turns that failure into an error naming
+  # `:copy_memory`, the libvips operation that failed. The server's own
+  # copy of an image already in memory only takes a reference to it.
+  #
+  # The callback runs inside mutate/2, so an ArgumentError raised by the
+  # caller's own code is not rescued here. `Image.mutate/2` checks the
+  # value the callback returns instead.
+  def mutate(image, callback) do
+    case copy_memory(image) do
+      {:ok, in_memory} -> do_mutate(in_memory, callback)
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp do_mutate(image, callback) do
+    case Vix.Vips.Image.mutate(image, callback) do
+      {:error, %Image.Error{}} = error -> error
+      {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :mutate)}
+      other -> other
     end
   end
 end

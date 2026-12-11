@@ -15,6 +15,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * A fractional `Image.crop/5` box rounds its two edges, not its position and size separately, so the right half of an odd-width image (`0.5, 0.0, 0.5, 1.0`) fits.
 
+* `Image.Draw` functions and `Image.mutate/2` return an error for an image that cannot be read into memory (a truncated file, for example) instead of killing the caller.
+
 * `Image.Draw.image/5` and `image!/5` name their offsets `left, top`, the order they are used in; the signature had them swapped.
 
 * `Image.flatten/2` returns reason `:invalid_option` for an unknown option instead of ignoring it, so a misspelled `:background` is caught.

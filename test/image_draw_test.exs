@@ -56,6 +56,35 @@ defmodule Image.Draw.Test do
              Image.new!(1, 2) |> Image.Draw.flood(0, 0, color: :white)
   end
 
+  describe "an image that cannot be read into memory" do
+    # The header reads, so the image opens, but the truncated pixel data
+    # fails when it is copied into memory for drawing. vix 0.44.1 links
+    # the drawing server to the caller, so this used to kill the caller.
+    setup do
+      whole = File.read!(image_path("Hong-Kong-2015-07-1998.jpg"))
+      truncated = binary_part(whole, 0, div(byte_size(whole), 2))
+      {:ok, image: Image.from_binary!(truncated, fail_on: :truncated)}
+    end
+
+    test "every drawing function returns an error", %{image: image} do
+      mask = Image.new!(4, 4, color: 255, bands: 1)
+      sub_image = Image.new!(4, 4, color: :green)
+
+      for result <- [
+            Image.Draw.point(image, 1, 1),
+            Image.Draw.rect(image, 0, 0, 10, 10),
+            Image.Draw.circle(image, 10, 10, 5),
+            Image.Draw.line(image, 0, 0, 10, 10),
+            Image.Draw.image(image, sub_image, 1, 1),
+            Image.Draw.flood(image, 1, 1),
+            Image.Draw.mask(image, mask, 1, 1),
+            Image.Draw.smudge(image, 0, 0, 10, 10)
+          ] do
+        assert {:error, %Image.Error{operation: :copy_memory}} = result
+      end
+    end
+  end
+
   describe "drawing on non-3-band images" do
     test "draws a point on a greyscale image" do
       grey = Image.new!(20, 20, color: 128) |> Image.to_colorspace!(:bw)

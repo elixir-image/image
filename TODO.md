@@ -2,21 +2,19 @@
 
 Work tracking for `Image`. Design documents live under [plans/](plans/), and anything longer than a short paragraph belongs there rather than here.
 
-## Open
-
-* [ ] **Reject unknown options everywhere** — low priority. These read options without rejecting unknown keys, as `flatten/2` did: `from_req_stream/2`, `if_then_else/4`, `minimize_metadata/2`, `dominant_color/2`, `to_colorspace/3`, `enhance/2`, `aspect/2`, `Image.Kino.show/2`, `replace_color/2`, `Image.GainMap.affine/6`, `Image.Shape.polygon/2` and `star/2`, `Image.Palette.extract/2`. Use `Image.Error.check_known_options/3`; first re-scan for functions that pass options to a callee that does not check them.
-
 ## Blocked
-
-* [ ] **Drawing on an unreadable image kills the caller** — `Vix.Vips.MutableImage.new/1` uses `start_link`, so when `init` cannot copy the image into memory the link takes the caller down, and `Vix.Vips.Image.mutate/2` matches `{:ok, _}` on it. Every `Image.Draw` call and `Image.mutate/2` on such a `Vimage` is affected. Still present in vix 0.44.1; blocked on a later vix release fixing it upstream.
 
 * [ ] **`:font_file` has no effect on macOS** — the precompiled libvips renders text with Pango's CoreText backend, which never sees a font registered through fontconfig, so `Image.meme/3` and `Image.Text` fall back to a system font unless `PANGOCAIRO_BACKEND=fc` is set. Linux is unaffected. Blocked on a fix upstream in libvips or vix's precompiled build; low priority, since the workaround is documented under "Fonts" in `Image.Text`.
 
 ## Deferred
 
+* [ ] **Reject unknown options everywhere** — deferred past 1.1.0, not critical (Kip, 2026-12-11). These read options without rejecting unknown keys, as `flatten/2` did: `from_req_stream/2`, `if_then_else/4`, `minimize_metadata/2`, `dominant_color/2`, `to_colorspace/3`, `enhance/2`, `aspect/2`, `Image.Kino.show/2`, `replace_color/2`, `Image.GainMap.affine/6`, `Image.Shape.polygon/2` and `star/2`, `Image.Palette.extract/2`. Use `Image.Error.check_known_options/3`; first re-scan for functions that pass options to a callee that does not check them.
+
 * [ ] **Maker notes in the privacy scan** — camera makers' proprietary EXIF blocks can hold body serial numbers and owner names (Canon's `OwnerName` and `InternalSerialNumber`, for example), and `Image.Privacy.scan/1` does not read them. Needs a parser per maker, starting with Canon, Nikon, Sony and Apple, and sample photos to test against. `Image.remove_metadata(image, :exif)` and `strip_metadata: true` already remove them. Detail in [plans/privacy-scan.md](plans/privacy-scan.md).
 
 ## Done
+
+* [x] **Drawing on an unreadable image kills the caller** — `Image.Vips.Image.mutate/2` copies the image into memory before vix's linked `MutableImage` server does, so a failure is an error; the vix `start_link` fix itself is deferred (Kip). 2026-12-11, 1.1.0.
 
 * [x] **`Image.crop/5` box past the edge** — returns `:out_of_bounds`; negative positions no longer wrap or recurse forever. 2026-12-11, 1.1.0.
 

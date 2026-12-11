@@ -93,6 +93,15 @@ defmodule Image.InvalidInputTest do
     test "mutate/2 returns any {:ok, term} from the callback", %{image: image} do
       assert {:ok, {%Vimage{}, 5}} = Image.mutate(image, fn _mutable -> {:ok, 5} end)
     end
+
+    test "mutate/2 with an image that cannot be read into memory returns an error" do
+      whole = File.read!(Image.TestSupport.image_path("Hong-Kong-2015-07-1998.jpg"))
+      truncated = binary_part(whole, 0, div(byte_size(whole), 2))
+      image = Image.from_binary!(truncated, fail_on: :truncated)
+
+      assert {:error, %Image.Error{operation: :copy_memory}} =
+               Image.mutate(image, fn _mutable -> :ok end)
+    end
   end
 
   describe "Image.Draw" do

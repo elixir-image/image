@@ -10975,7 +10975,8 @@ defmodule Image do
     `{:ok, term}` or `{:ok, {mutable_image, term}}`, or
 
   * `{:error, reason}` when `fun` returns an error or any
-    other value.
+    other value, or when the image cannot be read into
+    memory (a truncated file, for example).
 
   ### Notes
 
