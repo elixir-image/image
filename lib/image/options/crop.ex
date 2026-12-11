@@ -203,6 +203,20 @@ defmodule Image.Options.Crop do
      )}
   end
 
+  # A symbolic position with a fractional size is a proportional
+  # position, so it is turned into the fraction it stands for and then
+  # resolved as a span like any other: `:center` with a size of 0.5
+  # crops the same box as 0.25 with a size of 0.5.
+  defp resolve_box(dims, left, top, width, height)
+       when left in [:left, :center, :right] and is_positive_percent(width) do
+    resolve_box(dims, symbolic_fraction(left, width), top, width, height)
+  end
+
+  defp resolve_box(dims, left, top, width, height)
+       when top in [:top, :middle, :bottom] and is_positive_percent(height) do
+    resolve_box(dims, left, symbolic_fraction(top, height), width, height)
+  end
+
   # A fractional position with a fractional size is resolved as a span:
   # both edges are rounded and the size is their difference, so the two
   # halves of an odd-sized image (0.0 + 0.5 and 0.5 + 0.5) both fit and
@@ -303,6 +317,18 @@ defmodule Image.Options.Crop do
        "Cannot define a crop region at position {#{inspect(left)}, #{inspect(top)}} " <>
          "with width #{inspect(width)} and height #{inspect(height)}"
      )}
+  end
+
+  defp symbolic_fraction(position, _size) when position in [:left, :top] do
+    0.0
+  end
+
+  defp symbolic_fraction(position, size) when position in [:center, :middle] do
+    (1.0 - size) / 2
+  end
+
+  defp symbolic_fraction(position, size) when position in [:right, :bottom] do
+    1.0 - size
   end
 
   defp size_error(dim, size) do

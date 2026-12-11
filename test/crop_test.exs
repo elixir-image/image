@@ -208,6 +208,26 @@ defmodule Image.Crop.Test do
                Image.crop(odd, -0.5, 0.0, 0.8, 1.0)
     end
 
+    test "with a symbolic position crops the box its fraction stands for", %{odd: odd} do
+      for {symbolic, fraction} <- [{:left, 0.0}, {:center, 0.25}, {:right, 0.5}] do
+        assert {:ok, by_symbol} = Image.crop(odd, symbolic, 0.0, 0.5, 1.0)
+        assert {:ok, by_fraction} = Image.crop(odd, fraction, 0.0, 0.5, 1.0)
+        assert Image.width(by_symbol) == Image.width(by_fraction)
+      end
+
+      for {symbolic, fraction} <- [{:top, 0.0}, {:middle, 0.25}, {:bottom, 0.5}] do
+        assert {:ok, by_symbol} = Image.crop(odd, 0, symbolic, 10, 0.5)
+        assert {:ok, by_fraction} = Image.crop(odd, 0, fraction, 10, 0.5)
+        assert Image.height(by_symbol) == Image.height(by_fraction)
+      end
+    end
+
+    test "with a symbolic position tiles the image", %{odd: odd} do
+      assert {:ok, left} = Image.crop(odd, :left, 0.0, 0.5, 1.0)
+      assert {:ok, right} = Image.crop(odd, :right, 0.0, 0.5, 1.0)
+      assert Image.width(left) + Image.width(right) == Image.width(odd)
+    end
+
     test "that rounds to no pixels is :invalid_argument", %{odd: odd} do
       assert {:error, %Image.Error{reason: :invalid_argument}} =
                Image.crop(odd, 0.5, 0.0, 0.001, 1.0)

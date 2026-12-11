@@ -6598,6 +6598,14 @@ defmodule Image do
     and sizes are resolved against the height of one
     page, not the height of all pages together.
 
+  * When the size is a fraction and the position is a
+    fraction or a symbol, the box's two edges are rounded
+    to pixels and its size is their difference. Boxes that
+    tile an image (halves, thirds) then meet without a gap
+    or an overlap, but a size can be one pixel smaller or
+    larger than `round(fraction * image_size)`. A fractional
+    size with a pixel position is `round(fraction * image_size)`.
+
   * The gain map of an UltraHDR image is transformed with the image,
     so its HDR rendition stays aligned. See the
     [HDR and gain maps](hdr_and_gain_maps.md) guide.

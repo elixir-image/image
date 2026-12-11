@@ -15,7 +15,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 * `Image.crop/5` returns reason `:out_of_bounds` for a box that runs past the image's edge, instead of a libvips message.
   A negative position past the far edge no longer wraps round to another place or, for a full-width or full-height box, recurses forever.
 
-* A fractional `Image.crop/5` box rounds its two edges, not its position and size separately, so the right half of an odd-width image (`0.5, 0.0, 0.5, 1.0`) fits.
+* A fractional `Image.crop/5` box, with a fractional or symbolic position, rounds its two edges, so the right half of an odd-width image (`0.5, 0.0, 0.5, 1.0`) fits.
+  Its size can now differ by one pixel from 1.0.0's: `crop(image, 0.25, 0.25, 0.5, 0.5)` and `crop(image, :center, :middle, 0.5, 0.5)` are 25 rows on a 51-row image, not 26.
 
 * The `Image.crop/5` and `Image.crop!/5` specs accept fractional positions and sizes, so Dialyzer no longer rejects `Image.crop(image, 0.5, 0.0, 0.5, 1.0)` in callers.
 
