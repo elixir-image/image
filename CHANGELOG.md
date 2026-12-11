@@ -10,6 +10,10 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.stream/2` returns `{:ok, stream}`, or an error for invalid options instead of raising like `Image.stream!/2`.
 
+### Changed
+
+* Image requires color 1.3, which converts a colour within one space without drift.
+
 ### Fixed
 
 * `Image.crop/5` returns reason `:out_of_bounds` for a box that runs past the image's edge, instead of a libvips message.
@@ -32,7 +36,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.Draw.image/5` and `image!/5` name their offsets `left, top`, the order they are used in; the signature had them swapped.
 
-* A mid grey (`0.5`, or `[0.5, 0.5, 0.5]`) resolves to `[128, 128, 128]`, not `[128, 127, 128]`; Image now requires color 1.3, which converts within one space without drift.
+* `Image.Pixel.to_srgb/1`, and the functions that resolve a colour with it, turn a mid grey (`0.5` or `[0.5, 0.5, 0.5]`) into `[128, 128, 128]`, not `[128, 127, 128]`.
+  `Image.new/3` takes a list of numbers as raw band values, so give it `color: 0.5`.
 
 * The `Image.new/3` `:color` option type accepts colour names and hex strings, as the function does, so Dialyzer no longer rejects `Image.new(w, h, color: "#fde2e2")` in callers.
 
