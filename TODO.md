@@ -2,6 +2,10 @@
 
 Work tracking for `Image`. Design documents live under [plans/](plans/), and anything longer than a short paragraph belongs there rather than here.
 
+## Open
+
+* [ ] **Reject unknown options everywhere** — low priority. These read options without rejecting unknown keys, as `flatten/2` did: `from_req_stream/2`, `if_then_else/4`, `minimize_metadata/2`, `dominant_color/2`, `to_colorspace/3`, `enhance/2`, `aspect/2`, `Image.Kino.show/2`, `replace_color/2`, `Image.GainMap.affine/6`, `Image.Shape.polygon/2` and `star/2`, `Image.Palette.extract/2`. Use `Image.Error.check_known_options/3`; first re-scan for functions that pass options to a callee that does not check them.
+
 ## Blocked
 
 * [ ] **Drawing on an unreadable image kills the caller** — `Vix.Vips.MutableImage.new/1` uses `start_link`, so when `init` cannot copy the image into memory the link takes the caller down, and `Vix.Vips.Image.mutate/2` matches `{:ok, _}` on it. Every `Image.Draw` call and `Image.mutate/2` on such a `Vimage` is affected. Still present in vix 0.44.1; blocked on a later vix release fixing it upstream.
