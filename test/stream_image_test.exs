@@ -136,6 +136,21 @@ if match?({:module, _module}, Code.ensure_compiled(Plug)) do
 
       assert {:error, %Image.Error{reason: :invalid_option, operation: :stream}} =
                Image.stream(image, suffix: ".jpg", quality: :high)
+
+      assert {:error, %Image.Error{reason: :unknown_image_type, operation: :stream}} =
+               Image.stream(image, suffix: ".nope")
+    end
+
+    test "Image.stream!/2 raises a structured error for invalid options" do
+      image = Image.new!(8, 8, color: :red)
+
+      for {options, reason} <- [
+            {[suffix: ".nope"], :unknown_image_type},
+            {[suffix: ".png", buffer_size: -1], :invalid_option}
+          ] do
+        error = assert_raise Image.Error, fn -> Image.stream!(image, options) end
+        assert %Image.Error{reason: ^reason, operation: :stream} = error
+      end
     end
 
     # test "Streaming from a req async response" do

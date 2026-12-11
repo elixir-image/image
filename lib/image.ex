@@ -2693,19 +2693,32 @@ defmodule Image do
 
   ### Options
 
+  * `:suffix` is the file suffix that selects the format, such as
+    `".jpg"`. It is required.
+
   * `:buffer_size` is the size in bytes for
     each chunk in the stream being written.
     Some services, like AWS S3, require a minimum
     5 MiB per chunk to be delivered and this option
-    can be used to satisfy that requirement.
+    can be used to satisfy that requirement. The
+    default is unbuffered.
 
   For additional options see `Image.write/3`.
 
   ### Returns
 
-  * An `t:Enumerable.t/0` suitable for
+  * An `t:Enumerable.t/0` of binaries suitable for
     streaming to an external service such as
-    S3, Minio or any other enumerable consumer.
+    S3, Minio or any other enumerable consumer, or
+
+  * raises an `Image.Error` when an option is missing or
+    invalid: reason `:missing_option` without `:suffix`,
+    `:unknown_image_type` for a suffix libvips cannot write,
+    and `:invalid_option` for any other bad option. See
+    `stream/2` for a version that returns these as
+    `{:error, reason}`. The image is encoded as the stream
+    is consumed, so an error from libvips while encoding is
+    raised during enumeration.
 
   > #### S3 and Buffer Size {: .info}
   > You may get an error from S3 if you do not specify a buffer size.
@@ -2731,7 +2744,8 @@ defmodule Image do
   """
   @doc subject: "Load and save"
 
-  @spec stream!(Vimage.t(), options :: Options.Write.image_write_options()) :: Enumerable.t()
+  @spec stream!(Vimage.t(), options :: Options.Write.image_write_options()) ::
+          Enumerable.t() | no_return()
   def stream!(%Vimage{} = image, options \\ []) do
     case stream(image, options) do
       {:ok, stream} -> stream
@@ -2768,9 +2782,11 @@ defmodule Image do
   * `{:ok, stream}` where `stream` is an `t:Enumerable.t/0` of
     binaries, or
 
-  * `{:error, %Image.Error{reason: :invalid_option}}` or
-    `{:error, %Image.Error{reason: :missing_option}}` when the
-    options are invalid.
+  * `{:error, %Image.Error{reason: :missing_option}}` without
+    `:suffix`, `{:error, %Image.Error{reason: :unknown_image_type}}`
+    for a suffix libvips cannot write, or
+    `{:error, %Image.Error{reason: :invalid_option}}` for any
+    other bad option.
 
   ### Examples
 
