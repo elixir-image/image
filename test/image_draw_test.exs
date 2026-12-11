@@ -106,4 +106,33 @@ defmodule Image.Draw.Test do
       assert Image.bands(drawn) == 4
     end
   end
+
+  describe "Image.Draw.image/5 options" do
+    setup do
+      %{
+        base: Image.new!(20, 20, color: [100, 100, 100]),
+        sub_image: Image.new!(5, 5, color: [50, 0, 0])
+      }
+    end
+
+    test ":mode :set replaces and :add adds to the image's pixels", context do
+      %{base: base, sub_image: sub_image} = context
+
+      assert {:ok, set} = Image.Draw.image(base, sub_image, 2, 2, mode: :set)
+      assert Image.get_pixel!(set, 3, 3) == [50, 0, 0]
+
+      assert {:ok, added} = Image.Draw.image(base, sub_image, 2, 2, mode: :add)
+      assert Image.get_pixel!(added, 3, 3) == [150, 100, 100]
+    end
+
+    test "an unknown :mode, or :color, is an error", context do
+      %{base: base, sub_image: sub_image} = context
+
+      assert {:error, %Image.Error{reason: :unknown_combine_mode}} =
+               Image.Draw.image(base, sub_image, 2, 2, mode: :last)
+
+      assert {:error, %Image.Error{reason: :invalid_option}} =
+               Image.Draw.image(base, sub_image, 2, 2, color: :red)
+    end
+  end
 end

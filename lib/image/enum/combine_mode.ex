@@ -5,15 +5,17 @@ defmodule Image.CombineMode do
 
   """
 
-  @type t :: :VIPS_COMBINE_MODE_SET | :VIPS_COMBINE_MODE_ADD | :VIPS_COMBINE_MODE_LAST
+  # libvips' VIPS_COMBINE_MODE_LAST only marks the end of its list of
+  # modes. It is not a mode, and Vix rejects it.
+  @type t :: :VIPS_COMBINE_MODE_SET | :VIPS_COMBINE_MODE_ADD
 
   @doc """
   Normalizes and validates a combine mode.
 
   ### Arguments
 
-  * `mode` is `:set`, `:add` or `:last`, or the matching
-    libvips value such as `:VIPS_COMBINE_MODE_SET`.
+  * `mode` is `:set` or `:add`, or the matching libvips
+    value `:VIPS_COMBINE_MODE_SET` or `:VIPS_COMBINE_MODE_ADD`.
 
   ### Returns
 
@@ -31,15 +33,18 @@ defmodule Image.CombineMode do
       {:ok, :VIPS_COMBINE_MODE_SET}
 
   """
-  @spec validate(:set | :add | :last | t()) :: {:ok, t()} | {:error, Image.error()}
-  def validate(mode)
-      when mode in [:VIPS_COMBINE_MODE_SET, :VIPS_COMBINE_MODE_ADD, :VIPS_COMBINE_MODE_LAST] do
+  @spec validate(:set | :add | t()) :: {:ok, t()} | {:error, Image.error()}
+  def validate(mode) when mode in [:VIPS_COMBINE_MODE_SET, :VIPS_COMBINE_MODE_ADD] do
     {:ok, mode}
   end
 
-  def validate(:set), do: {:ok, :VIPS_COMBINE_MODE_SET}
-  def validate(:add), do: {:ok, :VIPS_COMBINE_MODE_ADD}
-  def validate(:last), do: {:ok, :VIPS_COMBINE_MODE_LAST}
+  def validate(:set) do
+    {:ok, :VIPS_COMBINE_MODE_SET}
+  end
+
+  def validate(:add) do
+    {:ok, :VIPS_COMBINE_MODE_ADD}
+  end
 
   def validate(other) do
     {:error,
@@ -47,7 +52,7 @@ defmodule Image.CombineMode do
        reason: :unknown_combine_mode,
        operation: :validate_combine_mode,
        value: other,
-       message: "Invalid combine mode #{inspect(other)}. The valid modes are :set, :add or :last"
+       message: "Invalid combine mode #{inspect(other)}. The valid modes are :set and :add"
      }}
   end
 end

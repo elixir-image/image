@@ -58,23 +58,26 @@ defmodule Image.EnumCoverageTest do
 
   describe "Image.CombineMode" do
     test "vips enum atoms pass through unchanged" do
-      for mode <- [:VIPS_COMBINE_MODE_SET, :VIPS_COMBINE_MODE_ADD, :VIPS_COMBINE_MODE_LAST] do
+      for mode <- [:VIPS_COMBINE_MODE_SET, :VIPS_COMBINE_MODE_ADD] do
         assert Image.CombineMode.validate(mode) == {:ok, mode}
       end
     end
 
-    # Note: the :set/:add/:last clauses in Image.CombineMode.validate/1
-    # currently return module aliases (`VIPS_COMBINE_MODE_SET`), not the
-    # `:VIPS_COMBINE_MODE_SET` atoms, so we only assert the ok shape here.
-    test "short-form atoms return an ok tuple" do
-      assert {:ok, _} = Image.CombineMode.validate(:set)
-      assert {:ok, _} = Image.CombineMode.validate(:add)
-      assert {:ok, _} = Image.CombineMode.validate(:last)
+    test "short-form atoms return the vips enum atom" do
+      assert {:ok, :VIPS_COMBINE_MODE_SET} = Image.CombineMode.validate(:set)
+      assert {:ok, :VIPS_COMBINE_MODE_ADD} = Image.CombineMode.validate(:add)
+    end
+
+    test "libvips' end-of-list marker is not a mode" do
+      for mode <- [:last, :VIPS_COMBINE_MODE_LAST] do
+        assert {:error, %Image.Error{reason: :unknown_combine_mode, value: ^mode}} =
+                 Image.CombineMode.validate(mode)
+      end
     end
 
     test "unknown mode returns an error" do
       assert {:error, %Image.Error{} = error} = Image.CombineMode.validate(:bogus)
-      assert error.message == "Invalid combine mode :bogus. The valid modes are :set, :add or :last"
+      assert error.message == "Invalid combine mode :bogus. The valid modes are :set and :add"
       assert error.reason == :unknown_combine_mode
     end
   end

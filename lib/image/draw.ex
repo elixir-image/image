@@ -797,18 +797,12 @@ defmodule Image.Draw do
     will be drawn.
 
   * `options` is a keyword list of options.
-    The default is `color: :black`.
 
   ### Options
 
-  * `:color` defines the color of the point. This
-    can be specified as a single integer which will
-    be applied to all bands, or a list of
-    integers representing the color for each
-    band. The color can also be supplied as a CSS color
-    name as a string or atom. For example: `:misty_rose`.
-    Lastly, it can also be supplied as a hex string of
-    the form `#rrggbb`. See `Color.new/2` from the Color library.
+  * `:mode` is how the pixels of `sub_image` are combined
+    with those of `image`. `:set` replaces them and `:add`
+    adds to them. The default is `:set`.
 
   ### Returns
 
@@ -899,18 +893,12 @@ defmodule Image.Draw do
     will be drawn.
 
   * `options` is a keyword list of options.
-    The default is `color: :black`.
 
   ### Options
 
-  * `:color` defines the color of the point. This
-    can be specified as a single integer which will
-    be applied to all bands, or a list of
-    integers representing the color for each
-    band. The color can also be supplied as a CSS color
-    name as a string or atom. For example: `:misty_rose`.
-    Lastly, it can also be supplied as a hex string of
-    the form `#rrggbb`. See `Color.new/2` from the Color library.
+  * `:mode` is how the pixels of `sub_image` are combined
+    with those of `image`. `:set` replaces them and `:add`
+    adds to them. The default is `:set`.
 
   ### Returns
 

@@ -26,6 +26,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.from_req_stream/2` and `from_req_stream_with_response/2` return reason `:invalid_argument` for a source that is not an http or https URL or a `Req.Request`, and `:invalid_option` for a bad `:timeout`, instead of raising.
 
+* `Image.Draw.image/5` and `image!/5` document their `:mode` option instead of a `:color` option they reject, and `Image.CombineMode.validate/1` rejects `:last`, libvips' end-of-list marker, which crashed `mode: :last`.
+
 * `Image.Draw` functions and `Image.mutate/2` return an error for an image that cannot be read into memory (a truncated file, for example) instead of killing the caller.
 
 * `Image.Draw.image/5` and `image!/5` name their offsets `left, top`, the order they are used in; the signature had them swapped.
