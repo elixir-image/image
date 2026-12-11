@@ -192,6 +192,14 @@ defmodule Image.DrawCoverage.Test do
       assert Image.get_pixel!(drawn, 15, 15) == [255, 255, 255]
     end
 
+    test "the third argument is the left offset and the fourth the top offset" do
+      sub_image = Image.new!(2, 2, color: :green)
+
+      assert {:ok, drawn} = Draw.image(white_image(), sub_image, 12, 2)
+      assert Image.get_pixel!(drawn, 12, 2) == [0, 128, 0]
+      assert Image.get_pixel!(drawn, 2, 12) == [255, 255, 255]
+    end
+
     test "the :mode option selects how the sub-image combines" do
       base = Image.new!(20, 20, color: [10, 20, 30])
       sub_image = Image.new!(5, 5, color: [10, 10, 10])

@@ -838,38 +838,38 @@ defmodule Image.Draw do
         ) ::
           {:ok, Vimage.t() | MutableImage.t()} | {:error, Image.error()}
 
-  def image(image, sub_image, top, left, options \\ [])
+  def image(image, sub_image, left, top, options \\ [])
 
-  def image(%Vimage{} = image, %Vimage{} = sub_image, top, left, options)
+  def image(%Vimage{} = image, %Vimage{} = sub_image, left, top, options)
       when is_integer(top) and is_integer(left) and left >= 0 and top >= 0 do
     # Options are validated before entering the mutate callback so that
     # a validation error returns {:error, _} rather than escaping from
     # Image.mutate/2.
     with {:ok, options} <- Options.Draw.validate_options(image, :image, options) do
       Image.mutate(image, fn mut_img ->
-        do_image(mut_img, sub_image, top, left, options)
+        do_image(mut_img, sub_image, left, top, options)
       end)
     end
   end
 
-  def image(%MutableImage{} = image, %Vimage{} = sub_image, top, left, options)
+  def image(%MutableImage{} = image, %Vimage{} = sub_image, left, top, options)
       when is_integer(top) and is_integer(left) and top >= 0 and left >= 0 do
     with {:ok, options} <- Options.Draw.validate_options(image, :image, options) do
-      do_image(image, sub_image, top, left, options)
+      do_image(image, sub_image, left, top, options)
     end
   end
 
-  def image(%image_type{} = _image, sub_image, top, left, _options) when is_image(image_type) do
+  def image(%image_type{} = _image, sub_image, left, top, _options) when is_image(image_type) do
     invalid_argument(
       :image,
       "image placement",
-      {sub_image, top, left},
+      {sub_image, left, top},
       "an image and two non-negative integers"
     )
   end
 
-  defp do_image(%MutableImage{} = image, %Vimage{} = sub_image, top, left, options) do
-    with :ok <- MutableOperation.draw_image(image, sub_image, top, left, Map.to_list(options)) do
+  defp do_image(%MutableImage{} = image, %Vimage{} = sub_image, left, top, options) do
+    with :ok <- MutableOperation.draw_image(image, sub_image, left, top, Map.to_list(options)) do
       {:ok, image}
     end
   end
@@ -940,9 +940,9 @@ defmodule Image.Draw do
         ) ::
           Vimage.t() | MutableImage.t() | no_return()
 
-  def image!(%image_type{} = image, %Vimage{} = sub_image, top, left, options \\ [])
+  def image!(%image_type{} = image, %Vimage{} = sub_image, left, top, options \\ [])
       when is_image(image_type) do
-    case image(image, sub_image, top, left, options) do
+    case image(image, sub_image, left, top, options) do
       {:ok, image} -> image
       {:error, reason} -> raise Image.Error, reason
     end
@@ -950,7 +950,7 @@ defmodule Image.Draw do
 
   @doc """
   Flood-fill image with color, starting at position
-  `top`, `left`.
+  `left`, `top`.
 
   The filled area is bounded by pixels that are equal to
   the `:colour`. That is, it searches for pixels enclosed
