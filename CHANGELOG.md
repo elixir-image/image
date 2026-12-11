@@ -21,6 +21,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * A mid grey (`0.5`, or `[0.5, 0.5, 0.5]`) resolves to `[128, 128, 128]`, not `[128, 127, 128]`; Image now requires color 1.2.1, which converts within one space without drift.
 
+* The `Image.new/3` `:color` option type accepts colour names and hex strings, as the function does, so Dialyzer no longer rejects `Image.new(w, h, color: "#fde2e2")` in callers.
+
 * `Image.flatten/2` returns reason `:invalid_option` for an unknown option instead of ignoring it, so a misspelled `:background` is caught.
 
 ## Image 1.0.0

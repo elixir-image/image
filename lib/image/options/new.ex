@@ -9,7 +9,7 @@ defmodule Image.Options.New do
           {:bands, pos_integer()}
           | {:format, Image.BandFormat.t()}
           | {:colorspace, Image.Interpretation.t()}
-          | {:color, float() | Image.pixel()}
+          | {:color, Pixel.t() | number()}
           | {:x_res, number()}
           | {:y_res, number()}
           | {:x_offset, number()}
