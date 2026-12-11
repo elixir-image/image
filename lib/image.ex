@@ -7583,8 +7583,12 @@ defmodule Image do
   @spec flatten(image :: Vimage.t(), options :: Keyword.t()) ::
           {:ok, Vimage.t()} | {:error, error()}
   def flatten(%Vimage{} = image, options \\ []) do
-    background = Keyword.get(options, :background)
+    with {:ok, options} <- Image.Error.check_known_options(options, [:background], :flatten) do
+      do_flatten(image, Keyword.get(options, :background))
+    end
+  end
 
+  defp do_flatten(image, background) do
     cond do
       not has_alpha?(image) ->
         {:ok, image}

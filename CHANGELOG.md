@@ -11,6 +11,8 @@ This is the changelog for Image version 1.0.1, not yet released. For older chang
 
 * A fractional `Image.crop/5` box rounds its two edges, not its position and size separately, so the right half of an odd-width image (`0.5, 0.0, 0.5, 1.0`) fits.
 
+* `Image.flatten/2` returns reason `:invalid_option` for an unknown option instead of ignoring it, so a misspelled `:background` is caught.
+
 ## Image 1.0.0
 
 This is the changelog for Image version 1.0.0 released on December 9th, 2026. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)

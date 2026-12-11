@@ -230,6 +230,27 @@ defmodule Image.Error do
     result
   end
 
+  # For a function whose options are read directly rather than through an
+  # Options module: rejects the first option that is not one of `known`, so
+  # a misspelled option is an error instead of being ignored.
+  @doc false
+  @spec check_known_options(Keyword.t(), [atom()], atom()) :: {:ok, Keyword.t()} | {:error, t()}
+  def check_known_options(options, known, operation) do
+    case Enum.find(options, fn {key, _value} -> key not in known end) do
+      nil ->
+        {:ok, options}
+
+      {key, value} ->
+        {:error,
+         %__MODULE__{
+           reason: :invalid_option,
+           operation: operation,
+           value: {key, value},
+           message: "Unknown option #{inspect(key)}. Valid options are #{inspect(known)}"
+         }}
+    end
+  end
+
   ## Internals --------------------------------------------------------------
 
   defp merge_context(error, context) do

@@ -27,4 +27,24 @@ defmodule Image.FlattenTest do
 
     assert_images_equal(result, validate_path)
   end
+
+  test "Image.flatten/2 rejects an unknown option" do
+    image = Image.new!(5, 5, color: [0, 255, 0, 128])
+
+    assert {:error, %Image.Error{reason: :invalid_option, operation: :flatten} = error} =
+             Image.flatten(image, background_color: :white)
+
+    assert error.value == {:background_color, :white}
+
+    assert_raise Image.Error, ~r/Unknown option :background_color/, fn ->
+      Image.flatten!(image, background_color: :white)
+    end
+  end
+
+  test "Image.flatten/2 rejects an unknown option on an image without alpha" do
+    image = Image.new!(5, 5, color: :green)
+
+    assert {:error, %Image.Error{reason: :invalid_option}} =
+             Image.flatten(image, backgroud: :white)
+  end
 end
