@@ -18,7 +18,9 @@ Work tracking for `Image`. Design documents live under [plans/](plans/), and any
 
 ## Done
 
-* [x] **`Image.crop/5` box past the edge** — returns `:out_of_bounds`; negative positions no longer wrap or recurse forever. 2026-12-11, unreleased.
+* [x] **`Image.crop/5` box past the edge** — returns `:out_of_bounds`; negative positions no longer wrap or recurse forever. 2026-12-11, 1.1.0.
+
+* [x] **`Image.from_req_stream_with_response/2`** — returns the upstream `Req.Response` with the image, for image_plug's ETag. 2026-12-11, 1.1.0.
 
 * [x] **`Image.Palette.extract/2` raises for an unknown `:sort`** — `:sort` is checked against `Color.Palette.Sort.strategies/0` and an unknown one returns `:invalid_option`; the `color` floor is 1.2. 2026-12-09, 1.0.0.
 

@@ -71,7 +71,7 @@ Add `:image` to your dependencies:
 ```elixir
 def deps do
   [
-    {:image, "~> 1.0"}
+    {:image, "~> 1.1"}
   ]
 end
 ```
@@ -297,4 +297,4 @@ The full API reference is at [hexdocs.pm/image](https://hexdocs.pm/image).
 
 ## License
 
-Apache 2.0, with the bundled Anton font under the SIL Open Font License 1.1. See [LICENSE.md](https://github.com/elixir-image/image/blob/v1.0.0/LICENSE.md) for the full text.
+Apache 2.0, with the bundled Anton font under the SIL Open Font License 1.1. See [LICENSE.md](https://github.com/elixir-image/image/blob/v1.1.0/LICENSE.md) for the full text.
