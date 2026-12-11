@@ -165,6 +165,47 @@ defmodule Image.Crop.Test do
     end
   end
 
+  describe "a crop box less than one pixel wide or high" do
+    setup do
+      %{small: Image.new!(300, 200, color: :red)}
+    end
+
+    test "is :invalid_argument with the sizes as given", %{small: small} do
+      for {left, top, width, height} <- [
+            {0, 0, 0, 10},
+            {0, 0, 10, -5},
+            {0, 0, 0.0, 0.5},
+            {0.5, 0.0, 0.001, 1.0},
+            {:center, :middle, 0.0, 0.5},
+            {:center, 0, 0, 10}
+          ] do
+        assert {:error, %Image.Error{reason: :invalid_argument, operation: :crop} = error} =
+                 Image.crop(small, left, top, width, height)
+
+        assert error.value == {width, height}
+        assert error.message =~ "less than one pixel wide or high"
+      end
+    end
+  end
+
+  describe "a negative crop position" do
+    setup do
+      %{small: Image.new!(300, 200, color: :red)}
+    end
+
+    test "places the far edge of the box that far in from the far edge", %{small: small} do
+      {:ok, marked} = Image.Draw.rect(small, 270, 0, 20, 200, color: :blue)
+
+      assert {:ok, cropped} = Image.crop(marked, -10, 0, 20, 200)
+      assert Image.get_pixel(cropped, 0, 0) == {:ok, [0, 0, 255]}
+      assert Image.get_pixel(cropped, 19, 0) == {:ok, [0, 0, 255]}
+
+      assert {:ok, same} = Image.crop(marked, -10 / 300, 0.0, 20 / 300, 1.0)
+      assert Image.shape(same) == {20, 200, 3}
+      assert Image.get_pixel(same, 19, 0) == {:ok, [0, 0, 255]}
+    end
+  end
+
   describe "a fractional crop box" do
     setup do
       # An odd-sized image, where each half is not a whole number of pixels.

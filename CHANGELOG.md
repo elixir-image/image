@@ -16,6 +16,9 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 ### Fixed
 
+* `Image.crop/5` reports a box less than one pixel wide or high, such as a width of `0.0`, with the sizes as given, not as "negative sizes" with the resolved ones.
+  Its docs say `left` is the left edge and how a negative position places the box.
+
 * `Image.crop/5` returns reason `:out_of_bounds` for a box that runs past the image's edge, instead of a libvips message.
   A negative position past the far edge no longer wraps round to another place or, for a full-width or full-height box, recurses forever.
 

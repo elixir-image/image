@@ -6622,37 +6622,40 @@ defmodule Image do
 
   * `image` is any `t:Vix.Vips.Image.t/0`.
 
-  * `left` is the top edge of crop area as an
+  * `left` is the left edge of the crop area as an
     integer or a float in the range `-1.0..1.0`.
     If `left` is an integer it is the absolute number
     of pixels. If `left` is a float it's a fraction of the width
-    of the image. If `left` is positive it is relative to
-    the left edge of the image. If it's negative it's
-    relative to the right edge of the image. `left` may
+    of the image. If `left` is zero or positive it is measured
+    from the left edge of the image. If it's negative it places
+    the right edge of the crop area that far in from the right
+    edge of the image, so `-10` with a width of `20` crops the
+    20 pixels that end 10 pixels from the right edge. `left` may
     also be one of `:left`, `:center` and `:right`
     indicating the crop is relative to the left, center
     or right of the image.
 
-  * `top` is the top edge of crop area as an
+  * `top` is the top edge of the crop area as an
     integer or a float in the range `-1.0..1.0`.
     If `top` is an integer it is the absolute number of
     pixels. If `top` is a float it's a fraction of the height
-    of the image. If `top` is positive it is relative to
-    the top edge of the image. If it's negative it's
-    relative to the bottom edge of the image. `top` may
+    of the image. If `top` is zero or positive it is measured
+    from the top edge of the image. If it's negative it places
+    the bottom edge of the crop area that far in from the bottom
+    edge of the image. `top` may
     also be one of `:top`, `:middle` and `:bottom`
     indicating the crop is relative to the top, middle
     or bottom of the image.
 
-  * `width` is the width of area remaining as a
-    positive integer or float in the range `0.0..1.0`.
-    If `width` is an integer it is the absolute number
-    of pixels. If `width` is a float it's the fraction
+  * `width` is the width of the area remaining as a
+    positive integer or a float greater than `0.0` and at
+    most `1.0`. If `width` is an integer it is the absolute
+    number of pixels. If `width` is a float it's the fraction
     of the original image width.
 
-  * `height` is the width of area remaining as a
-    positive integer or float in the range `0.0..1.0`.
-    If `height` is an integer it's the absolute number
+  * `height` is the height of the area remaining as a
+    positive integer or a float greater than `0.0` and at
+    most `1.0`. If `height` is an integer it's the absolute number
     of pixels. If `height` is a float it's the fraction
     of the original image height.
 
@@ -6880,38 +6883,43 @@ defmodule Image do
 
   ### Arguments
 
-  * `left` is the top edge of crop area as an
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `left` is the left edge of the crop area as an
     integer or a float in the range `-1.0..1.0`.
     If `left` is an integer it is the absolute number
-    of pixels. If `left` a float is fraction of the width
-    of the image. If `left` is positive it is relative to
-    the left edge of the image. If it is negative it is
-    relative to the right edge of the image. `left` may
+    of pixels. If `left` is a float it's a fraction of the width
+    of the image. If `left` is zero or positive it is measured
+    from the left edge of the image. If it's negative it places
+    the right edge of the crop area that far in from the right
+    edge of the image, so `-10` with a width of `20` crops the
+    20 pixels that end 10 pixels from the right edge. `left` may
     also be one of `:left`, `:center` and `:right`
     indicating the crop is relative to the left, center
     or right of the image.
 
-  * `top` is the top edge of crop area as an
+  * `top` is the top edge of the crop area as an
     integer or a float in the range `-1.0..1.0`.
     If `top` is an integer it is the absolute number of
-    pixels. If `top` is a float is fraction of the height
-    of the image. If `top` is positive it is relative to
-    the top edge of the image. If it is negative it is
-    relative to the bottom edge of the image. `top` may
+    pixels. If `top` is a float it's a fraction of the height
+    of the image. If `top` is zero or positive it is measured
+    from the top edge of the image. If it's negative it places
+    the bottom edge of the crop area that far in from the bottom
+    edge of the image. `top` may
     also be one of `:top`, `:middle` and `:bottom`
     indicating the crop is relative to the top, middle
     or bottom of the image.
 
-  * `width` is the width of area remaining as a
-    positive integer or float in the range `0.0..1.0`.
-    If `width` is an integer it is the absolute number
-    of pixels. If `width` is a float it is the fraction
+  * `width` is the width of the area remaining as a
+    positive integer or a float greater than `0.0` and at
+    most `1.0`. If `width` is an integer it is the absolute
+    number of pixels. If `width` is a float it's the fraction
     of the original image width.
 
-  * `height` is the width of area remaining as a
-    positive integer or float in the range `0.0..1.0`.
-    If `height` is an integer it is the absolute number
-    of pixels. If `height` is a float it is the fraction
+  * `height` is the height of the area remaining as a
+    positive integer or a float greater than `0.0` and at
+    most `1.0`. If `height` is an integer it's the absolute number
+    of pixels. If `height` is a float it's the fraction
     of the original image height.
 
   ### Returns
@@ -6953,15 +6961,15 @@ defmodule Image do
 
   * `image` is any `t:Vix.Vips.Image.t/0`.
 
-  * `width` is the width of area remaining as a
-    positive integer or float in the range `0.0..1.0`.
-    If `width` is an integer it is the absolute number
+  * `width` is the width of the area remaining as a
+    positive integer or a float greater than `0.0` and at
+    most `1.0`. If `width` is an integer it is the absolute number
     of pixels. If `width` is a float it is the fraction
     of the original image width.
 
-  * `height` is the width of area remaining as a
-    positive integer or float in the range `0.0..1.0`.
-    If `height` is an integer it is the absolute number
+  * `height` is the height of the area remaining as a
+    positive integer or a float greater than `0.0` and at
+    most `1.0`. If `height` is an integer it is the absolute number
     of pixels. If `height` is a float it is the fraction
     of the original image height.
 
@@ -7009,15 +7017,15 @@ defmodule Image do
 
   * `image` is any `t:Vix.Vips.Image.t/0`.
 
-  * `width` is the width of area remaining as a
-    positive integer or float in the range `0.0..1.0`.
-    If `width` is an integer it is the absolute number
+  * `width` is the width of the area remaining as a
+    positive integer or a float greater than `0.0` and at
+    most `1.0`. If `width` is an integer it is the absolute number
     of pixels. If `width` is a float it is the fraction
     of the original image width.
 
-  * `height` is the width of area remaining as a
-    positive integer or float in the range `0.0..1.0`.
-    If `height` is an integer it is the absolute number
+  * `height` is the height of the area remaining as a
+    positive integer or a float greater than `0.0` and at
+    most `1.0`. If `height` is an integer it is the absolute number
     of pixels. If `height` is a float it is the fraction
     of the original image height.
 

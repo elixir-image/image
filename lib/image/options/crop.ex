@@ -129,8 +129,18 @@ defmodule Image.Options.Crop do
   # image. libvips would reject a box that does not, but only with a
   # message string.
   def normalize_box(dims, left, top, width, height) do
-    with {_left, _top, _width, _height} = box <- resolve_box(dims, left, top, width, height) do
-      check_in_bounds(dims, box, {left, top, width, height})
+    given = {left, top, width, height}
+
+    case resolve_box(dims, left, top, width, height) do
+      {_left, _top, resolved_width, resolved_height}
+      when resolved_width < 1 or resolved_height < 1 ->
+        {:error, empty_box_error(given, resolved_width, resolved_height)}
+
+      {_left, _top, _width, _height} = box ->
+        check_in_bounds(dims, box, given)
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -192,15 +202,12 @@ defmodule Image.Options.Crop do
      )}
   end
 
-  defp resolve_box(_dims, _left, _top, width, height)
+  # A size under one pixel, given or rounded from a fraction, is returned
+  # unresolved so that `normalize_box/5` reports it with the arguments
+  # the caller gave.
+  defp resolve_box(_dims, left, top, width, height)
        when is_integer(width) and is_integer(height) and (width < 1 or height < 1) do
-    {:error,
-     crop_error(
-       :invalid_argument,
-       {width, height},
-       "Cannot define a crop region with negative sizes. " <>
-         "Found width #{inspect(width)} and height #{inspect(height)}"
-     )}
+    {left, top, width, height}
   end
 
   # A symbolic position with a fractional size is a proportional
@@ -329,6 +336,16 @@ defmodule Image.Options.Crop do
 
   defp symbolic_fraction(position, size) when position in [:right, :bottom] do
     1.0 - size
+  end
+
+  defp empty_box_error({_left, _top, width, height}, resolved_width, resolved_height) do
+    crop_error(
+      :invalid_argument,
+      {width, height},
+      "Cannot define a crop region less than one pixel wide or high. " <>
+        "Width #{inspect(width)} and height #{inspect(height)} resolve to " <>
+        "#{resolved_width} by #{resolved_height} pixels"
+    )
   end
 
   defp size_error(dim, size) do
