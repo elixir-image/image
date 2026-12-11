@@ -1,5 +1,16 @@
 # Changelog
 
+## Image 1.0.1
+
+This is the changelog for Image version 1.0.1, not yet released. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)
+
+### Fixed
+
+* `Image.crop/5` returns reason `:out_of_bounds` for a box that runs past the image's edge, instead of a libvips message.
+  A negative position past the far edge no longer wraps round to another place or, for a full-width or full-height box, recurses forever.
+
+* A fractional `Image.crop/5` box rounds its two edges, not its position and size separately, so the right half of an odd-width image (`0.5, 0.0, 0.5, 1.0`) fits.
+
 ## Image 1.0.0
 
 This is the changelog for Image version 1.0.0 released on December 9th, 2026. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)

@@ -52,12 +52,13 @@ defmodule Image.Crop.Test do
   end
 
   test "Crop using invalid percentages", %{image: image} do
-    # libvips errors are wrapped in Image.Error with the raw libvips
-    # message preserved as the reason.
-    assert {:error, %Image.Error{reason: "operation build:" <> _, operation: :extract_area}} =
+    # A box that starts inside the image but runs past its edge.
+    assert {:error,
+            %Image.Error{reason: :out_of_bounds, operation: :crop, value: {0.5, 0.5, 0.6, 0.5}}} =
              Image.crop(image, 0.5, 0.5, 0.6, 0.5)
 
-    assert {:error, %Image.Error{reason: "operation build:" <> _, operation: :extract_area}} =
+    assert {:error,
+            %Image.Error{reason: :out_of_bounds, operation: :crop, value: {0.5, 0.5, 0.5, 0.6}}} =
              Image.crop(image, 0.5, 0.5, 0.5, 0.6)
 
     assert {:error,
@@ -112,5 +113,104 @@ defmodule Image.Crop.Test do
     # {:ok, _} = Image.write(cropped, validate_path)
     {:ok, validate_image} = Image.open(validate_path, pages: :all)
     assert_images_equal(cropped, validate_image)
+  end
+
+  describe "a crop box that does not lie inside the image" do
+    setup do
+      %{small: Image.new!(300, 200, color: :red)}
+    end
+
+    test "placed past the right or bottom edge is :out_of_bounds", %{small: small} do
+      for {left, top, width, height} <- [
+            {250, 0, 100, 100},
+            {0, 150, 100, 100},
+            {300, 0, 1, 1},
+            {0.9, 0.0, 0.5, 0.5}
+          ] do
+        assert {:error, %Image.Error{reason: :out_of_bounds, operation: :crop} = error} =
+                 Image.crop(small, left, top, width, height)
+
+        assert error.value == {left, top, width, height}
+      end
+    end
+
+    test "with a negative position past the far edge is :out_of_bounds", %{small: small} do
+      # These used to wrap round to an unrelated position and crop it.
+      for {left, top} <- [{-250, 0}, {-4000, 0}, {0, -150}, {0, -4000}] do
+        assert {:error, %Image.Error{reason: :out_of_bounds}} =
+                 Image.crop(small, left, top, 100, 100)
+      end
+    end
+
+    test "as wide or as tall as the image with a negative position returns", %{small: small} do
+      # These used to recurse forever.
+      assert {:error, %Image.Error{reason: :out_of_bounds}} = Image.crop(small, -1, 0, 300, 100)
+      assert {:error, %Image.Error{reason: :out_of_bounds}} = Image.crop(small, 0, -1, 100, 200)
+    end
+
+    test "with a negative position and an invalid size is :invalid_argument", %{small: small} do
+      # This used to raise ArithmeticError.
+      assert {:error, %Image.Error{reason: :invalid_argument}} = Image.crop(small, -1, 0, :x, 10)
+    end
+
+    test "a box that fits is still cropped", %{small: small} do
+      assert {:ok, cropped} = Image.crop(small, -10, -10, 100, 100)
+      assert Image.shape(cropped) == {100, 100, 3}
+
+      assert {:ok, cropped} = Image.crop(small, 0, 0, 300, 200)
+      assert Image.shape(cropped) == {300, 200, 3}
+
+      assert {:ok, cropped} = Image.crop(small, :right, :bottom, 100, 100)
+      assert Image.shape(cropped) == {100, 100, 3}
+    end
+  end
+
+  describe "a fractional crop box" do
+    setup do
+      # An odd-sized image, where each half is not a whole number of pixels.
+      %{odd: Image.new!(301, 201, color: :red)}
+    end
+
+    test "the two halves fit and together cover the image", %{odd: odd} do
+      assert {:ok, left_half} = Image.crop(odd, 0.0, 0.0, 0.5, 1.0)
+      assert {:ok, right_half} = Image.crop(odd, 0.5, 0.0, 0.5, 1.0)
+      assert Image.width(left_half) + Image.width(right_half) == 301
+
+      assert {:ok, top_half} = Image.crop(odd, 0.0, 0.0, 1.0, 0.5)
+      assert {:ok, bottom_half} = Image.crop(odd, 0.0, 0.5, 1.0, 0.5)
+      assert Image.height(top_half) + Image.height(bottom_half) == 201
+    end
+
+    test "thirds cover the image without a gap", %{odd: odd} do
+      third = 1.0 / 3
+
+      widths =
+        for left <- [0.0, third, 2 * third] do
+          {:ok, cropped} = Image.crop(odd, left, 0.0, third, 1.0)
+          Image.width(cropped)
+        end
+
+      assert Enum.sum(widths) == 301
+    end
+
+    test "a negative position measures the far edge from the image's far edge", %{odd: odd} do
+      assert {:ok, half} = Image.crop(odd, -0.5, -0.5, 0.5, 0.5)
+      assert {:ok, left_half} = Image.crop(odd, 0.0, 0.0, 0.5, 1.0)
+
+      assert Image.width(half) == Image.width(left_half)
+
+      assert {:ok, flush} = Image.crop(odd, -0.25, 0.0, 0.75, 1.0)
+      assert Image.width(flush) == 226
+    end
+
+    test "with a negative position past the near edge is :out_of_bounds", %{odd: odd} do
+      assert {:error, %Image.Error{reason: :out_of_bounds}} =
+               Image.crop(odd, -0.5, 0.0, 0.8, 1.0)
+    end
+
+    test "that rounds to no pixels is :invalid_argument", %{odd: odd} do
+      assert {:error, %Image.Error{reason: :invalid_argument}} =
+               Image.crop(odd, 0.5, 0.0, 0.001, 1.0)
+    end
   end
 end

@@ -125,8 +125,63 @@ defmodule Image.Options.Crop do
 
   @doc false
 
-  def normalize_box({w, h}, _left, _top, width, height)
-      when is_number(width) and is_number(height) and (w < width or h < height) do
+  # Resolves a crop box to pixels, then checks it lies wholly inside the
+  # image. libvips would reject a box that does not, but only with a
+  # message string.
+  def normalize_box(dims, left, top, width, height) do
+    with {_left, _top, _width, _height} = box <- resolve_box(dims, left, top, width, height) do
+      check_in_bounds(dims, box, {left, top, width, height})
+    end
+  end
+
+  defp check_in_bounds({w, h}, {left, top, width, height} = box, given) do
+    if left >= 0 and top >= 0 and left + width <= w and top + height <= h do
+      box
+    else
+      {:error,
+       crop_error(
+         :out_of_bounds,
+         given,
+         "Cannot define a crop region that extends past the edge of the image. " <>
+           "Image size is {#{inspect(w)}, #{inspect(h)}} but the requested crop " <>
+           "covers x #{left}..#{left + width - 1} and y #{top}..#{top + height - 1}"
+       )}
+    end
+  end
+
+  # Returns the position and size in pixels of a span given as fractions
+  # of `extent`. A negative position places the span's far edge that
+  # fraction in from the far edge of the image. It is returned as the
+  # negative pixel position `from_far_edge/3` resolves to the span's near
+  # edge, unless the span is flush with the far edge, where the pixel
+  # position would be 0 and so is returned as the near edge itself.
+  defp fractional_span(position, size, extent) when position < 0 do
+    far = round((1.0 + position) * extent)
+    near = round((1.0 + position - size) * extent)
+
+    if far < extent do
+      {far - extent, far - near}
+    else
+      {near, far - near}
+    end
+  end
+
+  defp fractional_span(position, size, extent) do
+    near = round(position * extent)
+    far = round((position + size) * extent)
+    {near, far - near}
+  end
+
+  defp from_far_edge(position, extent, size) when position < 0 do
+    extent + position - size
+  end
+
+  defp from_far_edge(position, _extent, _size) do
+    position
+  end
+
+  defp resolve_box({w, h}, _left, _top, width, height)
+       when is_number(width) and is_number(height) and (w < width or h < height) do
     {:error,
      crop_error(
        :crop_too_large,
@@ -137,8 +192,8 @@ defmodule Image.Options.Crop do
      )}
   end
 
-  def normalize_box(_dims, _left, _top, width, height)
-      when is_integer(width) and is_integer(height) and (width < 1 or height < 1) do
+  defp resolve_box(_dims, _left, _top, width, height)
+       when is_integer(width) and is_integer(height) and (width < 1 or height < 1) do
     {:error,
      crop_error(
        :invalid_argument,
@@ -148,92 +203,99 @@ defmodule Image.Options.Crop do
      )}
   end
 
-  def normalize_box({w, _h} = dims, left, top, width, height) when is_percent(left) do
-    normalize_box(dims, round(left * w), top, width, height)
+  # A fractional position with a fractional size is resolved as a span:
+  # both edges are rounded and the size is their difference, so the two
+  # halves of an odd-sized image (0.0 + 0.5 and 0.5 + 0.5) both fit and
+  # meet without a gap.
+  defp resolve_box({w, _h} = dims, left, top, width, height)
+       when is_percent(left) and is_positive_percent(width) do
+    {left, width} = fractional_span(left, width, w)
+    resolve_box(dims, left, top, width, height)
   end
 
-  def normalize_box({_w, h} = dims, left, top, width, height) when is_percent(top) do
-    normalize_box(dims, left, round(top * h), width, height)
+  defp resolve_box({_w, h} = dims, left, top, width, height)
+       when is_percent(top) and is_positive_percent(height) do
+    {top, height} = fractional_span(top, height, h)
+    resolve_box(dims, left, top, width, height)
   end
 
-  def normalize_box({w, _h} = dims, left, top, width, height) when is_positive_percent(width) do
-    normalize_box(dims, left, top, round(width * w), height)
+  defp resolve_box({w, _h} = dims, left, top, width, height) when is_percent(left) do
+    resolve_box(dims, round(left * w), top, width, height)
   end
 
-  def normalize_box({_w, h} = dims, left, top, width, height) when is_positive_percent(height) do
-    normalize_box(dims, left, top, width, round(height * h))
+  defp resolve_box({_w, h} = dims, left, top, width, height) when is_percent(top) do
+    resolve_box(dims, left, round(top * h), width, height)
   end
 
-  def normalize_box({w, h}, :center, top, width, height) when is_size(width) and is_size(height) do
+  defp resolve_box({w, _h} = dims, left, top, width, height) when is_positive_percent(width) do
+    resolve_box(dims, left, top, round(width * w), height)
+  end
+
+  defp resolve_box({_w, h} = dims, left, top, width, height) when is_positive_percent(height) do
+    resolve_box(dims, left, top, width, round(height * h))
+  end
+
+  defp resolve_box({w, h}, :center, top, width, height) when is_size(width) and is_size(height) do
     left = round((w - width) / 2)
-    normalize_box({w, h}, left, top, width, height)
+    resolve_box({w, h}, left, top, width, height)
   end
 
-  def normalize_box({w, h}, :left, top, width, height) when is_size(width) and is_size(height) do
-    normalize_box({w, h}, 0, top, width, height)
+  defp resolve_box({w, h}, :left, top, width, height) when is_size(width) and is_size(height) do
+    resolve_box({w, h}, 0, top, width, height)
   end
 
-  def normalize_box({w, h}, :right, top, width, height) when is_size(width) and is_size(height) do
-    normalize_box({w, h}, w - width, top, width, height)
+  defp resolve_box({w, h}, :right, top, width, height) when is_size(width) and is_size(height) do
+    resolve_box({w, h}, w - width, top, width, height)
   end
 
-  def normalize_box({w, h}, left, :middle, width, height) when is_size(width) and is_size(height) do
+  defp resolve_box({w, h}, left, :middle, width, height) when is_size(width) and is_size(height) do
     top = round((h - height) / 2)
-    normalize_box({w, h}, left, top, width, height)
+    resolve_box({w, h}, left, top, width, height)
   end
 
-  def normalize_box({w, h}, left, :top, width, height) when is_size(width) and is_size(height) do
-    normalize_box({w, h}, left, 0, width, height)
+  defp resolve_box({w, h}, left, :top, width, height) when is_size(width) and is_size(height) do
+    resolve_box({w, h}, left, 0, width, height)
   end
 
-  def normalize_box({w, h}, left, :bottom, width, height) when is_size(width) and is_size(height) do
-    normalize_box({w, h}, left, h - height, width, height)
+  defp resolve_box({w, h}, left, :bottom, width, height) when is_size(width) and is_size(height) do
+    resolve_box({w, h}, left, h - height, width, height)
   end
 
-  def normalize_box({w, _h} = dims, left, top, width, height)
-      when is_integer(left) and is_integer(top) and left < 0 and top >= 0 do
-    left = w + left - width
-    normalize_box(dims, left, top, width, height)
+  # A negative position is measured from the right or bottom edge. It is
+  # resolved once, here: resolving it again would let a position further
+  # out than the image wrap round to an unrelated place, and would never
+  # finish for a box as wide or as tall as the image.
+  defp resolve_box({w, h}, left, top, width, height)
+       when is_integer(left) and is_integer(top) and is_size(width) and is_size(height) and
+              (left < 0 or top < 0) do
+    {from_far_edge(left, w, width), from_far_edge(top, h, height), width, height}
   end
 
-  def normalize_box({_w, h} = dims, left, top, width, height)
-      when is_integer(left) and is_integer(top) and left >= 0 and top < 0 do
-    top = h + top - height
-    normalize_box(dims, left, top, width, height)
-  end
-
-  def normalize_box({w, h} = dims, left, top, width, height)
-      when is_integer(left) and is_integer(top) and left < 0 and top < 0 do
-    left = w + left - width
-    top = h + top - height
-    normalize_box(dims, left, top, width, height)
-  end
-
-  def normalize_box(_dims, left, top, width, height) when is_box(left, top, width, height) do
+  defp resolve_box(_dims, left, top, width, height) when is_box(left, top, width, height) do
     {left, top, width, height}
   end
 
-  def normalize_box(_dims, _left, _top, width, _height)
-      when not is_integer(width) and not is_positive_percent(width) do
+  defp resolve_box(_dims, _left, _top, width, _height)
+       when not is_integer(width) and not is_positive_percent(width) do
     {:error, size_error(:width, width)}
   end
 
-  def normalize_box(_dims, _left, _top, _width, height)
-      when not is_integer(height) and not is_positive_percent(height) do
+  defp resolve_box(_dims, _left, _top, _width, height)
+       when not is_integer(height) and not is_positive_percent(height) do
     {:error, size_error(:height, height)}
   end
 
-  def normalize_box(_dims, left, _top, _width, _height)
-      when not is_integer(left) and not is_positive_percent(left) do
+  defp resolve_box(_dims, left, _top, _width, _height)
+       when not is_integer(left) and not is_positive_percent(left) do
     {:error, location_error(:left, left)}
   end
 
-  def normalize_box(_dims, _left, top, _width, _height)
-      when not is_integer(top) and not is_positive_percent(top) do
+  defp resolve_box(_dims, _left, top, _width, _height)
+       when not is_integer(top) and not is_positive_percent(top) do
     {:error, location_error(:top, top)}
   end
 
-  def normalize_box(_dims, left, top, width, height) do
+  defp resolve_box(_dims, left, top, width, height) do
     {:error,
      crop_error(
        :invalid_argument,
