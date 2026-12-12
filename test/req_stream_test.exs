@@ -264,6 +264,69 @@ if Code.ensure_loaded?(Req) do
       refute_received _
     end
 
+    test "a non-200 status is returned without waiting for its body" do
+      for status <- [404, 206] do
+        port = serve_stalled("HTTP/1.1 #{status} Status\r\ncontent-length: 1000\r\n\r\npart")
+        request = Req.new(url: "http://127.0.0.1:#{port}/a.jpg", receive_timeout: 5000)
+
+        assert {:error, %Image.Error{reason: :http_error, value: ^status}} =
+                 Image.from_req_stream(request, timeout: 50)
+
+        refute_received _
+      end
+    end
+
+    test "the :timeout covers the first chunk of the body" do
+      port = serve_stalled("HTTP/1.1 200 OK\r\ncontent-length: 1000\r\n\r\n")
+      request = Req.new(url: "http://127.0.0.1:#{port}/a.jpg", receive_timeout: 5000)
+
+      assert {:error, %Image.Error{reason: :timed_out}} =
+               Image.from_req_stream(request, timeout: 50)
+
+      refute_received _
+    end
+
+    test "a 200 response with an empty body returns :http_error" do
+      port = serve_once("HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n")
+
+      assert {:error, %Image.Error{reason: :http_error, value: 200}} =
+               Image.from_req_stream("http://127.0.0.1:#{port}/a.jpg")
+    end
+
+    test "the request stops when the caller is killed partway through the body" do
+      port = serve_stalled("HTTP/1.1 200 OK\r\ncontent-length: 1000\r\n\r\npart", self())
+
+      caller =
+        spawn(fn -> Image.from_req_stream("http://127.0.0.1:#{port}/a.jpg", timeout: 10_000) end)
+
+      assert_receive :response_sent, 5000
+      Process.exit(caller, :kill)
+      assert_receive :connection_closed, 5000
+    end
+
+    # Serves every connection with the given raw response and leaves it
+    # open, reporting when the response is sent and the client hangs up.
+    defp serve_stalled(response, observer \\ nil) do
+      {:ok, listen} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])
+      {:ok, port} = :inet.port(listen)
+      spawn_link(fn -> serve_stalled_loop(listen, response, observer) end)
+      port
+    end
+
+    defp serve_stalled_loop(listen, response, observer) do
+      {:ok, socket} = :gen_tcp.accept(listen)
+      {:ok, _request} = :gen_tcp.recv(socket, 0, 5000)
+      :ok = :gen_tcp.send(socket, response)
+
+      if observer do
+        send(observer, :response_sent)
+        {:error, :closed} = :gen_tcp.recv(socket, 0)
+        send(observer, :connection_closed)
+      end
+
+      serve_stalled_loop(listen, response, observer)
+    end
+
     # Serves every connection with the given raw response.
     defp serve_each(response) do
       {:ok, listen} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])

@@ -2548,28 +2548,28 @@ defmodule Image do
       }
     end
 
-    # Runs in the task. The response is announced with the first chunk of
-    # a 200 body; any other status is reported only when the request ends.
+    # Runs in the task, which Req sends the body to as messages. Exiting
+    # with `:shutdown` also stops the linked Finch process of each attempt
+    # Req made, whose body may not have been read.
     defp run_req_worker(url_or_request, caller, tag) do
-      result = request_in_worker(url_or_request, caller, tag)
-      send(caller, {tag, :done, result})
+      monitor = Process.monitor(caller)
+
+      url_or_request
+      |> request_in_worker()
+      |> relay_req_result(caller, monitor, tag)
+
+      Process.exit(self(), :shutdown)
     end
 
     # Req and Finch raise or exit for requests they cannot make, such as
-    # an invalid option or a pool that has no connection to give. This is
-    # the boundary with them, so those are returned as errors here rather
-    # than crashing the task with a logged report.
-    defp request_in_worker(url_or_request, caller, tag) do
-      announced = :atomics.new(1, [])
-
-      request =
-        url_or_request
-        |> new_req_request()
-        |> Req.Request.prepend_error_steps(
-          image_no_retry_after_body: &stop_req_retry(&1, announced)
-        )
-
-      Req.get(request, into: &relay_req_chunk(&1, &2, caller, tag, announced))
+    # one with an invalid option. This is the boundary with them, so those
+    # are returned as errors here rather than crashing the task with a
+    # logged report. A failure in the linked Finch process ends the task,
+    # which the caller sees as the task going down.
+    defp request_in_worker(url_or_request) do
+      url_or_request
+      |> new_req_request()
+      |> Req.get(into: :self)
     rescue
       exception -> {:error, exception}
     catch
@@ -2584,42 +2584,53 @@ defmodule Image do
       Req.new(url: url)
     end
 
-    # Once part of the body has reached the caller, a retry would send the
-    # body again from the start, so the error that ended the body is
-    # returned instead of being retried.
-    defp stop_req_retry({request, exception}, announced) do
-      if :atomics.get(announced, 1) == 1 do
-        Req.Request.halt(request, exception)
-      else
-        {request, exception}
-      end
-    end
-
-    defp relay_req_chunk(
-           {:data, data},
-           {request, %Req.Response{status: 200} = response},
+    # Req returns as soon as the headers arrive, and does not retry after
+    # that. So the status is known before any of the body, which is relayed
+    # for a 200 response and left unread for any other.
+    defp relay_req_result(
+           {:ok, %Req.Response{status: 200, body: %Req.Response.Async{}} = response},
            caller,
-           tag,
-           announced
+           monitor,
+           tag
          ) do
-      if Process.alive?(caller) do
-        announce_req_response(response, caller, tag, announced)
+      send(caller, {tag, :response, %{response | body: nil}})
+      relay_req_body(response, caller, monitor, tag)
+    end
+
+    defp relay_req_result(result, caller, _monitor, tag) do
+      send(caller, {tag, :done, result})
+    end
+
+    defp relay_req_body(%Req.Response{body: %{ref: ref}} = response, caller, monitor, tag) do
+      receive do
+        {:DOWN, ^monitor, :process, ^caller, _reason} ->
+          :ok
+
+        {^ref, _event} = message ->
+          response
+          |> Req.parse_message(message)
+          |> relay_req_events(response, caller, monitor, tag)
+      end
+    end
+
+    defp relay_req_events({:ok, events}, response, caller, monitor, tag) do
+      for {:data, data} <- events do
         send(caller, {tag, :data, data})
-        {:cont, {request, response}}
+      end
+
+      if :done in events do
+        send(caller, {tag, :done, {:ok, response}})
       else
-        {:halt, {request, response}}
+        relay_req_body(response, caller, monitor, tag)
       end
     end
 
-    defp relay_req_chunk({:data, _data}, accumulator, _caller, _tag, _announced) do
-      {:cont, accumulator}
+    defp relay_req_events({:error, _reason} = error, _response, caller, _monitor, tag) do
+      send(caller, {tag, :done, error})
     end
 
-    defp announce_req_response(response, caller, tag, announced) do
-      if :atomics.get(announced, 1) == 0 do
-        :atomics.put(announced, 1, 1)
-        send(caller, {tag, :response, %{response | body: nil}})
-      end
+    defp relay_req_events(:unknown, response, caller, monitor, tag) do
+      relay_req_body(response, caller, monitor, tag)
     end
 
     # Waits for the response without the `:timeout`, which applies to the
@@ -2629,7 +2640,7 @@ defmodule Image do
     defp await_req_response({pid, monitor, tag} = worker, timeout) do
       receive do
         {^tag, :response, response} ->
-          open_req_stream(worker, response, timeout)
+          await_req_body(worker, response, timeout)
 
         {^tag, :done, result} ->
           stop_req_worker(worker)
@@ -2638,6 +2649,23 @@ defmodule Image do
         {:DOWN, ^monitor, :process, ^pid, reason} ->
           flush_req_messages(tag)
           {:error, req_failed(reason)}
+      end
+    end
+
+    # Waits for the first chunk before the stream is opened, so that an
+    # empty body is reported as one and not as an image libvips cannot read.
+    defp await_req_body(worker, response, timeout) do
+      case next_req_event(worker, timeout) do
+        {:data, data} ->
+          open_req_stream(worker, response, data, timeout)
+
+        :done ->
+          stop_req_worker(worker)
+          req_result_error({:ok, response})
+
+        {:error, _reason} = error ->
+          stop_req_worker(worker)
+          error
       end
     end
 
@@ -2707,10 +2735,10 @@ defmodule Image do
       %Image.Error{message: message, reason: :timed_out, operation: :from_req_stream}
     end
 
-    defp open_req_stream(worker, response, timeout) do
+    defp open_req_stream(worker, response, first_chunk, timeout) do
       body_stream =
         Stream.resource(
-          fn -> {:streaming, worker} end,
+          fn -> {:first, first_chunk, worker} end,
           &next_req_chunk(&1, timeout),
           &finish_req_stream/1
         )
@@ -2724,39 +2752,57 @@ defmodule Image do
         {:error, error}
     end
 
-    defp next_req_chunk({:done, _worker} = state, _timeout) do
-      {:halt, state}
+    defp next_req_chunk({:first, data, worker}, _timeout) do
+      {[data], {:streaming, worker}}
     end
 
-    defp next_req_chunk({:streaming, {pid, monitor, tag} = worker}, timeout) do
-      receive do
-        {^tag, :data, data} ->
-          {[data], {:streaming, worker}}
-
-        {^tag, :done, {:ok, _response}} ->
-          {:halt, {:done, worker}}
-
-        {^tag, :done, {:error, reason}} ->
-          throw({:image_req_error, req_failed(reason)})
-
-        {:DOWN, ^monitor, :process, ^pid, reason} ->
-          throw({:image_req_error, req_failed(reason)})
-      after
-        timeout ->
-          throw({:image_req_error, req_timed_out(timeout)})
+    defp next_req_chunk({:streaming, worker} = state, timeout) do
+      case next_req_event(worker, timeout) do
+        {:data, data} -> {[data], state}
+        :done -> {:halt, state}
+        {:error, error} -> throw({:image_req_error, error})
       end
     end
 
-    defp finish_req_stream({_state, worker}) do
+    defp next_req_event({pid, monitor, tag}, timeout) do
+      receive do
+        {^tag, :data, data} ->
+          {:data, data}
+
+        {^tag, :done, {:ok, _response}} ->
+          :done
+
+        {^tag, :done, {:error, reason}} ->
+          {:error, req_failed(reason)}
+
+        {:DOWN, ^monitor, :process, ^pid, reason} ->
+          {:error, req_failed(reason)}
+      after
+        timeout ->
+          {:error, req_timed_out(timeout)}
+      end
+    end
+
+    defp finish_req_stream({:first, _data, worker}) do
+      stop_req_worker(worker)
+    end
+
+    defp finish_req_stream({:streaming, worker}) do
       stop_req_worker(worker)
     end
 
     # Stops the task if it is still running and removes its remaining
-    # messages from the caller's mailbox.
+    # messages from the caller's mailbox. The task is monitored again, since
+    # its first monitor may have been received, and has sent its last
+    # message by the time it is reported down.
     defp stop_req_worker({pid, monitor, tag}) do
       Process.demonitor(monitor, [:flush])
+      stopped = Process.monitor(pid)
       Process.exit(pid, :kill)
-      flush_req_messages(tag)
+
+      receive do
+        {:DOWN, ^stopped, :process, ^pid, _reason} -> flush_req_messages(tag)
+      end
     end
 
     defp flush_req_messages(tag) do
