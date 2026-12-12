@@ -29,6 +29,14 @@ if Code.ensure_loaded?(Req) do
                Image.from_req_stream("http://127.0.0.1:#{serve_image_once()}/image.jpg")
     end
 
+    test "start_link/1 takes no options and runs one instance" do
+      assert {:error, {:invalid_options, [name: :second]}} =
+               Image.Supervisor.start_link(name: :second)
+
+      assert {:error, {:already_started, pid}} = Image.Supervisor.start_link()
+      assert pid == Process.whereis(Image.Supervisor)
+    end
+
     defp serve_image_once do
       body = File.read!(image_path("Kip_small.jpg"))
       {:ok, listen} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])

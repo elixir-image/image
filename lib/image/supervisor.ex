@@ -46,26 +46,37 @@ defmodule Image.Supervisor do
   @doc """
   Starts the supervisor and `Image.TaskSupervisor` under it.
 
+  The supervisor is registered as `Image.Supervisor`. The
+  `from_req_stream` functions find `Image.TaskSupervisor` by that
+  fixed name, so only one instance can run in a node and there are no
+  options to choose a name.
+
   ### Arguments
 
-  * `options` is a keyword list of options.
-
-  ### Options
-
-  * `:name` is the name the supervisor is registered under. The default
-    is `Image.Supervisor`.
+  * `options` is an empty list. It exists so that `Image.Supervisor`
+    can be listed in a supervision tree as it is.
 
   ### Returns
 
   * `{:ok, pid}`, or
 
+  * `{:error, {:already_started, pid}}` when it is already running, or
+
+  * `{:error, {:invalid_options, options}}` when `options` is not an
+    empty list, or
+
   * `{:error, reason}` as for `Supervisor.start_link/3`.
 
   """
-  @spec start_link(Keyword.t()) :: Supervisor.on_start()
-  def start_link(options \\ []) do
-    name = Keyword.get(options, :name, __MODULE__)
-    Supervisor.start_link(__MODULE__, options, name: name)
+  @spec start_link([]) :: Supervisor.on_start() | {:error, {:invalid_options, term()}}
+  def start_link(options \\ [])
+
+  def start_link([]) do
+    Supervisor.start_link(__MODULE__, [], name: __MODULE__)
+  end
+
+  def start_link(options) do
+    {:error, {:invalid_options, options}}
   end
 
   @impl Supervisor
