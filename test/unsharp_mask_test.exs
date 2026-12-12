@@ -3,6 +3,8 @@ defmodule Image.UnsharpMaskTest do
 
   import Image.TestSupport
 
+  alias Vix.Vips.Operation
+
   # Grey 100 with one pixel of `value` in the middle.
   defp dot(value) do
     21
@@ -14,6 +16,13 @@ defmodule Image.UnsharpMaskTest do
     image
     |> Image.get_pixel!(x, y)
     |> hd()
+  end
+
+  defp largest_difference(left, right) do
+    {:ok, difference} = Operation.subtract(left, right)
+    {:ok, size} = Operation.abs(difference)
+    {:ok, {largest, _}} = Operation.max(size)
+    largest
   end
 
   # What a gaussian of `sigma`, cut off at `radius`, leaves of a pixel.
@@ -92,9 +101,118 @@ defmodule Image.UnsharpMaskTest do
       assert pixel(Image.unsharp_mask!(dot(5), amount: 50), 10, 10) == 0
     end
 
-    test "leaves the alpha band as it is, and keeps the band format" do
+    test "gives what sharpening the image on an opaque background gives" do
+      cat = Image.open!(image_path("cat.png"), access: :random)
+
+      # Clipping differs on an extreme background, so the pixels are compared on
+      # greys, and most of them rather than all.
+      for background <- [[128, 128, 128], [100, 140, 90]],
+          options <- [[amount: 0.5], [average: :box, amount: 0.5]] do
+        on = &Image.flatten!(&1, background: background)
+        sharpened_then_flat = cat |> Image.unsharp_mask!(options) |> on.()
+        flat_then_sharpened = cat |> on.() |> Image.unsharp_mask!(options)
+
+        {:ok, difference} = Operation.subtract(sharpened_then_flat, flat_then_sharpened)
+        {:ok, difference} = Operation.abs(difference)
+        assert Operation.avg!(difference) < 0.1
+      end
+    end
+
+    test "does not show the color that transparent pixels hide" do
+      square = fn hidden ->
+        40
+        |> Image.new!(40, color: hidden ++ [0], bands: 4)
+        |> Image.Draw.rect!(10, 10, 20, 20, color: [200, 50, 90, 255])
+      end
+
+      for alpha <- [:sharpen, :keep], options <- [[], [radius: 60, sigma: 20]] do
+        options = [alpha: alpha] ++ options
+        black = Image.unsharp_mask!(square.([0, 0, 0]), options)
+        green = Image.unsharp_mask!(square.([0, 255, 0]), options)
+        assert Image.to_list(black) == Image.to_list(green)
+      end
+    end
+
+    test "leaves an opaque alpha band opaque and the colors as without one" do
+      photo = Image.open!(image_path("Kip_small.jpg"), access: :random)
+      opaque = Image.add_alpha!(photo, :opaque)
+
+      for options <- [[], [amount: 4, threshold: 0.02], [alpha: :keep]] do
+        {colors, alpha} = opaque |> Image.unsharp_mask!(options) |> Image.split_alpha()
+        assert largest_difference(colors, Image.unsharp_mask!(photo, options)) <= 1
+        assert Image.to_list(alpha) == Image.to_list(elem(Image.split_alpha(opaque), 1))
+      end
+    end
+
+    # The average at full size, whatever its radius.
+    defp full_size(image, options) do
+      {:ok, validated} = Image.Options.UnsharpMask.validate_options(options)
+      options = Map.merge(validated, Map.new(options))
+
+      weights =
+        for x <- -options.radius..options.radius do
+          if options.average == :box do
+            1.0
+          else
+            :math.exp(-x * x / (2 * options.sigma * options.sigma))
+          end
+        end
+
+      total = Enum.sum(weights)
+      row = Enum.map(weights, &(&1 / total))
+      {:ok, mask} = Vix.Vips.Image.new_matrix_from_array(length(row), 1, [row])
+      average = Operation.convsep!(image, mask, precision: :VIPS_PRECISION_FLOAT)
+      added = Operation.linear!(Operation.subtract!(image, average), [options.amount], [0.0])
+
+      image
+      |> Operation.add!(added)
+      |> Operation.round!(:VIPS_OPERATION_ROUND_RINT)
+      |> Operation.cast!(:VIPS_FORMAT_UCHAR)
+    end
+
+    test "a wide average gives what it gives at full size" do
+      photo = Image.open!(image_path("Kip_small.jpg"), access: :random)
+      strip = Image.crop!(photo, 0, 0, 200, 5)
+
+      for image <- [photo, strip],
+          options <- [
+            [sigma: 12],
+            [sigma: 40],
+            [sigma: 100, radius: 50],
+            [average: :box, radius: 48],
+            [average: :box, radius: 130]
+          ] do
+        sharpened = Image.unsharp_mask!(image, options)
+        assert largest_difference(sharpened, full_size(image, options)) <= 2
+      end
+    end
+
+    test "a narrow gaussian with a wide `:radius` gives what it gives at full size" do
+      photo = Image.open!(image_path("Kip_small.jpg"), access: :random)
+
+      for sigma <- [0.5, 1.0, 4, 11.9, 12, 13], radius <- [47, 48, 100, 400] do
+        options = [sigma: sigma, radius: radius]
+        sharpened = Image.unsharp_mask!(photo, options)
+        assert largest_difference(sharpened, full_size(photo, options)) <= 2
+      end
+
+      {:ok, options} = Image.Options.UnsharpMask.validate_options(sigma: 2, radius: 400)
+      assert options.radius == 8
+    end
+
+    test "sharpens an image opened for sequential access" do
+      path = image_path("Kip_small.jpg")
+
+      for options <- [[], [sigma: 30]] do
+        sequential = Image.unsharp_mask!(Image.open!(path, access: :sequential), options)
+        random = Image.unsharp_mask!(Image.open!(path, access: :random), options)
+        assert Image.to_list(Image.copy_memory!(sequential)) == Image.to_list(random)
+      end
+    end
+
+    test "`alpha: :keep` leaves the alpha band as it is, and the band format is kept" do
       image = Image.open!(image_path("cat.png"), access: :random)
-      sharpened = Image.unsharp_mask!(image, amount: 3)
+      sharpened = Image.unsharp_mask!(image, amount: 3, alpha: :keep)
 
       {_, alpha} = Image.split_alpha(image)
       {_, sharpened_alpha} = Image.split_alpha(sharpened)
@@ -135,6 +253,8 @@ defmodule Image.UnsharpMaskTest do
         amount: :lots,
         threshold: -0.1,
         threshold: 1.1,
+        alpha: :drop,
+        alpha: nil,
         unknown: 1
       ]
 

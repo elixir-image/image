@@ -14,6 +14,7 @@ defmodule Image.Options.UnsharpMask do
           | {:radius, pos_integer()}
           | {:amount, number()}
           | {:threshold, number()}
+          | {:alpha, :sharpen | :keep}
 
   @typedoc """
   Options list for `Image.unsharp_mask/2`.
@@ -22,8 +23,8 @@ defmodule Image.Options.UnsharpMask do
   @type unsharp_mask_options :: [unsharp_mask_option()]
 
   @min_sigma 0.01
-  @max_sigma 100
-  @max_radius 400
+  @max_sigma 1000
+  @max_radius 4000
   @max_amount 1000
 
   @doc """
@@ -59,7 +60,7 @@ defmodule Image.Options.UnsharpMask do
         Image.Error.put_operation({:error, value}, :unsharp_mask)
 
       options ->
-        {:ok, put_default_radius(Map.new(options))}
+        {:ok, put_radius(Map.new(options))}
     end
   end
 
@@ -86,16 +87,23 @@ defmodule Image.Options.UnsharpMask do
     {:cont, options}
   end
 
+  defp validate_option({:alpha, alpha}, options) when alpha in [:sharpen, :keep] do
+    {:cont, options}
+  end
+
   defp validate_option(option, _options) do
     {:halt, {:error, invalid_option(option)}}
   end
 
-  # Four sigma holds all but 0.01% of a gaussian.
-  defp put_default_radius(%{average: :gaussian} = options) do
-    Map.put_new(options, :radius, ceil(4 * options.sigma))
+  # Four sigma holds all but 0.01% of a gaussian, so a wider radius adds
+  # nothing. It must not be kept, because the radius decides how far the image
+  # is reduced for a wide average, and a narrow gaussian would be lost there.
+  defp put_radius(%{average: :gaussian} = options) do
+    reach = ceil(4 * options.sigma)
+    Map.update(options, :radius, reach, &min(&1, reach))
   end
 
-  defp put_default_radius(%{average: :box} = options) do
+  defp put_radius(%{average: :box} = options) do
     Map.put_new(options, :radius, 1)
   end
 
@@ -113,7 +121,8 @@ defmodule Image.Options.UnsharpMask do
       average: :gaussian,
       sigma: 1.0,
       amount: 1.0,
-      threshold: 0.0
+      threshold: 0.0,
+      alpha: :sharpen
     ]
   end
 end

@@ -255,6 +255,10 @@ defmodule Image do
   @reduced_blur_sigma 4
   @reduced_blur_min_amplitude 0.05
 
+  # The radius from which `unsharp_mask/2` averages on a reduced image, where
+  # the radius is then 16 to 32 pixels.
+  @reduced_average_radius 48
+
   # if the ratio between width and height differs
   # by less than this amount, consider the image
   # to be square
@@ -4029,24 +4033,29 @@ defmodule Image do
 
   # The cost of a float mask grows with `:sigma`, so a strong blur is
   # computed on an image reduced by `factor`, which loses nothing that the
-  # blur would leave, and enlarged again. The edges are first extended past
-  # the reach of the mask to a multiple of `factor`, so that every reduced
-  # pixel is the average of a whole square and lies on its centre.
+  # blur would leave, and enlarged again.
   defp float_blur(image, %{sigma: sigma} = options, factor) do
-    format = Vimage.format(image)
-    margin = next_multiple(4 * sigma, factor)
-    width = next_multiple(width(image) + 2 * margin, factor)
-    height = next_multiple(height(image) + 2 * margin, factor)
-
     # Averaging squares blurs a little by itself, with this variance.
     variance = (factor * factor - 1) / 12
     options = %{options | sigma: :math.sqrt(sigma * sigma - variance) / factor}
+
+    on_reduced(image, factor, &float_blur(&1, options, 1))
+  end
+
+  # Applies a mask, with `fun`, to the image reduced by `factor`, and enlarges
+  # the result. The edges are first extended by three reduced pixels or more, so
+  # that every reduced pixel is the average of a whole square and the outermost
+  # are the edge itself, which the mask repeats as far as it reaches.
+  defp on_reduced(image, factor, fun) do
+    margin = 3 * factor
+    width = next_multiple(width(image), factor) + 2 * margin
+    height = next_multiple(height(image), factor) + 2 * margin
     extend = [extend: :VIPS_EXTEND_COPY]
 
     with {:ok, extended} <- Operation.embed(image, margin, margin, width, height, extend),
-         {:ok, extended} <- Operation.cast(extended, float_format(format)),
+         {:ok, extended} <- Operation.cast(extended, float_format(Vimage.format(image))),
          {:ok, reduced} <- Operation.shrink(extended, factor, factor),
-         {:ok, blurred} <- float_blur(reduced, options, 1) do
+         {:ok, blurred} <- fun.(reduced) do
       enlarge(blurred, factor, [margin, margin, width(image), height(image)])
     end
   end
@@ -4395,11 +4404,16 @@ defmodule Image do
   neighbours is multiplied by `:amount` and added to the
   pixel. This is the sharpening of ImageMagick and Photoshop.
 
-  Each colour band is sharpened on its own, in the image's
-  color space, and an alpha band is left as it is. To sharpen
-  in linear light, call it inside `with_colorspace/3` with
-  `:scrgb`. See `sharpen/2` to sharpen lightness only, with
-  limits on how far a pixel can change.
+  Each color band is sharpened on its own, in the image's
+  color space. To sharpen in linear light, call it inside
+  `with_colorspace/3` with `:scrgb`. See `sharpen/2` to sharpen
+  lightness only, with limits on how far a pixel can change.
+
+  In an image with an alpha band, each pixel's color counts in
+  proportion to its opacity, so the color hidden by a transparent
+  pixel does not show at an edge. The alpha band is sharpened too,
+  which gives what sharpening the image on an opaque background
+  gives. See the `:alpha` option to leave it as it is.
 
   ### Arguments
 
@@ -4414,12 +4428,14 @@ defmodule Image do
     The default is `:gaussian`.
 
   * `:sigma` is the width of the gaussian, a number in
-    `0.01..100`. A larger one sharpens coarser detail.
+    `0.01..1000`. A larger one sharpens coarser detail.
     `:box` does not use it. The default is `1.0`.
 
   * `:radius` is how many pixels on each side are averaged, an
-    integer in `1..400`. The default is four times `:sigma` for
-    `:gaussian`, and `1` (a 3x3 square) for `:box`.
+    integer in `1..4000`. The default is four times `:sigma` for
+    `:gaussian`, which never reaches further than that, and `1`
+    (a 3x3 square) for `:box`. An average of 48 pixels or more
+    is computed on a reduced image.
 
   * `:amount` is how much of the difference from the average is
     added back, a number in `0..1000`. The default is `1.0`.
@@ -4429,6 +4445,10 @@ defmodule Image do
     in an scRGB one and `255` in any other. It keeps noise in
     smooth areas from being sharpened. The default is `0.0`,
     which sharpens every difference.
+
+  * `:alpha` is `:sharpen` to sharpen the alpha band with the
+    colors, or `:keep` to leave it as it is. The default is
+    `:sharpen`.
 
   ### Returns
 
@@ -4453,7 +4473,11 @@ defmodule Image do
 
   def unsharp_mask(%Vimage{} = image, options) do
     with {:ok, options} <- Options.UnsharpMask.validate_options(options) do
-      without_alpha_band(image, &do_unsharp_mask(&1, options))
+      if has_alpha?(image) do
+        unsharp_mask_by_opacity(image, options)
+      else
+        do_unsharp_mask(image, options)
+      end
     end
   end
 
@@ -4461,9 +4485,26 @@ defmodule Image do
     invalid_argument(:unsharp_mask, "image", image, "an image")
   end
 
+  # See `blur_by_opacity/2`. The premultiplied image is a float image, so it is
+  # only rounded at the end.
+  defp unsharp_mask_by_opacity(image, options) do
+    with {:ok, premultiplied} <- Operation.premultiply(image),
+         {:ok, sharpened} <- unsharp_mask_premultiplied(premultiplied, options),
+         {:ok, unpremultiplied} <- Operation.unpremultiply(sharpened) do
+      round_to_format(unpremultiplied, Vimage.format(image))
+    end
+  end
+
+  defp unsharp_mask_premultiplied(image, %{alpha: :sharpen} = options) do
+    do_unsharp_mask(image, options)
+  end
+
+  defp unsharp_mask_premultiplied(image, %{alpha: :keep} = options) do
+    without_alpha_band(image, &do_unsharp_mask(&1, options))
+  end
+
   defp do_unsharp_mask(image, options) do
-    with {:ok, mask} <- averaging_mask(options),
-         {:ok, average} <- Operation.convsep(image, mask, precision: :VIPS_PRECISION_FLOAT),
+    with {:ok, average} <- local_average(image, options),
          {:ok, difference} <- Operation.subtract(image, average),
          {:ok, added} <- Operation.linear(difference, [options.amount], [0.0]),
          {:ok, sharpened} <- Operation.add(image, added),
@@ -4472,11 +4513,37 @@ defmodule Image do
     end
   end
 
-  # One row of the mask, which is applied across and then down.
-  defp averaging_mask(%{average: average, radius: radius} = options) do
+  # The cost of a mask grows with its radius, so a wide one is applied to an
+  # image reduced by an odd `factor`, with the weights of the pixels that each
+  # reduced pixel stands for added up. See `float_blur/3`.
+  defp local_average(image, %{radius: radius} = options) when radius < @reduced_average_radius do
+    average_by(image, averaging_weights(options))
+  end
+
+  defp local_average(image, %{radius: radius} = options) do
+    factor = 2 * div(radius, @reduced_average_radius) + 1
+    half = div(factor, 2)
+
+    weights =
+      -radius..radius
+      |> Enum.zip(averaging_weights(options))
+      |> Enum.chunk_by(fn {distance, _weight} -> Integer.floor_div(distance + half, factor) end)
+      |> Enum.map(fn pixels -> pixels |> Enum.map(&elem(&1, 1)) |> Enum.sum() end)
+
+    on_reduced(image, factor, &average_by(&1, weights))
+  end
+
+  # One row of weights, which is applied across and then down.
+  defp average_by(image, weights) do
+    with {:ok, mask} <- VipsImage.new_matrix_from_array(length(weights), 1, [weights]) do
+      Operation.convsep(image, mask, precision: :VIPS_PRECISION_FLOAT)
+    end
+  end
+
+  defp averaging_weights(%{average: average, radius: radius} = options) do
     weights = Enum.map(-radius..radius, &averaging_weight(average, &1, options))
     total = Enum.sum(weights)
-    VipsImage.new_matrix_from_array(2 * radius + 1, 1, [Enum.map(weights, &(&1 / total))])
+    Enum.map(weights, &(&1 / total))
   end
 
   defp averaging_weight(:box, _distance, _options) do
@@ -4523,12 +4590,14 @@ defmodule Image do
     The default is `:gaussian`.
 
   * `:sigma` is the width of the gaussian, a number in
-    `0.01..100`. A larger one sharpens coarser detail.
+    `0.01..1000`. A larger one sharpens coarser detail.
     `:box` does not use it. The default is `1.0`.
 
   * `:radius` is how many pixels on each side are averaged, an
-    integer in `1..400`. The default is four times `:sigma` for
-    `:gaussian`, and `1` (a 3x3 square) for `:box`.
+    integer in `1..4000`. The default is four times `:sigma` for
+    `:gaussian`, which never reaches further than that, and `1`
+    (a 3x3 square) for `:box`. An average of 48 pixels or more
+    is computed on a reduced image.
 
   * `:amount` is how much of the difference from the average is
     added back, a number in `0..1000`. The default is `1.0`.
@@ -4538,6 +4607,10 @@ defmodule Image do
     in an scRGB one and `255` in any other. It keeps noise in
     smooth areas from being sharpened. The default is `0.0`,
     which sharpens every difference.
+
+  * `:alpha` is `:sharpen` to sharpen the alpha band with the
+    colors, or `:keep` to leave it as it is. The default is
+    `:sharpen`.
 
   ### Returns
 

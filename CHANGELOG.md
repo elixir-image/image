@@ -8,7 +8,7 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.from_req_stream_with_response/2` returns `{:ok, image, response}`, so a caller can read the upstream headers (such as `etag` and `last-modified`) without a second request.
 
-* `Image.unsharp_mask/2` sharpens by the difference from a gaussian or box average, with `:sigma`, `:radius`, `:amount` and `:threshold`.
+* `Image.unsharp_mask/2` sharpens by the difference from a gaussian or box average, with `:sigma`, `:radius`, `:amount` and `:threshold`. `alpha: :keep` leaves an alpha band as it is.
 
 * `Image.blur/2` and `Image.feather/2` take `precision: :float`, for a mask that is not rounded to whole numbers, which is coarse at a small `:sigma`. With a `:min_amplitude` up to `0.05` a strong blur is computed on a reduced image.
 
