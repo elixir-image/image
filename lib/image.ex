@@ -2277,7 +2277,9 @@ defmodule Image do
 
     * `{:error, %Image.Error{reason: :invalid_argument}}` when
       `url_or_request` is not an http or https URL or a
-      `t:Req.Request.t/0`, or
+      `t:Req.Request.t/0`, or its host or port cannot be connected
+      to (a host other than an IP address or ASCII letters, digits,
+      `.`, `-`, `_` and `~`, or a port outside `0..65535`), or
 
     * `{:error, %Image.Error{reason: :invalid_option}}` when
       `:timeout` is not a non-negative integer, or
@@ -2377,29 +2379,82 @@ defmodule Image do
       end
     end
 
-    # Req raises ArgumentError for a URL it cannot request, so the
-    # source is checked before it is called.
-    defp validate_req_source(%Req.Request{} = request) do
-      {:ok, request}
+    # Req raises ArgumentError for a URL it cannot request, and Finch
+    # exits the calling process for a host or port it cannot connect
+    # to, so the source is checked before Req is called. A request's
+    # base URL is resolved first, so the URL checked is the one Req
+    # will request.
+    defp validate_req_source(%Req.Request{options: options} = request) do
+      if valid_req_base_url?(options) do
+        request
+        |> Req.Steps.put_base_url()
+        |> check_req_request(request)
+      else
+        {:error, invalid_req_source(request)}
+      end
     end
 
-    defp validate_req_source(url) when is_binary(url) or is_struct(url, URI) do
+    # URI.parse/1 leaves the port nil when it cannot parse it, and
+    # URI.to_string/1 would then drop it, so a nil port is refused.
+    defp validate_req_source(%URI{port: port} = url) when is_integer(port) do
       url
-      |> URI.parse()
-      |> check_req_uri(url)
+      |> URI.to_string()
+      |> check_req_url(url)
+    end
+
+    defp validate_req_source(url) when is_binary(url) do
+      check_req_url(url, url)
     end
 
     defp validate_req_source(other) do
       {:error, invalid_req_source(other)}
     end
 
-    defp check_req_uri(%URI{scheme: scheme, host: host}, url)
-         when scheme in ["http", "https"] and is_binary(host) and host != "" do
-      {:ok, url}
+    defp valid_req_base_url?(%{base_url: base_url}) do
+      is_binary(base_url) or is_struct(base_url, URI) or is_function(base_url, 0) or
+        match?(
+          {module, function, arguments}
+          when is_atom(module) and is_atom(function) and is_list(arguments),
+          base_url
+        )
+    end
+
+    defp valid_req_base_url?(_options) do
+      true
+    end
+
+    defp check_req_request(%Req.Request{url: url} = resolved, request) do
+      case validate_req_source(url) do
+        {:ok, url} -> {:ok, %{resolved | url: url}}
+        {:error, _reason} -> {:error, invalid_req_source(request)}
+      end
+    end
+
+    defp check_req_url(url_string, url) do
+      case URI.new(url_string) do
+        {:ok, uri} -> check_req_uri(uri, url)
+        {:error, _invalid} -> {:error, invalid_req_source(url)}
+      end
+    end
+
+    defp check_req_uri(%URI{scheme: scheme, host: host, port: port} = uri, url)
+         when scheme in ["http", "https"] and is_binary(host) and port in 0..65_535 do
+      if valid_req_host?(host) do
+        {:ok, uri}
+      else
+        {:error, invalid_req_source(url)}
+      end
     end
 
     defp check_req_uri(_uri, url) do
       {:error, invalid_req_source(url)}
+    end
+
+    # A host name of ASCII letters, digits, `.`, `-`, `_` and `~`, or an
+    # IP address. Anything else makes the connection exit the caller.
+    defp valid_req_host?(host) do
+      Regex.match?(~r/\A[A-Za-z0-9._~-]+\z/, host) or
+        match?({:ok, _address}, :inet.parse_address(String.to_charlist(host)))
     end
 
     defp invalid_req_source(value) do

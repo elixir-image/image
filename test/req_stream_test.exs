@@ -110,6 +110,55 @@ if Code.ensure_loaded?(Req) do
       end
     end
 
+    test "a URL Finch cannot connect to returns :invalid_argument and the caller survives" do
+      sources = [
+        "http://exa mple.com/image.jpg",
+        "http://a b/",
+        "http://127.0.0.1:70000/image.jpg",
+        "http://é.com/image.jpg",
+        "http://127.0.0.1:1/image\n.jpg",
+        URI.parse("http://a b/"),
+        URI.parse("http://127.0.0.1:70000/image.jpg"),
+        %URI{scheme: "http", host: "127.0.0.1", port: 99_999, path: "/image.jpg"}
+      ]
+
+      for source <- sources do
+        assert {:error,
+                %Image.Error{reason: :invalid_argument, value: ^source, operation: :from_req_stream}} =
+                 Image.from_req_stream(source)
+      end
+    end
+
+    test "a Req.Request whose URL Req cannot request returns :invalid_argument" do
+      requests = [
+        Req.new(url: "ftp://example.com/image.jpg"),
+        Req.new(url: "http://a b/"),
+        Req.new(url: "http://127.0.0.1:70000/image.jpg"),
+        Req.new(url: "/image.jpg"),
+        Req.new(base_url: "http://a b", url: "/image.jpg"),
+        Req.new(base_url: 7, url: "/image.jpg"),
+        Req.new()
+      ]
+
+      for request <- requests do
+        assert {:error,
+                %Image.Error{
+                  reason: :invalid_argument,
+                  value: ^request,
+                  operation: :from_req_stream
+                }} =
+                 Image.from_req_stream(request)
+      end
+    end
+
+    test "a Req.Request with a base URL streams the image", %{base_url: base_url} do
+      request = Req.new(base_url: base_url, url: "/Kip_small.jpg")
+      assert {:ok, %Vix.Vips.Image{}} = Image.from_req_stream(request)
+
+      request = Req.new(base_url: fn -> URI.parse(base_url) end, url: "Kip_small.jpg")
+      assert {:ok, %Vix.Vips.Image{}} = Image.from_req_stream(request)
+    end
+
     test "a :timeout that is not a non-negative integer returns :invalid_option" do
       for timeout <- [:x, -1, 1.5, "1"] do
         assert {:error, %Image.Error{reason: :invalid_option, value: {:timeout, ^timeout}}} =
