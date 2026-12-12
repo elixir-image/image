@@ -36,6 +36,7 @@ defmodule Image.InvalidOptionOperationTest do
     :to_polar_coordinates,
     :to_rectangular_coordinates,
     :trim,
+    :unsharp_mask,
     :vibrance,
     :vignette,
     :warp_perspective,
@@ -160,6 +161,10 @@ defmodule Image.InvalidOptionOperationTest do
 
   defp call(:trim, image) do
     Image.trim(image, bogus: 1)
+  end
+
+  defp call(:unsharp_mask, image) do
+    Image.unsharp_mask(image, bogus: 1)
   end
 
   defp call(:vibrance, image) do

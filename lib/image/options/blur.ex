@@ -11,6 +11,7 @@ defmodule Image.Options.Blur do
   @type blur_option ::
           {:sigma, float()}
           | {:min_amplitude, float()}
+          | {:precision, :integer | :float}
 
   @typedoc """
   Options list for Image.blur/2
@@ -70,6 +71,10 @@ defmodule Image.Options.Blur do
     {:cont, options}
   end
 
+  defp validate_option({:precision, precision}, options) when precision in [:integer, :float] do
+    {:cont, options}
+  end
+
   defp validate_option(option, _options) do
     {:halt, {:error, invalid_option(option)}}
   end
@@ -86,7 +91,8 @@ defmodule Image.Options.Blur do
   defp default_options do
     [
       sigma: @default_blur_sigma,
-      min_amplitude: 0.2
+      min_amplitude: 0.2,
+      precision: :integer
     ]
   end
 end

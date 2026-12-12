@@ -34,6 +34,13 @@ defmodule Image.Options.BlurEffects.Test do
       assert Image.get_pixel!(accurate, 30, 18) == [176, 176, 176]
     end
 
+    test "with an unknown :precision", %{image: image} do
+      for precision <- [:approximate, :double, "float", nil] do
+        assert {:error, %Image.Error{reason: :invalid_option, operation: :blur}} =
+                 Image.blur(image, precision: precision)
+      end
+    end
+
     test "with a zero :sigma", %{image: image} do
       assert {:error, %Image.Error{message: message}} = Image.blur(image, sigma: 0)
       assert message =~ "Invalid option"

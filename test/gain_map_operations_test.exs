@@ -315,6 +315,22 @@ defmodule Image.GainMap.Operations.Test do
     end
   end
 
+  describe "blur/2, sharpen/2 and unsharp_mask/2" do
+    test "keep the gain map unchanged, as they do not move anything", %{image: image} do
+      {:ok, gain_map} = Image.GainMap.gain_map(image)
+
+      for changed <- [
+            Image.blur!(image),
+            Image.blur!(image, sigma: 1.0, precision: :float),
+            Image.sharpen!(image),
+            Image.unsharp_mask!(image, amount: 2, threshold: 0.01)
+          ] do
+        assert {:ok, kept} = Image.GainMap.gain_map(changed)
+        assert Image.to_list(kept) == Image.to_list(gain_map)
+      end
+    end
+  end
+
   describe "feather/2" do
     # The single-band path crops and re-embeds the image; the gain map must
     # come through whole, not cropped.

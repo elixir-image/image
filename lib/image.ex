@@ -3926,6 +3926,12 @@ defmodule Image do
     A smaller number will generate a larger, more
     accurate mask.
 
+  * `:precision` is `:integer` or `:float`. `:integer`
+    rounds the mask to whole numbers, which is faster but
+    coarse for a `:sigma` below about `3.0`. `:float` does
+    not. For a true gaussian use `:float` with a
+    `:min_amplitude` of `0.01`. The default is `:integer`.
+
   ### Returns
 
   * `{:ok, blurred_image}`, or
@@ -3952,8 +3958,29 @@ defmodule Image do
   end
 
   # Takes validated options so `feather/2` can blur without validating twice.
-  defp do_blur(%Vimage{} = image, options) do
+  defp do_blur(%Vimage{} = image, %{precision: :integer} = options) do
     Operation.gaussblur(image, options.sigma, "min-ampl": options.min_amplitude)
+  end
+
+  defp do_blur(%Vimage{} = image, %{precision: :float} = options) do
+    blur_options = ["min-ampl": options.min_amplitude, precision: :VIPS_PRECISION_FLOAT]
+
+    with {:ok, blurred} <- Operation.gaussblur(image, options.sigma, blur_options) do
+      round_to_format(blurred, Vimage.format(image))
+    end
+  end
+
+  # A float mask gives a float image. libvips truncates when it casts one
+  # to an integer format, so it is rounded first.
+  defp round_to_format(%Vimage{} = image, format)
+       when format in [:VIPS_FORMAT_FLOAT, :VIPS_FORMAT_DOUBLE] do
+    Operation.cast(image, format)
+  end
+
+  defp round_to_format(%Vimage{} = image, format) do
+    with {:ok, rounded} <- Operation.round(image, :VIPS_OPERATION_ROUND_RINT) do
+      Operation.cast(rounded, format)
+    end
   end
 
   @doc """
@@ -3977,6 +4004,12 @@ defmodule Image do
     the accuracy of the mask. The default is `0.2`.
     A smaller number will generate a larger, more
     accurate mask.
+
+  * `:precision` is `:integer` or `:float`. `:integer`
+    rounds the mask to whole numbers, which is faster but
+    coarse for a `:sigma` below about `3.0`. `:float` does
+    not. For a true gaussian use `:float` with a
+    `:min_amplitude` of `0.01`. The default is `:integer`.
 
   ### Returns
 
@@ -4239,6 +4272,183 @@ defmodule Image do
   end
 
   @doc """
+  Sharpens an image with an unsharp mask.
+
+  The difference between each pixel and the average of its
+  neighbours is multiplied by `:amount` and added to the
+  pixel. This is the sharpening of ImageMagick and Photoshop.
+
+  Each colour band is sharpened on its own, in the image's
+  color space, and an alpha band is left as it is. To sharpen
+  in linear light, call it inside `with_colorspace/3` with
+  `:scrgb`. See `sharpen/2` to sharpen lightness only, with
+  limits on how far a pixel can change.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * `:average` is how the neighbours of a pixel are weighed,
+    either `:gaussian` or `:box`, where all count the same.
+    The default is `:gaussian`.
+
+  * `:sigma` is the width of the gaussian, a number in
+    `0.01..100`. A larger one sharpens coarser detail.
+    `:box` does not use it. The default is `1.0`.
+
+  * `:radius` is how many pixels on each side are averaged, an
+    integer in `1..400`. The default is four times `:sigma` for
+    `:gaussian`, and `1` (a 3x3 square) for `:box`.
+
+  * `:amount` is how much of the difference from the average is
+    added back, a number in `0..1000`. The default is `1.0`.
+
+  * `:threshold` is the smallest difference that is sharpened,
+    a number in `0..1`. `1` is `65535` in a 16-bit image, `1.0`
+    in an scRGB one and `255` in any other. It keeps noise in
+    smooth areas from being sharpened. The default is `0.0`,
+    which sharpens every difference.
+
+  ### Returns
+
+  * `{:ok, sharpened_image}`, or
+
+  * `{:error, reason}`.
+
+  ### Example
+
+      iex> image = Image.open!("./test/support/images/Kip_small.jpg")
+      iex> {:ok, sharpened} = Image.unsharp_mask(image, sigma: 1.5, threshold: 0.02)
+      iex> Image.shape(sharpened) == Image.shape(image)
+      true
+
+  """
+  @doc subject: "Operation", since: "1.1.0"
+
+  @spec unsharp_mask(image :: Vimage.t(), options :: Options.UnsharpMask.unsharp_mask_options()) ::
+          {:ok, Vimage.t()} | {:error, error()}
+
+  def unsharp_mask(image, options \\ [])
+
+  def unsharp_mask(%Vimage{} = image, options) do
+    with {:ok, options} <- Options.UnsharpMask.validate_options(options) do
+      without_alpha_band(image, &do_unsharp_mask(&1, options))
+    end
+  end
+
+  def unsharp_mask(image, _options) do
+    invalid_argument(:unsharp_mask, "image", image, "an image")
+  end
+
+  defp do_unsharp_mask(image, options) do
+    with {:ok, mask} <- averaging_mask(options),
+         {:ok, average} <- Operation.convsep(image, mask, precision: :VIPS_PRECISION_FLOAT),
+         {:ok, difference} <- Operation.subtract(image, average),
+         {:ok, added} <- Operation.linear(difference, [options.amount], [0.0]),
+         {:ok, sharpened} <- Operation.add(image, added),
+         {:ok, sharpened} <- keep_below_threshold(sharpened, image, difference, options) do
+      round_to_format(sharpened, Vimage.format(image))
+    end
+  end
+
+  # One row of the mask, which is applied across and then down.
+  defp averaging_mask(%{average: average, radius: radius} = options) do
+    weights = Enum.map(-radius..radius, &averaging_weight(average, &1, options))
+    total = Enum.sum(weights)
+    VipsImage.new_matrix_from_array(2 * radius + 1, 1, [Enum.map(weights, &(&1 / total))])
+  end
+
+  defp averaging_weight(:box, _distance, _options) do
+    1.0
+  end
+
+  defp averaging_weight(:gaussian, distance, %{sigma: sigma}) do
+    :math.exp(-0.5 * :math.pow(distance / sigma, 2))
+  end
+
+  defp keep_below_threshold(sharpened, _image, _difference, %{threshold: threshold})
+       when threshold == 0 do
+    {:ok, sharpened}
+  end
+
+  defp keep_below_threshold(sharpened, image, difference, %{threshold: threshold}) do
+    full_range = Image.Error.put_operation(Image.Pixel.alpha_for(image, :opaque), :unsharp_mask)
+
+    with {:ok, full_range} <- full_range,
+         {:ok, size} <- Operation.abs(difference),
+         {:ok, large_enough?} <-
+           Operation.relational_const(size, :VIPS_OPERATION_RELATIONAL_MOREEQ, [
+             threshold * full_range
+           ]) do
+      Operation.ifthenelse(large_enough?, sharpened, image)
+    end
+  end
+
+  @doc """
+  Sharpens an image with an unsharp mask, or raises an exception.
+
+  See `unsharp_mask/2`.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * `:average` is how the neighbours of a pixel are weighed,
+    either `:gaussian` or `:box`, where all count the same.
+    The default is `:gaussian`.
+
+  * `:sigma` is the width of the gaussian, a number in
+    `0.01..100`. A larger one sharpens coarser detail.
+    `:box` does not use it. The default is `1.0`.
+
+  * `:radius` is how many pixels on each side are averaged, an
+    integer in `1..400`. The default is four times `:sigma` for
+    `:gaussian`, and `1` (a 3x3 square) for `:box`.
+
+  * `:amount` is how much of the difference from the average is
+    added back, a number in `0..1000`. The default is `1.0`.
+
+  * `:threshold` is the smallest difference that is sharpened,
+    a number in `0..1`. `1` is `65535` in a 16-bit image, `1.0`
+    in an scRGB one and `255` in any other. It keeps noise in
+    smooth areas from being sharpened. The default is `0.0`,
+    which sharpens every difference.
+
+  ### Returns
+
+  * `sharpened_image`, or
+
+  * raises an exception.
+
+  ### Example
+
+      iex> image = Image.open!("./test/support/images/Kip_small.jpg")
+      iex> sharpened = Image.unsharp_mask!(image, average: :box, amount: 2)
+      iex> Image.shape(sharpened) == Image.shape(image)
+      true
+
+  """
+  @doc subject: "Operation", since: "1.1.0"
+
+  @spec unsharp_mask!(image :: Vimage.t(), options :: Options.UnsharpMask.unsharp_mask_options()) ::
+          Vimage.t() | no_return()
+
+  def unsharp_mask!(image, options \\ []) do
+    case unsharp_mask(image, options) do
+      {:ok, image} -> image
+      {:error, reason} -> raise Image.Error, reason
+    end
+  end
+
+  @doc """
   Feather (blur the edges) of an image
   mask.
 
@@ -4266,6 +4476,12 @@ defmodule Image do
     the accuracy of the mask. The default is `0.2`.
     A smaller number will generate a larger, more
     accurate mask.
+
+  * `:precision` is `:integer` or `:float`. `:integer`
+    rounds the mask to whole numbers, which is faster but
+    coarse for a `:sigma` below about `3.0`. `:float` does
+    not. For a true gaussian use `:float` with a
+    `:min_amplitude` of `0.01`. The default is `:integer`.
 
   ### Returns
 
@@ -4372,6 +4588,12 @@ defmodule Image do
     the accuracy of the mask. The default is `0.2`.
     A smaller number will generate a larger, more
     accurate mask.
+
+  * `:precision` is `:integer` or `:float`. `:integer`
+    rounds the mask to whole numbers, which is faster but
+    coarse for a `:sigma` below about `3.0`. `:float` does
+    not. For a true gaussian use `:float` with a
+    `:min_amplitude` of `0.01`. The default is `:integer`.
 
   ### Returns
 
