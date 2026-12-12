@@ -24,6 +24,10 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.blur/2` and `Image.sharpen/2` weight color by opacity in an image with an alpha band, so the color hidden by transparent pixels no longer shows at an edge. Transparent images come out different from 1.0.0, also from `Image.enhance/2`.
 
+* `Image.resize/2` and `Image.pixelate/2` keep the pages of an animation, which was saved with twice the pages or as one tall image, and a page from `Image.extract_pages/1` or in `Image.map_join_pages/2` is an ordinary image that no longer splits when enlarged.
+
+* `Image.extract_pages/1`, `Image.map_join_pages/2` and `Image.crop/5` accept an image opened with some of its pages, such as `pages: 5`, which was an error.
+
 * `Image.mutate/2`, `Image.Draw` and the functions that change metadata no longer change the image they are given, or the binary it was made from, when it is already in memory.
   A drawn image is one such image, so drawing on it again changed the first result too.
 

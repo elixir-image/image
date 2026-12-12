@@ -6535,6 +6535,10 @@ defmodule Image do
     so its HDR rendition stays aligned. See the
     [HDR and gain maps](hdr_and_gain_maps.md) guide.
 
+  * An animation opened with `pages: :all` is flipped as one tall
+    image, so a vertical flip also reverses the order of its
+    pages. Use `map_join_pages/2` to flip each page.
+
   ### Returns
 
   * `{:ok, flipped_image}`, or
@@ -6587,6 +6591,12 @@ defmodule Image do
 
   * `direction` is either `:horizontal` or
     `:vertical`.
+
+  ### Notes
+
+  * An animation opened with `pages: :all` is flipped as one tall
+    image, so a vertical flip also reverses the order of its
+    pages. Use `map_join_pages/2` to flip each page.
 
   ### Returns
 
@@ -6645,6 +6655,9 @@ defmodule Image do
     so its HDR rendition stays aligned. See the
     [HDR and gain maps](hdr_and_gain_maps.md) guide.
 
+  * Each page of an animation opened with `pages: :all` is
+    resized on its own, so it stays an animation.
+
   ### Returns
 
   * `{:ok, resized_image}`, or
@@ -6670,7 +6683,7 @@ defmodule Image do
   def resize(%Vimage{} = image, scale, options) when is_number(scale) and scale >= 0 do
     with {:ok, options} <- Resize.validate_options(options) do
       image
-      |> resize_bands(scale, options)
+      |> resize_pages(scale, options)
       |> GainMap.carry(image, &resize_gain_map(&1, &2, scale, options))
     end
   end
@@ -6682,6 +6695,23 @@ defmodule Image do
       scale,
       "a number greater than or equal to 0"
     )
+  end
+
+  # Each page of an animation is resized on its own, so that its height stays
+  # a whole number of rows and no page shows at the edge of the next.
+  defp resize_pages(image, scale, options) do
+    resizer = &resize_bands(&1, scale, options)
+
+    case page_layout(image, :resize) do
+      {:ok, {count, _page_height} = layout} when count > 1 ->
+        with {:ok, pages} <- page_failure(map_pages(image, layout, resizer), :resize),
+             {:ok, joined} <- join(pages, across: 1) do
+          put_page_headers(joined, count, div(height(joined), count))
+        end
+
+      _single_page ->
+        resizer.(image)
+    end
   end
 
   defp resize_bands(image, scale, options) do
@@ -6737,6 +6767,11 @@ defmodule Image do
   * `:vertical_scale` is a float indicating the scaling
     factor of the vertical axis. In specified, then `scale`
     is applied only to the horizontal axis.
+
+  ### Notes
+
+  * Each page of an animation opened with `pages: :all` is
+    resized on its own, so it stays an animation.
 
   ### Returns
 
@@ -7480,18 +7515,9 @@ defmodule Image do
   # image (an animated GIF or WebP opened with `pages: :all`), or
   # the whole image otherwise.
   defp crop_frame_height(image) do
-    total_height = height(image)
-
-    case page_height(image, :crop) do
-      {:ok, page_height} when page_height > 0 and page_height < total_height ->
-        if rem(total_height, page_height) == 0 do
-          page_height
-        else
-          total_height
-        end
-
-      _other ->
-        total_height
+    case page_layout(image, :crop) do
+      {:ok, {_count, page_height}} -> page_height
+      {:error, _reason} -> height(image)
     end
   end
 
@@ -7499,7 +7525,7 @@ defmodule Image do
     if frame_height == height(image) do
       Operation.extract_area(image, left, top, width, height)
     else
-      map_join_pages(image, &Operation.extract_area(&1, left, top, width, height), pages(image))
+      do_map_join_pages(image, &Operation.extract_area(&1, left, top, width, height))
     end
   end
 
@@ -8977,6 +9003,10 @@ defmodule Image do
     gain that adds no HDR boost. See the
     [HDR and gain maps](hdr_and_gain_maps.md) guide.
 
+  * An animation opened with `pages: :all` is rotated as one tall
+    image, which breaks or reverses it. Use `map_join_pages/2` to
+    rotate each page.
+
   ### Returns
 
   * `{:ok, rotated_image}`, or
@@ -9102,6 +9132,12 @@ defmodule Image do
 
   The `:idx`, `:idy`, `:odx` and `:ody` displacement options behave
   as documented for `Image.rotate/3`.
+
+  ### Notes
+
+  * An animation opened with `pages: :all` is rotated as one tall
+    image, which breaks or reverses it. Use `map_join_pages/2` to
+    rotate each page.
 
   ### Returns
 
@@ -18315,6 +18351,11 @@ defmodule Image do
   assemble the new pages (returned from `fun/1`)
   into a new image.
 
+  `crop/5`, `resize/3` and `thumbnail/3` work page by page
+  already. Use this function for others that move or resize the
+  content, such as `rotate/3` and `flip/2`, which treat a
+  multi-page image as one tall image.
+
   ### Arguments
 
   * `image` is any `t:Vix.Vips.Image.t/0` in `.gif`
@@ -18356,48 +18397,91 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
 
   def map_join_pages(%Vimage{} = image, fun) when is_function(fun, 1) do
-    map_join_pages(image, fun, pages(image))
+    if pages(image) == 1 do
+      fun.(image)
+    else
+      do_map_join_pages(image, fun)
+    end
   end
 
-  # There is only one page - a normal image
-  # So just invoke the given function.
-
-  defp map_join_pages(image, fun, 1) do
-    fun.(image)
+  # Splits the image into its pages, applies the function to each and joins
+  # them again. The headers of the new image then have to say how it divides.
+  defp do_map_join_pages(image, fun) do
+    with {:ok, {count, _page_height} = layout} <- page_layout(image, :map_join_pages),
+         {:ok, new_pages} <- page_failure(map_pages(image, layout, fun), :map_join_pages),
+         {:ok, new_image} <- join(new_pages, across: 1) do
+      set_page_headers(new_image, count, div(height(new_image), count))
+    end
   end
 
-  # The image has multiple pages. We need to split the
-  # image, process and reassemble. Then we need to set the
-  # `page-height` of the new image.
+  defp set_page_headers(image, count, page_height) do
+    case mutate(image, &set_page_fields(&1, count, page_height)) do
+      {:ok, updated_image} ->
+        {:ok, updated_image}
 
-  defp map_join_pages(image, fun, pages) do
-    with {:ok, page_height} <- page_height(image, :map_join_pages),
-         {:ok, new_pages} <- reduce_pages(image, pages, page_height, fun),
-         {:ok, new_image} <- join(Enum.reverse(new_pages), across: 1) do
-      new_page_height = Image.height(hd(new_pages))
+      {:error, reason} ->
+        {:error,
+         %Image.Error{
+           reason: :page_height_not_set,
+           operation: :map_join_pages,
+           value: reason,
+           message: "Could not set the page-height header. Reason: #{inspect(reason)}"
+         }}
+    end
+  end
 
-      case mutate(new_image, &VipsMutableImage.set(&1, "page-height", :gint, new_page_height)) do
-        {:ok, updated_image} ->
-          {:ok, updated_image}
+  defp set_page_fields(mutable_image, count, page_height) do
+    with :ok <- VipsMutableImage.set(mutable_image, "n-pages", :gint, count) do
+      VipsMutableImage.set(mutable_image, "page-height", :gint, page_height)
+    end
+  end
 
-        {:error, reason} ->
-          {:error,
-           %Image.Error{
-             reason: :page_height_not_set,
-             operation: :map_join_pages,
-             value: reason,
-             message: "Could not set the page-height header. Reason: #{inspect(reason)}"
-           }}
+  # Sets the page headers without decoding the image, as `mutate/2` would: the
+  # pages of a large PDF may not fit in memory. libvips takes each header from
+  # the first image of an operation that has it, so the image is inserted over
+  # a single pixel that carries them.
+  defp put_page_headers(image, count, page_height) do
+    with {:ok, pixel} <- page_headers_pixel(image, count, page_height) do
+      Operation.insert(pixel, image, 0, 0, expand: true)
+    end
+  end
+
+  defp page_headers_pixel(image, count, page_height) do
+    header = [
+      interpretation: Vimage.interpretation(image),
+      xres: Vimage.xres(image),
+      yres: Vimage.yres(image)
+    ]
+
+    with {:ok, pixel} <- Operation.black(1, 1, bands: bands(image)),
+         {:ok, pixel} <- Operation.cast(pixel, Vimage.format(image)),
+         {:ok, pixel} <- Operation.copy(pixel, header) do
+      mutate(pixel, &set_page_fields(&1, count, page_height))
+    end
+  end
+
+  # How many pages an image holds and the height of each. The "n-pages"
+  # header does not say: it counts the pages of the file, however many of
+  # them were opened. As in libvips, a page height that does not divide the
+  # image means that it is one page.
+  defp page_layout(image, operation) do
+    height = height(image)
+
+    with {:ok, page_height} <- page_height(image, operation) do
+      if page_height < height and rem(height, page_height) == 0 do
+        {:ok, {div(height, page_height), page_height}}
+      else
+        {:ok, {1, height}}
       end
     end
   end
 
   defp page_height(image, operation) do
     case VipsImage.header_value(image, "page-height") do
-      {:ok, page_height} ->
+      {:ok, page_height} when is_integer(page_height) and page_height > 0 ->
         {:ok, page_height}
 
-      {:error, _reason} ->
+      _missing ->
         message =
           "Image does not have a page-height header. " <>
             "Perhaps the image wasn't opened with the `pages: :all` option or " <>
@@ -18408,38 +18492,61 @@ defmodule Image do
     end
   end
 
-  defp reduce_pages(image, pages, page_height, fun) do
-    width = width(image)
-
-    Enum.reduce_while(1..pages, {:ok, []}, &reduce_page(&1, &2, image, width, page_height, fun))
+  # Applies `fun` to each page as an image of its own. The page headers of the
+  # whole image are overridden, since they would split a page that grows: a
+  # page height of 0 is none.
+  defp map_pages(image, {count, page_height}, fun) do
+    with {:ok, pixel} <- page_headers_pixel(image, 1, 0) do
+      1..count
+      |> Enum.reduce_while({:ok, []}, &map_page(&1, &2, image, page_height, pixel, fun))
+      |> reverse_pages()
+    end
   end
 
-  defp reduce_page(n, {:ok, acc}, image, width, page_height, fun) do
+  defp map_page(n, {:ok, pages}, image, page_height, pixel, fun) do
+    top = page_height * (n - 1)
+
     result =
-      with {:ok, page} <-
-             Operation.extract_area(image, 0, page_height * (n - 1), width, page_height) do
+      with {:ok, page} <- Operation.extract_area(image, 0, top, width(image), page_height),
+           {:ok, page} <- Operation.insert(pixel, page, 0, 0, expand: true) do
         fun.(page)
       end
 
     case result do
-      {:ok, new_page} ->
-        {:cont, {:ok, [new_page | acc]}}
-
-      {:error, reason} ->
-        {:halt,
-         {:error,
-          %Image.Error{
-            reason: :page_failed,
-            operation: :map_join_pages,
-            value: {n, reason},
-            message: "Page #{n} returned #{inspect(reason)}"
-          }}}
+      {:ok, new_page} -> {:cont, {:ok, [new_page | pages]}}
+      {:error, reason} -> {:halt, {:error, {:page, n, reason}}}
     end
+  end
+
+  defp reverse_pages({:ok, pages}) do
+    {:ok, Enum.reverse(pages)}
+  end
+
+  defp reverse_pages(error) do
+    error
+  end
+
+  defp page_failure({:error, {:page, n, reason}}, operation) do
+    {:error,
+     %Image.Error{
+       reason: :page_failed,
+       operation: operation,
+       value: {n, reason},
+       message: "Page #{n} returned #{inspect(reason)}"
+     }}
+  end
+
+  defp page_failure(result, _operation) do
+    result
   end
 
   @doc """
   Extract each page of a multi-page image into its
   own image.
+
+  Each is an ordinary image, for which `pages/1` is `1`, and is
+  not decoded until it is used. When only some pages were opened,
+  those are the ones returned.
 
   Not all image types support multi-page images.
 
@@ -18472,31 +18579,10 @@ defmodule Image do
   @spec extract_pages(Vimage.t()) :: {:ok, [Vimage.t()]} | {:error, error()}
 
   def extract_pages(%Vimage{} = image) do
-    width = width(image)
-
-    with {:ok, page_height} <- page_height(image, :extract_pages) do
-      result =
-        Enum.reduce_while(1..pages(image), {:ok, []}, fn n, {:ok, acc} ->
-          case Operation.extract_area(image, 0, page_height * (n - 1), width, page_height) do
-            {:ok, new_page_n} ->
-              {:cont, {:ok, [new_page_n | acc]}}
-
-            {:error, reason} ->
-              {:halt,
-               {:error,
-                %Image.Error{
-                  reason: :page_failed,
-                  operation: :extract_pages,
-                  value: {n, reason},
-                  message: "Page #{n} returned #{inspect(reason)}"
-                }}}
-          end
-        end)
-
-      case result do
-        {:ok, pages} -> {:ok, Enum.reverse(pages)}
-        error -> error
-      end
+    with {:ok, layout} <- page_layout(image, :extract_pages) do
+      image
+      |> map_pages(layout, &{:ok, &1})
+      |> page_failure(:extract_pages)
     end
   end
 
