@@ -4,6 +4,7 @@ defmodule Image.ICCProfileTest do
   import Image.TestSupport
 
   alias Image.ICCProfile
+  alias Image.Pixel
   alias Vix.Vips.Image, as: Vimage
   alias Vix.Vips.Operation
 
@@ -518,21 +519,6 @@ defmodule Image.ICCProfileTest do
       assert Image.get_pixel!(chosen, 0, 0) == @red_in_p3
     end
 
-    test "if_then_else/4 and replace_color/2 write a color as it is" do
-      image = p3(:white)
-      condition = Image.new!(8, 8, color: 0, bands: 1)
-
-      {:ok, chosen} = Image.if_then_else(condition, image, @red)
-      assert Image.get_pixel!(chosen, 0, 0) == @red
-
-      {:ok, replaced} = Image.replace_color(image, color: :white, replace_with: @red)
-      assert Image.get_pixel!(replaced, 0, 0) == @red
-
-      for result <- [chosen, replaced] do
-        assert ICCProfile.embedded(result) == {:ok, p3_profile()}
-      end
-    end
-
     test "Image.Draw.image/5 gives the image the colors of the one drawn on" do
       overlay = Image.new!(4, 4, color: @red)
 
@@ -562,5 +548,129 @@ defmodule Image.ICCProfileTest do
     {:ok, srgb} = ICCProfile.to_srgb(deep)
     assert Image.band_format(srgb) == {:u, 16}
     assert_color(srgb, Enum.map(@red, &(&1 * 257)), 500)
+  end
+
+  describe "a color given as an option" do
+    test "is the same color in an image with a profile, however it is given" do
+      image = p3(:white)
+      {:ok, struct} = Color.new(@red)
+
+      for color <- [@red, "#c83214", struct, "rgb(200 50 20)"] do
+        assert Pixel.to_pixel(image, color) == {:ok, @red_in_p3}
+      end
+
+      {:ok, pixel} = Pixel.to_pixel(image, :firebrick)
+      {:ok, drawn} = Image.Draw.rect(image, 0, 0, 8, 8, color: :firebrick)
+      assert Image.get_pixel!(drawn, 0, 0) == pixel
+      assert_color(Image.to_colorspace!(drawn, :srgb), [178, 34, 34])
+    end
+
+    test "keeps its gamut when it is a Display P3 color" do
+      {:ok, red} = Color.new("color(display-p3 1 0 0)")
+
+      assert Pixel.to_pixel(p3(:white), red) == {:ok, [255, 0, 0]}
+    end
+
+    test "is in the range of a 16-bit image and keeps its alpha" do
+      deep = tagged(Image.to_colorspace!(Image.new!(8, 8, color: :white), :rgb16), p3_profile())
+      {:ok, pixel} = Pixel.to_pixel(deep, "#c83214")
+      assert Enum.map(pixel, &round(&1 / 257)) == @red_in_p3
+      assert Pixel.to_pixel(deep, Enum.map(@red, &(&1 * 257))) == {:ok, pixel}
+
+      alpha = Image.add_alpha!(p3(:white), 255)
+      assert Pixel.to_pixel(alpha, @red) == {:ok, @red_in_p3 ++ [255]}
+      assert Pixel.to_pixel(alpha, @red ++ [100]) == {:ok, @red_in_p3 ++ [100]}
+      assert Pixel.to_pixel(alpha, "#c8321480") == {:ok, @red_in_p3 ++ [128]}
+      assert Pixel.to_pixel(alpha, @red, opacity: 0.5) == {:ok, @red_in_p3 ++ [128]}
+    end
+
+    test "is one value of the profile of a grey image" do
+      # A level of 128 is 0.216 of white, which is 0.465 in a gamma of 2.0.
+      image = tagged(grey(128), grey_profile(2.0))
+
+      for color <- [[128], 128, "#808080", [128, 128, 128]] do
+        assert Pixel.to_pixel(image, color) == {:ok, [118]}
+      end
+
+      {:ok, drawn} = Image.Draw.rect(image, 0, 0, 8, 8, color: 128)
+      assert_color(Image.to_colorspace!(drawn, :srgb), [128, 128, 128])
+    end
+
+    test "is written as it is where the profile is of sRGB, or is missing" do
+      image = Image.new!(8, 8, color: :white)
+      {:ok, srgb} = Operation.profile_load("srgb")
+
+      for image <- [image, tagged(image, srgb)] do
+        assert Pixel.to_pixel(image, @red) == {:ok, @red}
+      end
+    end
+
+    test "is four inks, or three Lab floats, as they are given" do
+      cmyk = Image.to_colorspace!(Image.new!(8, 8, color: @red), :cmyk)
+      assert Pixel.to_pixel(cmyk, [10, 20, 30, 40]) == {:ok, [10, 20, 30, 40]}
+
+      lab = Image.to_colorspace!(p3(:white), :lab)
+      assert Pixel.to_pixel(lab, [50.0, 20.0, 10.0]) == {:ok, [50.0, 20.0, 10.0]}
+    end
+
+    test "is not changed by a profile that cannot be read" do
+      profile = p3_profile()
+
+      for size <- [0, 60, 130, 200, byte_size(profile) - 20] do
+        image = tagged(Image.new!(8, 8, color: :white), binary_part(profile, 0, size))
+        assert {:ok, [_red, _green, _blue]} = Pixel.to_pixel(image, @red)
+      end
+
+      assert {:error, %Image.Error{reason: :invalid_color}} =
+               Pixel.to_pixel(p3(:white), "not a color")
+    end
+
+    test "is the color that each function shows" do
+      image = p3(:white)
+      condition = Image.new!(8, 8, color: 0, bands: 1)
+      transparent = tagged(Image.new!(8, 8, color: [0, 0, 0, 0]), p3_profile())
+
+      results = [
+        Image.if_then_else(condition, image, @red),
+        Image.replace_color(image, color: :white, replace_with: @red),
+        Image.shift_color(image, color: :white, replace_with: @red),
+        Image.flatten(transparent, background: @red),
+        Image.embed(image, 12, 12, background: @red),
+        Image.translate(image, 4, 4, background: @red),
+        Image.tint(image, @red),
+        Image.Draw.rect(image, 0, 0, 4, 4, color: @red),
+        Image.mutate(image, fn mutable ->
+          {:ok, _mutable} = Image.Draw.rect(mutable, 0, 0, 4, 4, color: @red)
+          :ok
+        end)
+      ]
+
+      for {:ok, result} <- results do
+        assert ICCProfile.embedded(result) == {:ok, p3_profile()}
+        assert_color(result, @red_in_p3)
+        assert_color(Image.to_colorspace!(result, :srgb), @red)
+      end
+    end
+
+    test "is found in the image" do
+      {:ok, framed} = Image.embed(p3(:white), 16, 16, background: @red)
+      assert {:ok, trimmed} = Image.trim(framed, background: @red)
+      assert Image.shape(trimmed) == {8, 8, 3}
+
+      {:ok, keyed} = Image.chroma_key(framed, color: @red, threshold: 5)
+      assert [_red, _green, _blue, 0] = Image.get_pixel!(keyed, 0, 0)
+      assert [_red, _green, _blue, 255] = Image.get_pixel!(keyed, 8, 8)
+    end
+
+    test "is converted once by compare/3" do
+      image = p3(:white)
+      {:ok, changed} = Image.Draw.rect(image, 0, 0, 4, 4, color: :black)
+
+      {:ok, _metric, difference} =
+        Image.compare(image, changed, difference_color: @red, difference_boost: 1.0)
+
+      assert ICCProfile.embedded(difference) == {:ok, p3_profile()}
+      assert_color(difference, @red_in_p3 ++ [255])
+    end
   end
 end

@@ -78,11 +78,14 @@ defmodule Image.ShiftColor do
     end
   end
 
+  # The mask comes from the Lab image, so it may have another ICC profile.
   defp select(image, shifted, remaining) do
     with {:ok, mask} <-
            Operation.relational_const(remaining, :VIPS_OPERATION_RELATIONAL_MORE, [0.0]),
-         {:ok, selected} <- Operation.ifthenelse(mask, shifted, image) do
-      Operation.copy(selected, interpretation: Vimage.interpretation(image))
+         {:ok, selected} <- Operation.ifthenelse(mask, shifted, image),
+         {:ok, selected} <-
+           Operation.copy(selected, interpretation: Vimage.interpretation(image)) do
+      ICCProfile.copy(selected, image)
     end
   end
 
@@ -105,10 +108,22 @@ defmodule Image.ShiftColor do
     end
   end
 
+  # In an image that needs its ICC profile, a color is the pixel that shows it.
+  defp resolve(image, color, key) do
+    if by_profile?(image) do
+      case Pixel.to_pixel(image, color) do
+        {:ok, pixel} -> pixel_to_lab(image, pixel)
+        {:error, _reason} -> {:error, invalid_color(key, color)}
+      end
+    else
+      resolve_srgb(image, color, key)
+    end
+  end
+
   # A list that is already a pixel of the image is converted as the image is,
   # so it matches the pixels it was read from. Any other color is converted
   # straight to Lab.
-  defp resolve(image, color, key) when is_list(color) do
+  defp resolve_srgb(image, color, key) when is_list(color) do
     pixel = Enum.take(color, Vimage.bands(image))
 
     if length(color) - length(pixel) <= 1 and Pixel.to_pixel(image, pixel) == {:ok, pixel} do
@@ -120,7 +135,7 @@ defmodule Image.ShiftColor do
     end
   end
 
-  defp resolve(_image, color, key) do
+  defp resolve_srgb(_image, color, key) do
     color_in_lab(color, color, key)
   end
 
@@ -164,17 +179,35 @@ defmodule Image.ShiftColor do
   # libvips does not convert a one band scRGB image, so its band is used for all
   # three.
   defp to_lab(image) do
-    if one_band_scrgb?(image) do
-      with {:ok, joined} <- Operation.bandjoin([image, image, image]) do
-        Operation.colourspace(joined, :VIPS_INTERPRETATION_LAB)
-      end
-    else
-      Operation.colourspace(image, :VIPS_INTERPRETATION_LAB)
+    cond do
+      one_band_scrgb?(image) ->
+        with {:ok, joined} <- Operation.bandjoin([image, image, image]) do
+          Operation.colourspace(joined, :VIPS_INTERPRETATION_LAB)
+        end
+
+      by_profile?(image) ->
+        ICCProfile.convert(image, :VIPS_INTERPRETATION_LAB)
+
+      true ->
+        Operation.colourspace(image, :VIPS_INTERPRETATION_LAB)
     end
   end
 
+  # libvips converts CMYK by the profile of the image, but takes RGB and grey
+  # to be sRGB.
+  defp by_profile?(image) do
+    Image.colorspace(image) != :cmyk and ICCProfile.required?(image)
+  end
+
   defp from_lab(lab, image) do
-    with {:ok, converted} <- from_lab(lab, image, Image.colorspace(image)) do
+    converted =
+      if by_profile?(image) do
+        ICCProfile.export(lab, ICCProfile.required(image), depth(image))
+      else
+        from_lab(lab, image, Image.colorspace(image))
+      end
+
+    with {:ok, converted} <- converted do
       round_to_format(converted, Vimage.format(image))
     end
   end

@@ -9,7 +9,7 @@ defmodule Image.Pixel do
   operating on. This module owns that conversion so that callers can
   pass user-friendly inputs (atoms, hex strings, `Color.*` structs,
   numeric lists) without worrying about whether the target image is
-  sRGB, Lab, scRGB, CMYK, or 16-bit.
+  sRGB, Lab, scRGB, CMYK, or 16-bit, or which ICC profile it has.
 
   ## Opacity, alpha and color
 
@@ -45,6 +45,7 @@ defmodule Image.Pixel do
 
   alias Vix.Vips.Image, as: Vimage
   alias Vix.Vips.MutableImage
+  alias Image.ICCProfile
   alias Image.Vips.Operation
 
   @typedoc """
@@ -206,6 +207,16 @@ defmodule Image.Pixel do
   * `:scrgb` is linear light: mid grey `"#808080"` encodes as `0.216`,
     not `0.502`.
 
+  * The numbers are in the ICC profile of the image when it needs one
+    to be shown in the right colors, see `Image.ICCProfile.required?/1`.
+    A color outside the gamut of the profile is clipped to it, whatever
+    the `:intent`.
+
+  * A list of numbers is an sRGB color, in the range of the image. One
+    that has a number for each band of an image in another color space,
+    such as four inks for CMYK or three floats for Lab, is already a
+    pixel of that image and is returned as it is.
+
   * The output band count matches `Vix.Vips.Image.bands/1` exactly.
     Alpha is appended when the image has an alpha band, and stripped
     when it does not.
@@ -245,8 +256,125 @@ defmodule Image.Pixel do
         ) :: {:ok, [number()]} | {:error, Image.Error.t()}
   def to_pixel(image, color, options \\ []) do
     image
-    |> pixel_for(color, options)
+    |> pixel_in_profile(color, options)
     |> Image.Error.put_operation(:to_pixel)
+  end
+
+  # The values above are those of sRGB. An image that needs its ICC profile to
+  # be shown in the right colors has other values for the same color.
+  defp pixel_in_profile(image, color, options) do
+    with {:ok, pixel} <- pixel_for(image, color, options),
+         {:ok, color_bands} <- color_bands(image) do
+      profile = profile_for(image, color, color_bands)
+
+      if is_nil(profile) do
+        {:ok, pixel}
+      else
+        {:ok, put_in_profile(pixel, image, color, profile, color_bands)}
+      end
+    end
+  end
+
+  # A color is left as it is where the profile cannot be used to convert it.
+  defp put_in_profile(pixel, image, color, profile, color_bands) do
+    case values_in_profile(image, color, profile, color_bands) do
+      {:ok, values} -> values ++ Enum.drop(pixel, color_bands)
+      {:error, _reason} -> pixel
+    end
+  end
+
+  defp values_in_profile(image, color, profile, color_bands) do
+    with {:ok, color} <- resolve(srgb_color(image, color, color_bands)) do
+      ICCProfile.encode(profile, color, depth(image))
+    end
+  end
+
+  defp color_bands(%Vimage{} = image) do
+    {:ok, count_color_bands(Vimage.bands(image), Vimage.has_alpha?(image))}
+  end
+
+  defp color_bands(%MutableImage{} = image) do
+    with {:ok, {_width, _height, bands}} <- MutableImage.shape(image),
+         {:ok, has_alpha} <- MutableImage.has_alpha?(image) do
+      {:ok, count_color_bands(bands, has_alpha)}
+    end
+  end
+
+  defp count_color_bands(bands, true) do
+    bands - 1
+  end
+
+  defp count_color_bands(bands, false) do
+    bands
+  end
+
+  # A list of inks, one for each band of a CMYK image, is not an sRGB color.
+  defp profile_for(%Vimage{} = image, color, _color_bands) do
+    if Image.colorspace(image) == :cmyk and encoded_for?(image, color) do
+      nil
+    else
+      ICCProfile.required(image)
+    end
+  end
+
+  defp profile_for(%MutableImage{} = image, _color, color_bands) do
+    ICCProfile.required(image, color_bands)
+  end
+
+  # A list that fits the bands of an image holds numbers in the range of the
+  # image, and every other color is one that `Color.new/2` takes.
+  defp srgb_color(image, color, color_bands) do
+    if encoded_for?(image, color) do
+      color
+      |> Enum.take(color_bands)
+      |> Enum.map(&(&1 / max_value(image)))
+      |> unit_color()
+    else
+      color
+    end
+  end
+
+  defp unit_color([grey]) do
+    grey
+  end
+
+  defp unit_color(rgb) do
+    rgb
+  end
+
+  defp max_value(image) do
+    if depth(image) == 16 do
+      65_535
+    else
+      255
+    end
+  end
+
+  defp depth(%Vimage{} = image) do
+    if Image.colorspace(image) in [:rgb16, :grey16] do
+      16
+    else
+      8
+    end
+  end
+
+  defp depth(%MutableImage{}) do
+    8
+  end
+
+  defp encoded_for?(%Vimage{} = image, color) when is_list(color) do
+    interpretation = Image.colorspace(image)
+    {bands, _has_alpha} = pixel_layout(image, interpretation)
+    length(color) == bands and pre_encoded?(color, interpretation)
+  end
+
+  defp encoded_for?(%MutableImage{} = image, color) when is_list(color) do
+    match?({:ok, {_w, _h, bands}} when bands == length(color), MutableImage.shape(image)) and
+      pre_encoded?(color, :srgb)
+  end
+
+  defp encoded_for?(_image, _color) do
+    false
   end
 
   # If the input is already a list of numbers whose length matches the
@@ -258,10 +386,7 @@ defmodule Image.Pixel do
   # etc).
   defp pixel_for(%Vimage{} = image, color, options)
        when is_list(color) and color != [] do
-    interpretation = Image.colorspace(image)
-    {bands, _has_alpha} = pixel_layout(image, interpretation)
-
-    if length(color) == bands and pre_encoded?(color, interpretation) do
+    if encoded_for?(image, color) do
       case fetch_opacity(options) do
         nil -> {:ok, color}
         opacity -> put_alpha(color, image, opacity)
@@ -277,12 +402,10 @@ defmodule Image.Pixel do
 
   defp pixel_for(%MutableImage{} = image, color, _options)
        when is_list(color) and color != [] do
-    with {:ok, {_w, _h, bands}} <- MutableImage.shape(image) do
-      if length(color) == bands and pre_encoded?(color, :srgb) do
-        {:ok, color}
-      else
-        do_to_pixel_mutable(image, color, [])
-      end
+    if encoded_for?(image, color) do
+      {:ok, color}
+    else
+      do_to_pixel_mutable(image, color, [])
     end
   end
 

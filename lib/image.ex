@@ -14756,18 +14756,24 @@ defmodule Image do
     end
   end
 
-  # The colour is resolved to sRGB, so it is three channels in 0..255
-  # (and an alpha, which is ignored) whatever the source image's colour
-  # space. Each output channel is the source luminance scaled by the
-  # corresponding tint channel: out_r = luma * r/255, etc. One libvips
-  # `recomb` pass replaces a `to_colorspace(:bw) → bandjoin → linear`
-  # chain that would produce a 3-band image with a stale B&W
-  # interpretation flag.
+  # The colour is three channels in 0..255 (and an alpha, which is
+  # ignored) in the ICC profile of the image, or else in sRGB. Each
+  # output channel is the source luminance scaled by the corresponding
+  # tint channel: out_r = luma * r/255, etc. One libvips `recomb` pass
+  # replaces a `to_colorspace(:bw) → bandjoin → linear` chain that would
+  # produce a 3-band image with a stale B&W interpretation flag.
   defp tint_srgb(srgb, color) do
-    with {:ok, [r, g, b | _]} <-
-           Image.Error.put_operation(Image.Pixel.to_srgb(color), :tint),
+    with {:ok, [r, g, b | _]} <- Image.Error.put_operation(tint_color(srgb, color), :tint),
          {:ok, matrix} <- VipsImage.new_matrix_from_array(3, 3, tint_matrix(r, g, b)) do
       Operation.recomb(srgb, matrix)
+    end
+  end
+
+  defp tint_color(%Vimage{} = srgb, color) do
+    if bands(srgb) == 3 do
+      Image.Pixel.to_pixel(srgb, color)
+    else
+      Image.Pixel.to_srgb(color)
     end
   end
 
@@ -17862,6 +17868,8 @@ defmodule Image do
            Operation.copy(color_difference,
              interpretation: Vix.Vips.Image.interpretation(image)
            ),
+         # The colour is in the profile of the image already.
+         {:ok, color_difference} <- ICCProfile.copy(color_difference, image),
          {:ok, alpha_difference} <- add_alpha(color_difference, mask),
          {:ok, saturated} <- saturation(image, options.saturation),
          {:ok, brightened} <- brightness(saturated, options.brightness),

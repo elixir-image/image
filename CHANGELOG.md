@@ -34,6 +34,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.remove_metadata/2`, `Image.minimize_metadata/2` and the `:strip_metadata` and `:minimize_file_size` options keep an ICC profile that is not sRGB, without which the colors were wrong. A GIF, which holds no profile, is written in sRGB.
 
+* A color given as an option, such as `color: :red` or `background: [200, 50, 20]`, is converted to the ICC profile of the image, so it is the same color on a Display P3 photo as in sRGB. A list of numbers is an sRGB color.
+
 * `Image.saturation/2` and `Image.modulate/2` with a saturation of `0.0` give a grey whose channels are equal. They could differ by 1, or by 7 in a 16-bit image.
 
 * `Image.remove_metadata/2` with no fields, and `Image.minimize_metadata/2`, keep the frames and timing of an animation, the orientation and an UltraHDR gain map. An animation became one tall image.

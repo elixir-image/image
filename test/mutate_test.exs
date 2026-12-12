@@ -31,9 +31,10 @@ defmodule Image.MutateTest do
       {:ok, pixels} = Vimage.write_to_binary(image)
 
       assert {:ok, drawn} =
-               Image.mutate(image, &Image.Draw.rect(&1, 0, 0, 10, 10, color: :blue))
+               Image.mutate(image, &Image.Draw.rect(&1, 0, 0, 10, 10, color: :black))
 
-      assert Image.get_pixel!(drawn, 5, 5) == [0, 0, 255]
+      assert Image.get_pixel!(drawn, 5, 5) == [0, 0, 0]
+      refute Image.get_pixel!(image, 5, 5) == [0, 0, 0]
       assert {:ok, ^pixels} = Vimage.write_to_binary(image)
     end
 

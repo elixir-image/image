@@ -16,8 +16,23 @@ defmodule Image.ICCProfile do
   and puts the one of sRGB in its place, which the result does not need.
 
   Functions that put one image into another, such as `Image.compose/3`,
-  use `match/3` to give the second the colors of the first. A color given
-  as an option is written as it is, in the values of the image.
+  use `match/3` to give the second the colors of the first.
+
+  ## Colors given as options
+
+  A color given as an option, such as `color: :red`, is the same color in
+  every image. A name, a hex string and a list of numbers are sRGB colors,
+  and a `Color` struct is in its own color space. Each is converted to the
+  profile of the image, so `[200, 50, 20]` is written to a Display P3 image
+  as `[184, 63, 36]`. See `Image.Pixel.to_pixel/3`.
+
+  The numbers that `Image.get_pixel/3` and `Image.average/1` return are the
+  values of the image, not an sRGB color. To use them as a color option,
+  convert the image to sRGB first with `Image.to_colorspace/2`.
+
+  A CMYK profile, and one that converts by a table, is not used for a
+  single color. The color is then written with the values it would have
+  without the profile, which is an approximation.
 
   ## What "built-in" means
 
@@ -58,6 +73,7 @@ defmodule Image.ICCProfile do
   alias Image.Vips.MutableImage, as: VipsMutableImage
   alias Image.Vips.Operation
   alias Vix.Vips.Image, as: Vimage
+  alias Vix.Vips.MutableImage
 
   @inbuilt [:none, :srgb, :cmyk, :p3]
 
@@ -356,12 +372,35 @@ defmodule Image.ICCProfile do
     not is_nil(required(image))
   end
 
+  @doc false
   # The profile an image needs, or nil.
-  defp required(image) do
+  @spec required(Vimage.t()) :: binary() | nil
+  def required(%Vimage{} = image) do
     case embedded(image) do
       {:ok, profile} -> if_required(profile, space(profile), image)
       {:error, _no_profile} -> nil
     end
+  end
+
+  @doc false
+  # The same for a mutable image, whose interpretation is not known. One of
+  # three color bands is taken to be RGB and one of a single band to be grey.
+  @spec required(MutableImage.t(), pos_integer()) :: binary() | nil
+  def required(%MutableImage{} = image, color_bands) do
+    case VipsMutableImage.get(image, @field) do
+      {:ok, profile} when is_binary(profile) -> if_fits(profile, space(profile), color_bands)
+      _no_profile -> nil
+    end
+  end
+
+  defp if_fits(profile, space, color_bands) when {space, color_bands} in [rgb: 3, grey: 1] do
+    if changes_colors?(profile, space) do
+      profile
+    end
+  end
+
+  defp if_fits(_profile, _space, _color_bands) do
+    nil
   end
 
   defp embedded_or_nil(image) do
@@ -545,7 +584,10 @@ defmodule Image.ICCProfile do
     end
   end
 
-  defp export(image, profile, depth) do
+  @doc false
+  # Converts an image to a profile, at 8 or 16 bits.
+  @spec export(Vimage.t(), binary(), 8 | 16) :: {:ok, Vimage.t()} | {:error, Image.error()}
+  def export(%Vimage{} = image, profile, depth) do
     with {:ok, xyz} <- to_xyz(image),
          {:ok, tagged} <- put(xyz, profile) do
       tagged
@@ -556,6 +598,27 @@ defmodule Image.ICCProfile do
       )
       |> GainMap.drop()
     end
+  end
+
+  @doc false
+  # The values in a profile, at 8 or 16 bits, of a color that `Color.new/1`
+  # takes. The color library reads no profile of CMYK, nor one that converts by
+  # a table.
+  @spec encode(binary(), Color.input(), 8 | 16) ::
+          {:ok, [non_neg_integer()]} | {:error, Exception.t()}
+  def encode(profile, color, depth) do
+    with {:ok, parsed} <- Color.ICC.Profile.parse(profile),
+         {:ok, values} <- Color.ICC.Profile.from_color(parsed, color) do
+      {:ok, Enum.map(values, &round(&1 * max_value(depth)))}
+    end
+  end
+
+  defp max_value(8) do
+    255
+  end
+
+  defp max_value(16) do
+    65_535
   end
 
   @doc false
