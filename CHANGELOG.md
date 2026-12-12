@@ -14,6 +14,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.compose/3` takes `linear: true` to blend in linear light instead of by encoded values, for one overlay or a list. The default is unchanged.
 
+* `Image.shift_color/2` moves the pixels near `:color` to `:replace_with` and keeps their shading, where `Image.replace_color/2` paints one flat color. `:threshold` sets how near, in Lab units.
+
 * `Image.stream/2` returns `{:ok, stream}`, or an error for invalid options instead of raising like `Image.stream!/2`.
 
 * `Image.Supervisor` supervises the task each `from_req_stream` request runs in. The `:image` application starts it; a host using `runtime: false` lists it in its own tree.

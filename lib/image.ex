@@ -38,6 +38,7 @@ defmodule Image do
   alias Image.Options.{Resize, Thumbnail, Compose, Open, ChromaKey}
   alias Image.Math
   alias Image.Draw
+  alias Image.ShiftColor
 
   @typedoc """
   THe structure of an image returned from `Kino.Input.read/1`
@@ -8148,6 +8149,9 @@ defmodule Image do
   @doc """
   Replace one color in an image with another.
 
+  Every pixel that matches becomes the same flat color. See
+  `shift_color/2` to keep the shading of what is recolored.
+
   ### Arguments
 
   * `image` is any `t:Vix.Vips.Image.t/0`.
@@ -8338,6 +8342,121 @@ defmodule Image do
   def replace_color!(%Vimage{} = image, options \\ []) do
     case replace_color(image, options) do
       {:ok, image} -> image
+      {:error, reason} -> raise Image.Error, reason
+    end
+  end
+
+  @doc """
+  Shifts one color in an image to another, keeping its shading.
+
+  Every pixel near `:color` is moved by the difference between
+  `:color` and `:replace_with`, so the light and dark parts of
+  a surface stay light and dark in the new color. See
+  `replace_color/2` to paint one flat color instead.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * `:color` is the color to shift, any `t:Image.Pixel.t/0`. It
+    is required. `dominant_color/2` finds a prominent color of
+    an image.
+
+  * `:replace_with` is the color that `:color` becomes, any
+    `t:Image.Pixel.t/0`. It is required.
+
+  * `:threshold` is how far from `:color` a pixel can be and
+    still change, a number in `0..1000`. It is a distance in the
+    `a` and `b` of Lab, not the 8-bit levels of
+    `replace_color/2`. `0` changes nothing. The default is `50`.
+
+  ### Notes
+
+  * Only the `a` and `b` of Lab decide whether a pixel matches, so
+    every shade of `:color` does. A pixel moves less the further
+    it is from `:color`, and not at all from `:threshold` on. The
+    pixels that do not match are returned unchanged.
+
+  * Every pixel of a grey image matches, because grey has the same
+    `a` and `b` at any lightness. They all move by the difference
+    in lightness, and the image stays grey. Convert it to `:srgb`
+    first to give it a color.
+
+  * A list of numbers is a pixel of the image if it can be one. In
+    a 16-bit image `[200, 40, 40]` is almost black, where
+    `"#c82828"` is the same red in every image.
+
+  * The alpha band, the colorspace and the band format do not
+    change. The opacity of a color is ignored, and `:none`,
+    `:transparent` and `:opaque` are not colors here.
+
+  ### Returns
+
+  * `{:ok, shifted_image}`, or
+
+  * `{:error, reason}`.
+
+  ### Example
+
+      iex> image = Image.new!(10, 10, color: [200, 40, 40])
+      iex> {:ok, shifted} = Image.shift_color(image, color: [200, 40, 40], replace_with: [40, 80, 200])
+      iex> Image.get_pixel(shifted, 5, 5)
+      {:ok, [40, 80, 200]}
+
+  """
+  @doc since: "1.1.0", subject: "Color"
+
+  @spec shift_color(image :: Vimage.t(), options :: Options.ShiftColor.shift_color_options()) ::
+          {:ok, Vimage.t()} | {:error, error()}
+
+  def shift_color(%Vimage{} = image, options) do
+    with {:ok, options} <- Options.ShiftColor.validate_options(options) do
+      image
+      |> ShiftColor.shift(options)
+      |> Image.Error.put_operation(:shift_color)
+    end
+  end
+
+  def shift_color(image, _options) do
+    invalid_argument(:shift_color, "image", image, "an image")
+  end
+
+  @doc """
+  Shifts one color in an image to another, keeping its shading,
+  or raises an exception.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `options` is a keyword list of options. See `shift_color/2`.
+
+  ### Returns
+
+  * `shifted_image`, or
+
+  * raises an exception.
+
+  ### Example
+
+      iex> image = Image.new!(10, 10, color: [200, 40, 40])
+      iex> shifted = Image.shift_color!(image, color: [200, 40, 40], replace_with: [40, 80, 200])
+      iex> Image.get_pixel!(shifted, 5, 5)
+      [40, 80, 200]
+
+  """
+  @doc since: "1.1.0", subject: "Color"
+
+  @spec shift_color!(image :: Vimage.t(), options :: Options.ShiftColor.shift_color_options()) ::
+          Vimage.t() | no_return()
+
+  def shift_color!(image, options) do
+    case shift_color(image, options) do
+      {:ok, shifted} -> shifted
       {:error, reason} -> raise Image.Error, reason
     end
   end
