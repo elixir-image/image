@@ -183,4 +183,11 @@ defmodule Image.OpenTest do
       assert %Vimage{} = Image.from_svg!(svg)
     end
   end
+
+  describe "Image.open/2 from an invalid source" do
+    test "returns :invalid_argument" do
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :open}} = Image.open(nil)
+      assert {:error, %Image.Error{reason: :invalid_argument}} = Image.open(%{})
+    end
+  end
 end

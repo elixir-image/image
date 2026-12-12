@@ -97,4 +97,12 @@ defmodule Image.Dhash.Test do
                Image.hamming_distance(image, image, 0)
     end
   end
+
+  describe "an image whose pixels cannot be read" do
+    test "dhash/2 returns an error" do
+      broken = broken_image()
+
+      assert {:error, %Image.Error{}} = Image.dhash(broken)
+    end
+  end
 end

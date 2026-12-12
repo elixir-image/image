@@ -295,4 +295,11 @@ defmodule Image.IptcTest do
   defp resources(_rest) do
     []
   end
+
+  describe "Image.Iptc.remove_datasets/2 with invalid names" do
+    test "returns :invalid_argument" do
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :remove_datasets}} =
+               Image.Iptc.remove_datasets("", nil)
+    end
+  end
 end

@@ -306,4 +306,25 @@ defmodule Image.ShapeTest do
       assert {:error, _reason} = Image.Options.Shape.validate_polygon_options(height: -1)
     end
   end
+
+  describe "invalid sizes" do
+    test "an invalid size returns :invalid_argument" do
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :rect}} =
+               Image.Shape.rect(:a, 10)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :rect}} =
+               Image.Shape.rect("10\" onload=\"x", 10)
+
+      assert {:error, %Image.Error{operation: :circle}} = Image.Shape.circle(-1)
+      assert {:error, %Image.Error{operation: :ellipse}} = Image.Shape.ellipse(5, 0)
+      assert {:error, %Image.Error{operation: :line}} = Image.Shape.line(0, 0, -1, 5)
+      assert {:error, %Image.Error{operation: :star}} = Image.Shape.star(2)
+      assert {:error, %Image.Error{operation: :polygon}} = Image.Shape.polygon(2)
+    end
+
+    test "the bang variants raise an Image.Error" do
+      assert_raise Image.Error, fn -> Image.Shape.circle!(-1) end
+      assert_raise Image.Error, fn -> Image.Shape.line!(0, 0, -1, 5) end
+    end
+  end
 end

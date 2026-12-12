@@ -555,4 +555,27 @@ defmodule Image.DrawTest do
       assert %Vix.Vips.Image{} = Draw.flood!(rgb_image(), 0, 0)
     end
   end
+
+  describe "invalid positions and sizes" do
+    test "an invalid position or size returns :invalid_argument" do
+      image = Image.new!(20, 20, color: :red)
+      mask = Image.to_colorspace!(Image.new!(2, 2, color: 255), :bw)
+
+      assert {:error, %Image.Error{operation: :point}} = Image.Draw.point(image, -1, 1)
+      assert {:error, %Image.Error{operation: :rect}} = Image.Draw.rect(image, 1, 1, -5, 2)
+      assert {:error, %Image.Error{operation: :circle}} = Image.Draw.circle(image, :a, 1, 1)
+      assert {:error, %Image.Error{operation: :line}} = Image.Draw.line(image, 1, 1, 1.5, 2)
+      assert {:error, %Image.Error{operation: :image}} = Image.Draw.image(image, image, -1, 0)
+      assert {:error, %Image.Error{operation: :flood}} = Image.Draw.flood(image, -1, 0)
+      assert {:error, %Image.Error{operation: :mask}} = Image.Draw.mask(image, mask, -1, 0)
+      assert {:error, %Image.Error{operation: :smudge}} = Image.Draw.smudge(image, 0, 0, 0, 5)
+    end
+
+    test "a position outside the range libvips accepts" do
+      image = Image.new!(20, 20, color: :red)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :draw_rect}} =
+               Image.Draw.point(image, 2_000_000_000_000, 1)
+    end
+  end
 end

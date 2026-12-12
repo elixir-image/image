@@ -753,4 +753,42 @@ defmodule Image.MathTest do
       end
     end
   end
+
+  describe "invalid arguments" do
+    test "top_n/2 with more pixels than libvips accepts" do
+      image = Image.new!(20, 20, color: :red)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :max}} =
+               Image.Math.top_n(image, 10_000_000)
+    end
+
+    test "add/2 with a list holding a non-number" do
+      image = Image.new!(20, 20, color: :red)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :linear}} =
+               Image.Math.add(image, [:a])
+    end
+
+    test "divide/2 by zero returns an error" do
+      image = Image.new!(20, 20, color: :red)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :divide}} =
+               Image.Math.divide(image, 0)
+
+      assert {:error, %Image.Error{reason: :invalid_argument}} =
+               Image.Math.divide(image, [1, 0.0, 1])
+
+      assert {:error, %Image.Error{reason: :invalid_argument}} = Image.Math.divide(6, 0)
+    end
+
+    test "divide/2 and subtract/2 with a list holding a non-number" do
+      image = Image.new!(20, 20, color: :red)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :divide}} =
+               Image.Math.divide(image, [1, "x", 1])
+
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :subtract}} =
+               Image.Math.subtract(image, [1, "x", 1])
+    end
+  end
 end

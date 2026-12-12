@@ -56,5 +56,24 @@ if Code.ensure_loaded?(Nx) do
 
       assert_images_equal image, image2
     end
+
+    describe "Image.to_nx/2 options" do
+      test "an unknown option or backend returns :invalid_option" do
+        image = Image.new!(20, 20, color: :red)
+
+        assert {:error, %Image.Error{reason: :invalid_option, value: {:foo, 1}}} =
+                 Image.to_nx(image, foo: 1)
+
+        assert {:error, %Image.Error{reason: :invalid_option, value: {:backend, :nope}}} =
+                 Image.to_nx(image, backend: :nope)
+      end
+
+      test "a valid backend is accepted" do
+        image = Image.new!(20, 20, color: :red)
+
+        assert {:ok, %Nx.Tensor{}} = Image.to_nx(image, backend: Nx.BinaryBackend)
+        assert {:ok, %Nx.Tensor{}} = Image.to_nx(image, backend: {Nx.BinaryBackend, []})
+      end
+    end
   end
 end

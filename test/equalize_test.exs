@@ -81,4 +81,12 @@ defmodule Image.Equalize.Test do
       end
     end
   end
+
+  describe "an image whose pixels cannot be read" do
+    test "equalize/2 with :luminance returns an error" do
+      broken = broken_image()
+
+      assert {:error, %Image.Error{}} = Image.equalize(broken, :luminance)
+    end
+  end
 end

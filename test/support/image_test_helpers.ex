@@ -77,6 +77,16 @@ defmodule Image.TestSupport do
     Path.join(@images_path, name)
   end
 
+  # A JPEG with a readable header but only half its data: it opens, and
+  # fails when its pixels are read.
+  def broken_image(options \\ []) do
+    whole = File.read!(image_path("Hong-Kong-2015-07-1998.jpg"))
+
+    whole
+    |> binary_part(0, div(byte_size(whole), 2))
+    |> Image.from_binary!(options)
+  end
+
   # The distinct colors of a small image with their pixel counts,
   # most frequent first. Walks every pixel in Elixir, so it is only for
   # the few-pixel images the tests build.

@@ -242,4 +242,13 @@ defmodule Image.Embed.Test do
       end
     end
   end
+
+  describe "embed/4 with an invalid canvas size" do
+    test "returns :invalid_argument" do
+      image = Image.new!(20, 20, color: :red)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :embed, value: {:x, 30}}} =
+               Image.embed(image, :x, 30)
+    end
+  end
 end

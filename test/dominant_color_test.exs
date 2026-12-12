@@ -1,6 +1,8 @@
 defmodule Image.DominantColorTest do
   use ExUnit.Case, async: true
 
+  import Image.TestSupport
+
   describe "dominant_color/2 with the histogram method" do
     test "reports black for an opaque black image with an alpha band" do
       # Regression: the black-bin correction subtracted the transparent-pixel
@@ -53,6 +55,17 @@ defmodule Image.DominantColorTest do
 
       assert [_red, _green, blue] = Image.dominant_color!(image)
       assert blue > 200
+    end
+  end
+
+  describe "an image whose pixels cannot be read" do
+    test "dominant_color/2 returns an error" do
+      broken = broken_image()
+      broken_alpha = Image.add_alpha!(broken, :opaque)
+
+      assert {:error, %Image.Error{}} = Image.dominant_color(broken)
+      assert {:error, %Image.Error{}} = Image.dominant_color(broken_alpha)
+      assert {:error, %Image.Error{}} = Image.dominant_color(broken_alpha, method: :imagequant)
     end
   end
 end

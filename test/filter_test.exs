@@ -15,4 +15,16 @@ defmodule Image.Filter.Test do
     # {:ok, _image} = Image.write(reduced_noise, validate_path)
     assert_images_equal(reduced_noise, validate_path)
   end
+
+  describe "reduce_noise/2 with an invalid window size" do
+    test "returns :invalid_argument" do
+      image = Image.new!(20, 20, color: :red)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, value: -1}} =
+               Image.reduce_noise(image, -1)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, value: {1}}} =
+               Image.reduce_noise(image, {1})
+    end
+  end
 end

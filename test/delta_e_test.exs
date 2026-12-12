@@ -1,6 +1,8 @@
 defmodule Image.DeltaETest do
   use ExUnit.Case, async: true
 
+  import Image.TestSupport
+
   describe "Image.delta_e/3" do
     test "identical colors have zero difference in all versions" do
       for version <- [:de00, :de76, :decmc] do
@@ -54,6 +56,15 @@ defmodule Image.DeltaETest do
       assert_raise Image.Error, fn ->
         Image.delta_e!([0, 0, 0], [255, 255, 255], :de99)
       end
+    end
+  end
+
+  describe "an image whose pixels cannot be read" do
+    test "delta_e/3 returns an error" do
+      broken = broken_image()
+
+      assert {:error, %Image.Error{}} = Image.delta_e(broken, :red)
+      assert {:error, %Image.Error{}} = Image.delta_e(:red, broken)
     end
   end
 end

@@ -17,4 +17,26 @@ defmodule Image.MutateTest do
       assert Image.get_pixel!(mutated, 15, 15) == [255, 255, 255]
     end
   end
+
+  describe "the result of the mutate/2 callback" do
+    test "mutate/2 with a callback that returns something unexpected" do
+      image = Image.new!(20, 20, color: :red)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :mutate, value: :nope}} =
+               Image.mutate(image, fn _mutable -> :nope end)
+    end
+
+    test "mutate/2 returns any {:ok, term} from the callback" do
+      image = Image.new!(20, 20, color: :red)
+
+      assert {:ok, {%Vimage{}, 5}} = Image.mutate(image, fn _mutable -> {:ok, 5} end)
+    end
+
+    test "mutate/2 with an image that cannot be read into memory returns an error" do
+      image = Image.TestSupport.broken_image(fail_on: :truncated)
+
+      assert {:error, %Image.Error{operation: :copy_memory}} =
+               Image.mutate(image, fn _mutable -> :ok end)
+    end
+  end
 end

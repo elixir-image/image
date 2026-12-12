@@ -39,4 +39,10 @@ defmodule Image.SharpenTest do
       end
     end
   end
+
+  describe "sharpen/2 with something that is not an image" do
+    test "returns :invalid_argument" do
+      assert {:error, %Image.Error{reason: :invalid_argument}} = Image.sharpen(:not_an_image)
+    end
+  end
 end

@@ -42,4 +42,17 @@ defmodule Image.GetPixelTest do
       end
     end
   end
+
+  describe "get_pixel/3 outside the image" do
+    test "returns :invalid_argument, and the bang variant raises" do
+      image = Image.new!(20, 20, color: :red)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, operation: :getpoint}} =
+               Image.get_pixel(image, -1, 2)
+
+      assert_raise Image.Error, ~r/Invalid argument to getpoint/, fn ->
+        Image.get_pixel!(image, -1, 2)
+      end
+    end
+  end
 end

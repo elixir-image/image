@@ -111,4 +111,17 @@ defmodule Image.ComposeTest do
       end
     end
   end
+
+  describe "compose/3 with an invalid offset" do
+    test "returns :invalid_option" do
+      image = Image.new!(20, 20, color: :red)
+
+      assert {:error,
+              %Image.Error{reason: :invalid_option, operation: :compose, value: {:x, :nope}}} =
+               Image.compose(image, image, x: :nope)
+
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:y, "x"}}} =
+               Image.compose(image, image, y: "x")
+    end
+  end
 end

@@ -787,7 +787,16 @@ defmodule Image.TextTest do
 
   describe "Image.Text invalid text and options" do
     test "text that is not a string or safe markup returns :invalid_argument" do
-      for text <- [nil, {1, 2}, {:a, :b, :c}, {:safe, 7}, {:safe, {1}}, {:safe, ["ok", 9_999_999]}] do
+      for text <- [
+            nil,
+            %{},
+            ["a", %{}],
+            {1, 2},
+            {:a, :b, :c},
+            {:safe, 7},
+            {:safe, {1}},
+            {:safe, ["ok", 9_999_999]}
+          ] do
         assert {:error, %Image.Error{reason: :invalid_argument, value: ^text}} =
                  Image.Text.text(text)
 
