@@ -38,6 +38,10 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.blur/2` and `Image.sharpen/2` weight color by opacity in an image with an alpha band, so the color hidden by transparent pixels no longer shows at an edge. Transparent images come out different from 1.0.0, also from `Image.enhance/2`.
 
+* `Image.enhance/2`, and `Image.blur/2`, `Image.sharpen/2` and `Image.unsharp_mask/2` of an image with an alpha band, compute their result into memory. A few of them in a row could stop the VM.
+
+* `Image.enhance/2` takes an image that can be read only once, such as an `Image.thumbnail/3` of a path, which failed when it was saved.
+
 * `Image.if_then_else/4` and `Image.replace_color/2` encode a color for the image it goes into. A 16-bit image got black instead of the color, and the result of a `:scrgb`, `:lab`, `:hsv` or `:cmyk` image was marked `:srgb`.
 
 * A color on a greyscale image keeps its grey value, so `200` draws `200`, not `206`, and `replace_color/2`, `trim/2` and `chroma_key/2` match it. `Image.Pixel.to_pixel/3` gives the grey that `Image.to_colorspace/2` does.

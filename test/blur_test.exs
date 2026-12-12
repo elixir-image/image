@@ -85,6 +85,23 @@ defmodule Image.BlurTest do
       end
     end
 
+    # The operations of 30 calls stop the VM when they are all pending.
+    test "can be repeated" do
+      image = Image.rounded!(Image.new!(64, 64, color: [200, 50, 90]))
+      blurred = Enum.reduce(1..30, image, fn _index, image -> Image.blur!(image) end)
+
+      assert {:ok, _png} = Image.write(blurred, :memory, suffix: ".png")
+    end
+
+    test "leaves an image that can be read only once to be used again" do
+      thumbnail = Image.thumbnail!(image_path("cat.png"), 300)
+      blurred = Image.blur!(thumbnail)
+
+      composed = Image.compose!(blurred, thumbnail)
+
+      assert {:ok, _png} = Image.write(composed, :memory, suffix: ".png")
+    end
+
     test "keeps the shape, format and color space" do
       for colorspace <- [:srgb, :bw, :rgb16, :scrgb, :lab],
           precision <- [:integer, :float] do

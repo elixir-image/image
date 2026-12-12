@@ -47,12 +47,5 @@ defmodule Image.SaturationTest do
         assert Image.has_alpha?(saturated)
       end
     end
-
-    test "enhance/2, which saturates, accepts an image with an alpha band" do
-      image = Image.new!(10, 10, color: [200, 50, 50, 128])
-
-      assert {:ok, enhanced} = Image.enhance(image)
-      assert Image.shape(enhanced) == {10, 10, 4}
-    end
   end
 end

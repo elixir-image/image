@@ -133,6 +133,23 @@ defmodule Image.UnsharpMaskTest do
       end
     end
 
+    # The operations of 30 calls stop the VM when they are all pending.
+    test "can be repeated on an image with an alpha band" do
+      image = Image.rounded!(Image.new!(64, 64, color: [200, 50, 90]))
+      sharpened = Enum.reduce(1..30, image, fn _index, image -> Image.unsharp_mask!(image) end)
+
+      assert {:ok, _png} = Image.write(sharpened, :memory, suffix: ".png")
+    end
+
+    test "leaves an image that can be read only once to be used again" do
+      thumbnail = Image.thumbnail!(image_path("cat.png"), 300)
+      sharpened = Image.unsharp_mask!(thumbnail)
+
+      composed = Image.compose!(sharpened, thumbnail)
+
+      assert {:ok, _png} = Image.write(composed, :memory, suffix: ".png")
+    end
+
     test "leaves an opaque alpha band opaque and the colors as without one" do
       photo = Image.open!(image_path("Kip_small.jpg"), access: :random)
       opaque = Image.add_alpha!(photo, :opaque)

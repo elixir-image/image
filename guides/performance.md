@@ -80,9 +80,7 @@ imagequant: [{224, 213, 207}, {187, 154, 121}, {136, 151, 178}, {106, 98, 93}, {
 
 ## Pipeline depth
 
-`Image` functions build a libvips pipeline that is evaluated lazily, when pixels are finally needed. Evaluation walks that pipeline recursively, one stack frame or more per node, on a thread whose stack is fixed when the VM starts. A long enough chain of pending operations exhausts that stack and the whole VM dies — not an Elixir exception, a `SIGBUS` or `SIGSEGV` with no stack trace.
-
-This is a limitation of evaluating a deep pipeline inside the BEAM rather than a defect in `Image`, `vix` or libvips. The same chain in `pyvips` survives, because a Python main thread has a far larger stack than the threads libvips is evaluated on here.
+`Image` functions build a libvips pipeline that is evaluated lazily, when pixels are finally needed. libvips walks that pipeline recursively, also when it is freed, on a thread whose stack is fixed when the VM starts. A long enough chain of pending operations exhausts that stack and the whole VM dies — not an Elixir exception, a `SIGBUS` or `SIGSEGV` with no stack trace.
 
 Almost no pipeline gets near it. It shows up in code that accumulates operations in a loop — compositing hundreds of tiles onto a canvas is the usual example:
 
@@ -97,7 +95,7 @@ end)
 
 ```elixir
 tiles
-|> Enum.chunk_every(32)
+|> Enum.chunk_every(10)
 |> Enum.reduce(canvas, fn chunk, canvas ->
   chunk
   |> Enum.reduce(canvas, fn {tile, x, y}, acc -> Image.compose!(acc, tile, x: x, y: y) end)
@@ -107,44 +105,42 @@ end)
 
 ### What the limit measures as
 
-Chaining `composite2` operations over a 256x256 canvas, five runs per data point, on an M-series Mac with the bundled libvips:
+Each run builds the chain and saves it as a PNG ten times, each time in a new process, as a web application does. The image is 256x256, with five runs per row on an M-series Mac and on Linux, with the bundled libvips:
 
-| Pending operations | Runs that crashed |
-|---|---|
-| 100 | 0 of 5 |
-| 150 | 0 of 5 |
-| 200 | 4 of 5 |
-| 400 and above | 5 of 5 |
+| Operation | Pending | Crashed on macOS | Crashed on Linux |
+|---|---|---|---|
+| `Image.brightness/2` | 10 | 0 of 5 | 0 of 5 |
+| `Image.brightness/2` | 20 | 5 of 5 | 5 of 5 |
+| `Image.resize/3` | 10 | 0 of 5 | 0 of 5 |
+| `Image.resize/3` | 25 | 0 of 5 | 1 of 5 |
+| `Image.resize/3` | 50 | 5 of 5 | 5 of 5 |
+| `Image.compose/3` | 50 | 0 of 5 | 0 of 5 |
+| `Image.compose/3` | 75 | 3 of 5 | 5 of 5 |
+| `Image.invert/1` | 50 | 0 of 5 | 0 of 5 |
+| `Image.invert/1` | 100 | 3 of 5 | 5 of 5 |
 
-Flattening a 1600-operation chain at intervals, again five runs each:
+The limit depends on the function because one call can be many libvips operations. It is also partly chance, so a chain that survives once may not the next time. A chain of 400 composites that was computed every 8, 16, 25 or 50 of them never crashed.
 
-| Flattened every | Runs that crashed |
-|---|---|
-| 32 | 0 of 5 |
-| 40 | 0 of 5 |
-| 48 | 0 of 5 |
-| 64 | 5 of 5 |
-
-Two things to take from the second table. Flattening works, and the interval matters more than the depth numbers in the first table suggest — a chain of 64 is well inside the depth that survives on its own, yet flattening every 64 across 1600 operations failed every time. Repeated evaluation is harder on the stack than a single evaluation of the same depth, and the reason is not fully characterised.
-
-The limit is also probabilistic rather than a clean cliff: 200 operations crashed four times in five, not five. Expect the exact numbers to differ with the platform, the libvips build, the operations in the chain and the image size.
+`Image.enhance/2` computes its own result, and so do `Image.blur/2`, `Image.sharpen/2` and `Image.unsharp_mask/2` for an image with an alpha band, because two to six of those in a row were enough to crash.
 
 ### Recommendation
 
-* **Flatten every 25 to 50 pending operations** with `Image.copy_memory/1` in any loop that accumulates them. That is comfortably inside what measured safe and leaves room for platform variation.
+* **Compute every 10 pending operations** with `Image.copy_memory/1` in any loop that accumulates them.
 
-* **Do not flatten a pipeline that is consumed once.** Materialising an image is the one thing that defeats libvips' streaming, and it costs the full memory of the image. This is for accumulating loops, not for ordinary pipelines.
+* **Compute after each blur or sharpening of a transparent image that can be read only once.** Such an image comes from `Image.thumbnail/3` of a path or from `access: :sequential`, and the functions above leave it pending so that it can still be used again.
+
+* **Do not compute a short pipeline that is consumed once.** Materialising an image is the one thing that defeats libvips' streaming, and it costs the full memory of the image.
 
 * **Treat a crash with no stack trace in image-heavy code as this first.** A `SIGBUS` or `SIGSEGV` that moves around between runs, in code that composites or chains many operations, is this rather than a corrupted image.
 
 ### Tuning the BEAM
 
-Of the Erlang stack options, only `+sssdcpu`, the dirty CPU scheduler stack size in kilowords, makes a measurable difference — `vix` runs libvips operations on dirty CPU schedulers:
+The Erlang option that helps is `+sssdio`, the stack size in kilowords of the dirty IO schedulers, on which images are saved and freed:
 
 ```bash
-ERL_FLAGS="+sssdcpu 4096" mix run my_script.exs
+ERL_FLAGS="+sssdio 1024" mix run my_script.exs
 ```
 
-At 200 pending operations that took the failure rate from four runs in five to zero in five. `+sssdio` and `+sss` made no difference, and neither did `VIPS_CONCURRENCY`.
+With it, no run crashed on either system at 200 composites, 40 changes of brightness or 50 resizes. `+sssdcpu`, for the dirty CPU schedulers, made no difference.
 
-It is not a substitute for flattening. Raising it further did not rescue a chain of 400 or more even at `+sssdcpu 16384`, which suggests that past some depth the recursion is happening on libvips' own worker threads, whose stacks the BEAM does not control. Use it to widen the margin, not to avoid flattening.
+It is not a substitute for computing the result, as a long enough chain exhausts any stack. Use it to widen the margin.

@@ -4122,6 +4122,14 @@ defmodule Image do
     faster and within about one level in 255. The default is
     `:integer`.
 
+  ### Notes
+
+  * The result for an image with an alpha band is computed into
+    memory, because many such effects in a row would otherwise stop
+    the VM. One that can be read only once, such as a `thumbnail/3`
+    of a path, is not computed. See the
+    [Performance](performance.md#pipeline-depth) guide.
+
   ### Returns
 
   * `{:ok, blurred_image}`, or
@@ -4159,9 +4167,37 @@ defmodule Image do
     with {:ok, premultiplied} <- Operation.premultiply(image),
          {:ok, premultiplied} <- blurred_format(premultiplied, format, options),
          {:ok, blurred} <- do_blur(premultiplied, options),
-         {:ok, unpremultiplied} <- Operation.unpremultiply(blurred) do
-      round_to_format(unpremultiplied, format)
+         {:ok, unpremultiplied} <- Operation.unpremultiply(blurred),
+         {:ok, rounded} <- round_to_format(unpremultiplied, format) do
+      compute_if_repeatable(rounded)
     end
+  end
+
+  # Weighing by opacity takes so many libvips operations that a few effects in
+  # a row exhaust the stack of the thread that frees them, which stops the VM.
+  # Computing the result here ends the chain. An image that can be read only
+  # once is left alone, or the caller could not use it again.
+  defp compute_if_repeatable(image) do
+    if read_once?(image) do
+      {:ok, image}
+    else
+      copy_memory(image)
+    end
+  end
+
+  # An image that can be read more than once.
+  defp repeatable(image) do
+    if read_once?(image) do
+      copy_memory(image)
+    else
+      {:ok, image}
+    end
+  end
+
+  # libvips marks an image opened for sequential access, as `thumbnail/3` opens
+  # a path, and everything made from it.
+  defp read_once?(image) do
+    match?({:ok, 1}, VipsImage.header_value(image, "vips-sequential"))
   end
 
   # Premultiplying gives a float image. libvips blurs one with an integer
@@ -4420,6 +4456,14 @@ defmodule Image do
     pixels/mm). These figures refer to the image raster, not the half-tone
     resolution. The default is `1.0`.
 
+  ### Notes
+
+  * The result for an image with an alpha band is computed into
+    memory, because many such effects in a row would otherwise stop
+    the VM. One that can be read only once, such as a `thumbnail/3`
+    of a path, is not computed. See the
+    [Performance](performance.md#pipeline-depth) guide.
+
   ### Returns
 
   * `{:ok, sharpened_image}`, or
@@ -4469,8 +4513,9 @@ defmodule Image do
     with {:ok, premultiplied} <- Operation.premultiply(image),
          {:ok, premultiplied} <- round_to_format(premultiplied, format),
          {:ok, sharpened} <- do_sharpen(premultiplied, options),
-         {:ok, unpremultiplied} <- Operation.unpremultiply(sharpened) do
-      round_to_format(unpremultiplied, format)
+         {:ok, unpremultiplied} <- Operation.unpremultiply(sharpened),
+         {:ok, rounded} <- round_to_format(unpremultiplied, format) do
+      compute_if_repeatable(rounded)
     end
   end
 
@@ -4656,6 +4701,14 @@ defmodule Image do
     colors, or `:keep` to leave it as it is. The default is
     `:sharpen`.
 
+  ### Notes
+
+  * The result for an image with an alpha band is computed into
+    memory, because many such effects in a row would otherwise stop
+    the VM. One that can be read only once, such as a `thumbnail/3`
+    of a path, is not computed. See the
+    [Performance](performance.md#pipeline-depth) guide.
+
   ### Returns
 
   * `{:ok, sharpened_image}`, or
@@ -4696,8 +4749,9 @@ defmodule Image do
   defp unsharp_mask_by_opacity(image, options) do
     with {:ok, premultiplied} <- Operation.premultiply(image),
          {:ok, sharpened} <- unsharp_mask_premultiplied(premultiplied, options),
-         {:ok, unpremultiplied} <- Operation.unpremultiply(sharpened) do
-      round_to_format(unpremultiplied, Vimage.format(image))
+         {:ok, unpremultiplied} <- Operation.unpremultiply(sharpened),
+         {:ok, rounded} <- round_to_format(unpremultiplied, Vimage.format(image)) do
+      compute_if_repeatable(rounded)
     end
   end
 
@@ -13838,6 +13892,16 @@ defmodule Image do
     the final sharpen. Default `0.5`. Pass `0.0` to skip the
     sharpen step.
 
+  ### Notes
+
+  * The result is computed into memory, because a few enhancements
+    in a row would otherwise stop the VM. See the
+    [Performance](performance.md#pipeline-depth) guide.
+
+  * An image that can be read only once, such as a `thumbnail/3` of
+    a path, cannot be used again after it is enhanced. Give it to
+    `copy_memory/1` first to use it again.
+
   ### Returns
 
   * `{:ok, enhanced_image}`, or
@@ -13859,10 +13923,11 @@ defmodule Image do
     saturation_mult = Keyword.get(options, :saturation, 1.1)
     sharpen_sigma = Keyword.get(options, :sharpen_sigma, 0.5)
 
-    with {:ok, equalised} <- equalize(image, :luminance),
+    with {:ok, image} <- repeatable(image),
+         {:ok, equalised} <- equalize(image, :luminance),
          {:ok, saturated} <- maybe_saturation(equalised, saturation_mult),
-         {:ok, _final} = success <- maybe_sharpen(saturated, sharpen_sigma) do
-      success
+         {:ok, final} <- maybe_sharpen(saturated, sharpen_sigma) do
+      copy_memory(final)
     end
   end
 

@@ -71,6 +71,23 @@ defmodule Image.SharpenTest do
       assert largest_difference(sharpened, cat) > 0
     end
 
+    # The operations of 30 calls stop the VM when they are all pending.
+    test "can be repeated" do
+      image = Image.rounded!(Image.new!(64, 64, color: [200, 50, 90]))
+      sharpened = Enum.reduce(1..30, image, fn _index, image -> Image.sharpen!(image) end)
+
+      assert {:ok, _png} = Image.write(sharpened, :memory, suffix: ".png")
+    end
+
+    test "leaves an image that can be read only once to be used again" do
+      thumbnail = Image.thumbnail!(image_path("cat.png"), 300)
+      sharpened = Image.sharpen!(thumbnail)
+
+      composed = Image.compose!(sharpened, thumbnail)
+
+      assert {:ok, _png} = Image.write(composed, :memory, suffix: ".png")
+    end
+
     test "leaves the pixels of an opaque image as without an alpha band" do
       photo = Image.open!(image_path("Kip_small.jpg"), access: :random)
 
