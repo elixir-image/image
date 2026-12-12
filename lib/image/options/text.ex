@@ -108,6 +108,25 @@ defmodule Image.Options.Text do
   @spec validate_options(options :: t()) ::
           {:ok, map()} | {:error, Image.error()}
   def validate_options(options) do
+    if Keyword.keyword?(options) do
+      validate_keyword_options(options)
+    else
+      {:error, not_keyword_list(options)}
+    end
+  end
+
+  @doc false
+  @spec not_keyword_list(term()) :: Image.Error.t()
+  def not_keyword_list(options) do
+    %Image.Error{
+      reason: :invalid_argument,
+      operation: :text,
+      value: options,
+      message: "Expected options to be a keyword list. Found #{inspect(options, limit: 4)}"
+    }
+  end
+
+  defp validate_keyword_options(options) do
     options =
       default_options()
       |> merge(options)

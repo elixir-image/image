@@ -249,10 +249,10 @@ defmodule Image.Shape do
     intended to be composed into a base image and the
     polygon will be scaled to fit.
 
-  * Colors may be any valid
-    [CSS color name](https://www.w3.org/wiki/CSS/Properties/color/keywords) or
-    a six hexadecimal digit string prefixed with `#`. For example
-    `#FF00FF` for the color "Fuchsia".
+  * Colors may be any `t:Image.Pixel.t/0`: a CSS color name, a hex
+    string such as `"#FF00FF"` or `"#FF00FF80"`, a CSS color function,
+    a list of numbers or a `Color` struct. An alpha in the color is
+    kept.
 
   ### Returns
 
@@ -420,10 +420,10 @@ defmodule Image.Shape do
     intended to be composed into a base image and the
     polygon will be scaled to fit.
 
-  * Colors may be any valid
-    [CSS color name](https://www.w3.org/wiki/CSS/Properties/color/keywords) or
-    a six hexadecimal digit string prefixed with `#`. For example
-    `#FF00FF` for the color "Fuchsia".
+  * Colors may be any `t:Image.Pixel.t/0`: a CSS color name, a hex
+    string such as `"#FF00FF"` or `"#FF00FF80"`, a CSS color function,
+    a list of numbers or a `Color` struct. An alpha in the color is
+    kept.
 
   ### Returns
 

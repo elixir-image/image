@@ -730,7 +730,7 @@ defmodule Image.TextCoverageTest do
 
   describe "Image.Text invalid text and options" do
     test "text that is not a string or safe markup returns :invalid_argument" do
-      for text <- [{1, 2}, {:a, :b, :c}, {:safe, 7}, {:safe, {1}}, {:safe, ["ok", 9_999_999]}] do
+      for text <- [nil, {1, 2}, {:a, :b, :c}, {:safe, 7}, {:safe, {1}}, {:safe, ["ok", 9_999_999]}] do
         assert {:error, %Image.Error{reason: :invalid_argument, value: ^text}} =
                  Image.Text.text(text)
 
@@ -742,9 +742,14 @@ defmodule Image.TextCoverageTest do
     end
 
     test "options that are not a keyword list or a validated map return :invalid_argument" do
-      for options <- [:nope, %{}, %{font: "Helvetica"}] do
-        assert {:error, %Image.Error{reason: :invalid_argument, value: ^options}} =
+      for options <- [:nope, [1, 2], %{}, %{font: "Helvetica"}] do
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^options} = error} =
                  Image.Text.text("Hi", options)
+
+        assert error.message =~ "Expected options to be a keyword list"
+
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^options}} =
+                 Image.Options.Text.validate_options(options)
 
         assert {:error, %Image.Error{reason: :invalid_argument, value: ^options}} =
                  Image.Text.simple_text("Hi", options)

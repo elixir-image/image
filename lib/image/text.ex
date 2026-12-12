@@ -243,10 +243,10 @@ defmodule Image.Text do
 
   ### Notes
 
-  * Colors may be any valid
-    [CSS color name](https://www.w3.org/wiki/CSS/Properties/color/keywords) or
-    a six hexadecimal digit string prefixed with `#`. For example
-    `#FF00FF` for the color "Fuchsia".
+  * Colors may be any `t:Image.Pixel.t/0`: a CSS color name, a hex
+    string such as `"#FF00FF"` or `"#FF00FF80"`, a CSS color function,
+    a list of numbers or a `Color` struct. An alpha in the color is
+    kept.
 
   * The options `:font_weight` and `:letter_spacing` are implemented by
     wrapping the text in a [Pango markup](https://docs.gtk.org/Pango/pango_markup.html) `span`
@@ -455,10 +455,10 @@ defmodule Image.Text do
 
   ### Notes
 
-  * Colors may be any valid
-    [CSS color name](https://www.w3.org/wiki/CSS/Properties/color/keywords) or
-    a six hexadecimal digit string prefixed with `#`. For example
-    `#FF00FF` for the color "Fuchsia".
+  * Colors may be any `t:Image.Pixel.t/0`: a CSS color name, a hex
+    string such as `"#FF00FF"` or `"#FF00FF80"`, a CSS color function,
+    a list of numbers or a `Color` struct. An alpha in the color is
+    kept.
 
   * The options `:font_weight` and `:letter_spacing` are implemented by
     wrapping the text in a [Pango markup](https://docs.gtk.org/Pango/pango_markup.html) `span`
@@ -561,7 +561,7 @@ defmodule Image.Text do
   end
 
   def text_with_fit(_string, options) do
-    {:error, invalid_options(options, :text)}
+    {:error, Options.Text.not_keyword_list(options)}
   end
 
   @doc """
@@ -693,10 +693,10 @@ defmodule Image.Text do
 
   ### Notes
 
-  * Colors may be any valid
-    [CSS color name](https://www.w3.org/wiki/CSS/Properties/color/keywords) or
-    a six hexadecimal digit string prefixed with `#`. For example
-    `#FF00FF` for the color "Fuchsia".
+  * Colors may be any `t:Image.Pixel.t/0`: a CSS color name, a hex
+    string such as `"#FF00FF"` or `"#FF00FF80"`, a CSS color function,
+    a list of numbers or a `Color` struct. An alpha in the color is
+    kept.
 
   ### Examples
 
@@ -841,10 +841,10 @@ defmodule Image.Text do
     general purpose text layout function and is suitable mostly
     for overlaying text for emphasis over another image.
 
-  * Colors may be any valid
-    [CSS color name](https://www.w3.org/wiki/CSS/Properties/color/keywords) or
-    a six hexadecimal digit string prefixed with `#`. For example
-    `#FF00FF` for the color "Fuchsia".
+  * Colors may be any `t:Image.Pixel.t/0`: a CSS color name, a hex
+    string such as `"#FF00FF"` or `"#FF00FF80"`, a CSS color function,
+    a list of numbers or a `Color` struct. An alpha in the color is
+    kept.
 
   ### Example
 
@@ -892,10 +892,10 @@ defmodule Image.Text do
 
   ### Notes
 
-  * Colors may be any valid
-    [CSS color name](https://www.w3.org/wiki/CSS/Properties/color/keywords) or
-    a six hexadecimal digit string prefixed with `#`. For example
-    `#FF00FF` for the color "Fuchsia".
+  * Colors may be any `t:Image.Pixel.t/0`: a CSS color name, a hex
+    string such as `"#FF00FF"` or `"#FF00FF80"`, a CSS color function,
+    a list of numbers or a `Color` struct. An alpha in the color is
+    kept.
 
   ### Example
 
@@ -963,10 +963,10 @@ defmodule Image.Text do
 
   ### Notes
 
-  * Colors may be any valid
-    [CSS color name](https://www.w3.org/wiki/CSS/Properties/color/keywords) or
-    a six hexadecimal digit string prefixed with `#`. For example
-    `#FF00FF` for the color "Fuchsia".
+  * Colors may be any `t:Image.Pixel.t/0`: a CSS color name, a hex
+    string such as `"#FF00FF"` or `"#FF00FF80"`, a CSS color function,
+    a list of numbers or a `Color` struct. An alpha in the color is
+    kept.
 
   ### Example
 
@@ -1026,10 +1026,10 @@ defmodule Image.Text do
 
   ### Notes
 
-  * Colors may be any valid
-    [CSS color name](https://www.w3.org/wiki/CSS/Properties/color/keywords) or
-    a six hexadecimal digit string prefixed with `#`. For example
-    `#FF00FF` for the color "Fuchsia".
+  * Colors may be any `t:Image.Pixel.t/0`: a CSS color name, a hex
+    string such as `"#FF00FF"` or `"#FF00FF80"`, a CSS color function,
+    a list of numbers or a `Color` struct. An alpha in the color is
+    kept.
 
   ### Example
 
@@ -1146,10 +1146,10 @@ defmodule Image.Text do
 
   ### Notes
 
-  * Colors may be any valid
-    [CSS color name](https://www.w3.org/wiki/CSS/Properties/color/keywords) or
-    a six hexadecimal digit string prefixed with `#`. For example
-    `#FF00FF` for the color "Fuchsia".
+  * Colors may be any `t:Image.Pixel.t/0`: a CSS color name, a hex
+    string such as `"#FF00FF"` or `"#FF00FF80"`, a CSS color function,
+    a list of numbers or a `Color` struct. An alpha in the color is
+    kept.
 
   ### Example
 
@@ -1208,10 +1208,10 @@ defmodule Image.Text do
 
   ### Notes
 
-  * Colors may be any valid
-    [CSS color name](https://www.w3.org/wiki/CSS/Properties/color/keywords) or
-    a six hexadecimal digit string prefixed with `#`. For example
-    `#FF00FF` for the color "Fuchsia".
+  * Colors may be any `t:Image.Pixel.t/0`: a CSS color name, a hex
+    string such as `"#FF00FF"` or `"#FF00FF80"`, a CSS color function,
+    a list of numbers or a `Color` struct. An alpha in the color is
+    kept.
 
   ### Example
 
@@ -1286,10 +1286,10 @@ defmodule Image.Text do
 
   ### Notes
 
-  * Colors may be any valid
-    [CSS color name](https://www.w3.org/wiki/CSS/Properties/color/keywords) or
-    a six hexadecimal digit string prefixed with `#`. For example
-    `#FF00FF` for the color "Fuchsia".
+  * Colors may be any `t:Image.Pixel.t/0`: a CSS color name, a hex
+    string such as `"#FF00FF"` or `"#FF00FF80"`, a CSS color function,
+    a list of numbers or a `Color` struct. An alpha in the color is
+    kept.
 
   ### Example
 
@@ -1940,7 +1940,7 @@ defmodule Image.Text do
     end
   end
 
-  defp escape_html_text(string) when is_list(string) or is_tuple(string) do
+  defp escape_html_text(string) when is_nil(string) or is_list(string) or is_tuple(string) do
     invalid_text(string)
   end
 
