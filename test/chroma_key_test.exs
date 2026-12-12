@@ -1,12 +1,26 @@
 defmodule Image.ChromaKey.Test do
   use ExUnit.Case, async: true
+
   import Image.TestSupport
+
   alias Vix.Vips.Image, as: Vimage
 
   setup do
     Temp.track!()
     dir = Temp.mkdir!()
     {:ok, %{dir: dir}}
+  end
+
+  # A green base with a red square composed at (15, 15) gives a
+  # scene with a known chroma (green) background and a known
+  # foreground color for chroma and replacement tests.
+  defp scene do
+    base = Image.new!(40, 40, color: :green)
+    foreground = Image.new!(10, 10, color: :red)
+
+    base
+    |> Image.compose!(foreground, x: 15, y: 15)
+    |> Image.flatten!()
   end
 
   test "Chroma Key an image", %{dir: dir} do
@@ -123,6 +137,90 @@ defmodule Image.ChromaKey.Test do
       # Only the pixel inside the range is masked out. The mask keeps (255)
       # everything outside it.
       assert Enum.map(0..2, &Image.get_pixel!(mask, &1, 0)) == [[255], [0], [255]]
+    end
+  end
+
+  describe "Image.chroma_color/1, chroma_mask/2 and chroma_key/2" do
+    test "chroma_color/1 samples the top left of the image" do
+      assert Image.chroma_color(scene()) == {:ok, [0, 128, 0]}
+    end
+
+    test "chroma_color!/1 returns the color unwrapped" do
+      assert Image.chroma_color!(scene()) == [0, 128, 0]
+    end
+
+    test "chroma_color!/1 raises when chroma_color/1 errors" do
+      # JPEG with a readable header, but truncated so opening it
+      # succeeds, but reading pixels fails
+      whole = File.read!(image_path("Hong-Kong-2015-07-1998.jpg"))
+      image = Image.from_binary!(binary_part(whole, 0, div(byte_size(whole), 2)))
+
+      assert_raise Image.Error, fn -> Image.chroma_color!(image) end
+    end
+
+    test "chroma_mask/2 with the default :auto color masks the background" do
+      assert {:ok, mask} = Image.chroma_mask(scene())
+
+      assert Image.bands(mask) == 1
+      assert Image.get_pixel!(mask, 0, 0) == [0]
+      assert Image.get_pixel!(mask, 20, 20) == [255]
+    end
+
+    test "chroma_mask/2 with an explicit color and threshold" do
+      assert {:ok, mask} = Image.chroma_mask(scene(), color: :green, threshold: 20)
+
+      assert Image.get_pixel!(mask, 0, 0) == [0]
+      assert Image.get_pixel!(mask, 20, 20) == [255]
+    end
+
+    test "chroma_mask/2 with a color range" do
+      assert {:ok, mask} =
+               Image.chroma_mask(scene(),
+                 greater_than: [0, 100, 0],
+                 less_than: [50, 255, 50]
+               )
+
+      assert Image.bands(mask) == 1
+      assert Image.get_pixel!(mask, 20, 20) == [255]
+    end
+
+    test "chroma_mask/2 returns an error for an invalid threshold" do
+      assert {:error, %Image.Error{reason: :invalid_option}} =
+               Image.chroma_mask(scene(), threshold: -5)
+    end
+
+    test "chroma_mask!/2 raises for an invalid option" do
+      assert_raise Image.Error, fn ->
+        Image.chroma_mask!(scene(), color: :bogus_color)
+      end
+    end
+
+    test "chroma_key/2 adds an alpha band masking the chroma color" do
+      assert {:ok, keyed} = Image.chroma_key(scene(), color: :green, threshold: 20)
+
+      assert Image.bands(keyed) == 4
+      assert Image.get_pixel!(keyed, 0, 0) == [0, 128, 0, 0]
+      assert Image.get_pixel!(keyed, 20, 20) == [255, 0, 0, 255]
+    end
+
+    test "chroma_key/2 returns an error for an invalid option" do
+      assert {:error, %Image.Error{reason: :invalid_option}} =
+               Image.chroma_key(scene(), color: :bogus_color)
+    end
+
+    test "chroma_key!/2 returns an image" do
+      assert %Vimage{} = Image.chroma_key!(scene())
+    end
+
+    test "chroma_key!/2 raises for an invalid option" do
+      assert_raise Image.Error, fn ->
+        Image.chroma_key!(scene(), threshold: -1)
+      end
+    end
+
+    test "chroma_mask!/2 with default options" do
+      image = Image.open!(image_path("chroma_key/greenscreen.jpg"))
+      assert %Vimage{} = Image.chroma_mask!(image)
     end
   end
 end

@@ -1,6 +1,8 @@
 defmodule Image.Rotate.Test do
   use ExUnit.Case, async: true
 
+  import Image.TestSupport
+
   alias Vix.Vips.Image, as: Vimage
 
   # A black canvas with a single white pixel drawn at (x, y). Gives us a
@@ -111,6 +113,116 @@ defmodule Image.Rotate.Test do
 
       {width, height, 4} = Image.shape(result)
       assert Image.get_pixel!(result, div(width, 2), div(height, 2)) == [255, 0, 0, 255]
+    end
+  end
+
+  describe "rotate/3 and rotate!/3" do
+    test "discrete rotation by 90 degrees swaps dimensions" do
+      image = Image.new!(20, 40, color: :white)
+
+      assert {:ok, rotated} = Image.rotate(image, 90)
+      assert Image.width(rotated) == 40
+      assert Image.height(rotated) == 20
+    end
+
+    test "rotation by 180 degrees preserves dimensions" do
+      image = Image.new!(20, 40, color: :white)
+
+      assert {:ok, rotated} = Image.rotate(image, 180)
+      assert Image.width(rotated) == 20
+      assert Image.height(rotated) == 40
+    end
+
+    test "arbitrary angle rotation enlarges the canvas" do
+      image = Image.new!(20, 20, color: :white)
+
+      assert {:ok, rotated} = Image.rotate(image, 45)
+      assert Image.width(rotated) > 20
+      assert Image.height(rotated) > 20
+    end
+
+    test "rotation with a background color" do
+      image = Image.new!(20, 20, color: :white)
+
+      assert {:ok, rotated} = Image.rotate(image, 45, background: :red)
+      assert Image.get_pixel!(rotated, 0, 0) == [255, 0, 0]
+    end
+
+    test "returns an error for an invalid option" do
+      image = Image.new!(20, 20, color: :white)
+
+      assert {:error, %Image.Error{}} = Image.rotate(image, 45, interpolate: :invalid)
+    end
+
+    test "rotate!/3 returns an image" do
+      image = Image.new!(20, 40, color: :white)
+
+      rotated = Image.rotate!(image, 90)
+      assert Image.width(rotated) == 40
+    end
+
+    test "rotate!/3 raises for an invalid option" do
+      image = Image.new!(20, 20, color: :white)
+
+      assert_raise Image.Error, fn ->
+        Image.rotate!(image, 45, interpolate: :invalid)
+      end
+    end
+  end
+
+  describe "autorotate/1 and autorotate!/1" do
+    test "autorotates an image with EXIF orientation" do
+      image = Image.open!(image_path("Kip_small_rotated.jpg"), access: :random)
+
+      assert {:ok, {rotated, flags}} = Image.autorotate(image)
+      assert %Vimage{} = rotated
+      assert flags[:angle] in [0, 90, 180, 270]
+      assert is_boolean(flags[:flip])
+    end
+
+    test "autorotate!/1 returns an image" do
+      image = Image.open!(image_path("Kip_small_rotated.jpg"), access: :random)
+
+      assert %Vimage{} = Image.autorotate!(image)
+    end
+  end
+
+  describe "set_orientation/2 and set_orientation!/2" do
+    setup do
+      %{
+        hk: Image.open!(image_path("Hong-Kong-2015-07-1998.jpg"))
+      }
+    end
+
+    test "writes the EXIF orientation header", %{hk: image} do
+      {:ok, with_o} = Image.set_orientation(image, 6)
+      assert Vix.Vips.Image.header_value(with_o, "orientation") == {:ok, 6}
+    end
+
+    test "leaves pixels untouched", %{hk: image} do
+      orig = Image.get_pixel!(image, 100, 100)
+      {:ok, with_o} = Image.set_orientation(image, 8)
+      assert Image.get_pixel!(with_o, 100, 100) == orig
+    end
+
+    test "returns an error for out-of-range orientations", %{hk: image} do
+      assert {:error, %Image.Error{reason: :invalid_argument, value: 0}} =
+               Image.set_orientation(image, 0)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, value: 9}} =
+               Image.set_orientation(image, 9)
+    end
+
+    test "returns an error for an orientation of the wrong type", %{hk: image} do
+      for orientation <- [nil, "", :"", :bad, [1], %{}] do
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^orientation}} =
+                 Image.set_orientation(image, orientation),
+               "#{inspect(orientation)} was not rejected"
+      end
+    end
+
+    test "set_orientation!/2 raises Image.Error, not FunctionClauseError", %{hk: image} do
+      assert_raise Image.Error, fn -> Image.set_orientation!(image, 0) end
     end
   end
 end

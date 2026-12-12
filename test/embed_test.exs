@@ -1,5 +1,6 @@
 defmodule Image.Embed.Test do
   use ExUnit.Case, async: true
+
   import Image.TestSupport
 
   test "Image.embed/4 with the default background gives a transparent border on an alpha image" do
@@ -190,6 +191,55 @@ defmodule Image.Embed.Test do
     test "invalid offsets return errors" do
       assert {:error, %Image.Error{}} =
                Image.embed(Image.new!(20, 20, color: [10, 20, 30]), 40, 40, x: :bogus)
+    end
+  end
+
+  describe "embed/4 and embed!/4" do
+    test "embeds an image centered in a larger canvas" do
+      image = Image.new!(20, 20, color: :white)
+
+      assert {:ok, embedded} = Image.embed(image, 40, 40)
+      assert Image.shape(embedded) == {40, 40, 3}
+      # Default background is black
+      assert Image.get_pixel!(embedded, 0, 0) == [0, 0, 0]
+      # Original image is centered
+      assert Image.get_pixel!(embedded, 20, 20) == [255, 255, 255]
+    end
+
+    test "embeds with x and y offsets" do
+      image = Image.new!(20, 20, color: :white)
+
+      assert {:ok, embedded} = Image.embed(image, 40, 40, x: 0, y: 0)
+      assert Image.get_pixel!(embedded, 0, 0) == [255, 255, 255]
+      assert Image.get_pixel!(embedded, 30, 30) == [0, 0, 0]
+    end
+
+    test "embeds with a background color" do
+      image = Image.new!(20, 20, color: :white)
+
+      assert {:ok, embedded} = Image.embed(image, 40, 40, background: :red)
+      assert Image.get_pixel!(embedded, 0, 0) == [255, 0, 0]
+    end
+
+    test "returns an error for an invalid option" do
+      image = Image.new!(20, 20, color: :white)
+
+      assert {:error, %Image.Error{}} = Image.embed(image, 40, 40, x: :invalid_position)
+    end
+
+    test "embed!/4 returns an image" do
+      image = Image.new!(20, 20, color: :white)
+
+      embedded = Image.embed!(image, 40, 40)
+      assert Image.shape(embedded) == {40, 40, 3}
+    end
+
+    test "embed!/4 raises for an invalid option" do
+      image = Image.new!(20, 20, color: :white)
+
+      assert_raise Image.Error, fn ->
+        Image.embed!(image, 40, 40, x: :invalid_position)
+      end
     end
   end
 end

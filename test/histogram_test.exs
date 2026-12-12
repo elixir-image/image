@@ -42,4 +42,23 @@ defmodule Image.HistogramTest do
       assert_raise Image.Error, fn -> Image.Histogram.as_image!(image, width: -1) end
     end
   end
+
+  describe "Image.histogram/1" do
+    test "returns a 256x1 histogram with the same bands as the image" do
+      image = Image.new!(3, 3, color: [0, 128, 0])
+
+      assert {:ok, histogram} = Image.histogram(image)
+      assert Image.shape(histogram) == {256, 1, 3}
+    end
+
+    test "counts pixels per band value" do
+      image = Image.new!(3, 3, color: [0, 128, 0])
+      {:ok, histogram} = Image.histogram(image)
+
+      # All nine pixels are 0 in the red and blue bands and 128
+      # in the green band.
+      assert Image.get_pixel!(histogram, 0, 0) == [9, 0, 9]
+      assert Image.get_pixel!(histogram, 128, 0) == [0, 9, 0]
+    end
+  end
 end

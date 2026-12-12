@@ -28,4 +28,31 @@ defmodule Image.DominantColorTest do
       assert r > 200 and g < 16 and b < 16
     end
   end
+
+  describe "dominant_color/2" do
+    test "histogram bins strategy on a synthetic image" do
+      image = Image.new!(20, 20, color: [250, 5, 5])
+
+      assert {:ok, [red, green, blue]} = Image.dominant_color(image)
+      assert red > 200
+      assert green < 50
+      assert blue < 50
+    end
+
+    test "histogram strategy with a custom bin count" do
+      image = Image.new!(20, 20, color: [5, 250, 5])
+
+      assert {:ok, [red, green, blue]} = Image.dominant_color(image, bins: 64)
+      assert green > 200
+      assert red < 50
+      assert blue < 50
+    end
+
+    test "dominant_color!/2 returns a color" do
+      image = Image.new!(20, 20, color: [5, 5, 250])
+
+      assert [_red, _green, blue] = Image.dominant_color!(image)
+      assert blue > 200
+    end
+  end
 end

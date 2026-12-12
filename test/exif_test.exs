@@ -1,5 +1,6 @@
 defmodule Image.ExifTest do
   use ExUnit.Case, async: true
+
   import Image.TestSupport
 
   alias Image.Exif
@@ -574,5 +575,21 @@ defmodule Image.ExifTest do
 
   defp pad4(binary) do
     binary <> :binary.copy(<<0>>, 4 - byte_size(binary))
+  end
+
+  describe "exif/1" do
+    test "returns exif data for an image with exif" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+
+      assert {:ok, exif} = Image.exif(image)
+      assert is_map(exif)
+      assert map_size(exif) > 0
+    end
+
+    test "returns an error for an image without exif" do
+      image = Image.new!(10, 10, color: :white)
+
+      assert {:error, %Image.Error{}} = Image.exif(image)
+    end
   end
 end

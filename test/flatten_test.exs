@@ -1,5 +1,6 @@
 defmodule Image.FlattenTest do
   use ExUnit.Case, async: true
+
   import Image.TestSupport
 
   test "Image.flatten/2 with default background" do
@@ -57,5 +58,67 @@ defmodule Image.FlattenTest do
     end
 
     assert_raise Image.Error, fn -> Image.flatten!(image, :nope) end
+  end
+
+  describe "flatten/2 and flatten!/2" do
+    test "flattens an alpha band onto the default black background" do
+      image = Image.new!(10, 10, color: [200, 100, 50])
+      transparent = Image.add_alpha!(image, :transparent)
+
+      assert {:ok, flattened} = Image.flatten(transparent)
+      assert Image.bands(flattened) == 3
+      refute Image.has_alpha?(flattened)
+      assert Image.get_pixel!(flattened, 5, 5) == [0, 0, 0]
+    end
+
+    test "flattens onto a background color" do
+      image = Image.new!(10, 10, color: [200, 100, 50])
+      transparent = Image.add_alpha!(image, :transparent)
+
+      assert {:ok, flattened} = Image.flatten(transparent, background: :white)
+      assert Image.get_pixel!(flattened, 5, 5) == [255, 255, 255]
+    end
+
+    test "an image without alpha is returned unchanged" do
+      image = Image.new!(10, 10, color: [200, 100, 50])
+
+      assert {:ok, flattened} = Image.flatten(image)
+      assert Image.get_pixel!(flattened, 5, 5) == [200, 100, 50]
+    end
+
+    test "a nil background falls back to the colorspace-native default (black for sRGB)" do
+      image = Image.new!(10, 10, color: [200, 100, 50])
+      transparent = Image.add_alpha!(image, :transparent)
+
+      assert {:ok, flattened} = Image.flatten(transparent, background: nil)
+      assert Image.get_pixel!(flattened, 5, 5) == [0, 0, 0]
+    end
+
+    test "flatten!/2 returns an image" do
+      image = Image.new!(10, 10, color: [200, 100, 50])
+      transparent = Image.add_alpha!(image, :transparent)
+
+      flattened = Image.flatten!(transparent)
+      refute Image.has_alpha?(flattened)
+    end
+
+    test "the default flattens onto the colorspace-native background (paper-white for CMYK)" do
+      base = Image.new!(8, 8, color: [200, 100, 50]) |> Image.to_colorspace!(:cmyk)
+      {:ok, transparent} = Image.add_alpha(base, :transparent)
+      {:ok, cmyk} = Image.Draw.rect(transparent, 0, 0, 3, 3, color: [255, 0, 0, 255, 255])
+
+      {:ok, flattened} = Image.flatten(cmyk)
+      # CMYK's native empty is no-ink / paper-white, not full-K black.
+      assert Image.get_pixel!(flattened, 6, 6) == [0, 0, 0, 0]
+    end
+
+    test "an explicit :black forces full-K black even on CMYK" do
+      base = Image.new!(8, 8, color: [200, 100, 50]) |> Image.to_colorspace!(:cmyk)
+      {:ok, transparent} = Image.add_alpha(base, :transparent)
+      {:ok, cmyk} = Image.Draw.rect(transparent, 0, 0, 3, 3, color: [255, 0, 0, 255, 255])
+
+      {:ok, flattened} = Image.flatten(cmyk, background: :black)
+      assert Image.get_pixel!(flattened, 6, 6) == [0, 0, 0, 255]
+    end
   end
 end

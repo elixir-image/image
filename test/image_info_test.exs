@@ -1,9 +1,7 @@
-defmodule Image.InfoCoverageTest do
+defmodule Image.InfoTest do
   use ExUnit.Case, async: true
 
   import Image.TestSupport
-
-  alias Vix.Vips.Image, as: Vimage
 
   describe "width/1 and height/1" do
     test "returns dimensions of a synthetic image" do
@@ -106,30 +104,6 @@ defmodule Image.InfoCoverageTest do
     end
   end
 
-  describe "has_alpha?/1 and alpha_band/1" do
-    test "false and nil for an image without alpha" do
-      image = Image.new!(10, 10, color: :white)
-
-      refute Image.has_alpha?(image)
-      assert Image.alpha_band(image) == nil
-    end
-
-    test "true and band index for an image with alpha" do
-      image = Image.open!(image_path("penguin_with_alpha.png"))
-
-      assert Image.has_alpha?(image)
-      assert Image.alpha_band(image) == 3
-    end
-
-    test "alpha added with add_alpha/2 is detected" do
-      image = Image.new!(10, 10, color: :white)
-      {:ok, with_alpha} = Image.add_alpha(image, :opaque)
-
-      assert Image.has_alpha?(with_alpha)
-      assert Image.alpha_band(with_alpha) == 3
-    end
-  end
-
   describe "filename/1" do
     test "returns the path for an image opened from a file" do
       path = image_path("Kip_small.jpg")
@@ -212,106 +186,6 @@ defmodule Image.InfoCoverageTest do
       after
         Image.put_concurrency(original)
       end
-    end
-  end
-
-  describe "exif/1" do
-    test "returns exif data for an image with exif" do
-      image = Image.open!(image_path("Kip_small.jpg"))
-
-      assert {:ok, exif} = Image.exif(image)
-      assert is_map(exif)
-      assert map_size(exif) > 0
-    end
-
-    test "returns an error for an image without exif" do
-      image = Image.new!(10, 10, color: :white)
-
-      assert {:error, %Image.Error{}} = Image.exif(image)
-    end
-  end
-
-  describe "get_pixel/3 and get_pixel!/3" do
-    test "returns the pixel at a location" do
-      image = Image.new!(10, 10, color: [255, 0, 0])
-
-      assert {:ok, [255, 0, 0]} = Image.get_pixel(image, 5, 5)
-    end
-
-    test "unsigned band format values are rounded to integers" do
-      image = Image.new!(10, 10, color: [10, 20, 30])
-
-      assert {:ok, [10, 20, 30]} = Image.get_pixel(image, 0, 0)
-    end
-
-    test "float image pixels are returned as floats" do
-      image = Image.new!(10, 10, color: [255, 0, 0])
-      {:ok, float_image} = Image.cast(image, {:f, 32})
-
-      assert {:ok, [red, green, blue]} = Image.get_pixel(float_image, 5, 5)
-      assert is_float(red) and is_float(green) and is_float(blue)
-    end
-
-    test "returns an error for an out of bounds location" do
-      image = Image.new!(10, 10, color: :white)
-
-      assert {:error, %Image.Error{}} = Image.get_pixel(image, 100, 100)
-    end
-
-    test "get_pixel!/3 returns the pixel" do
-      image = Image.new!(10, 10, color: [0, 255, 0])
-
-      assert Image.get_pixel!(image, 3, 3) == [0, 255, 0]
-    end
-
-    test "get_pixel!/3 raises for an out of bounds location" do
-      image = Image.new!(10, 10, color: :white)
-
-      assert_raise Image.Error, fn ->
-        Image.get_pixel!(image, 100, 100)
-      end
-    end
-  end
-
-  describe "mutate/2" do
-    test "returns a mutated image" do
-      image = Image.new!(20, 20, color: :white)
-
-      assert {:ok, %Vimage{} = mutated} =
-               Image.mutate(image, fn mutable ->
-                 {:ok, _} = Image.Draw.rect(mutable, 0, 0, 10, 10, color: :black)
-               end)
-
-      assert Image.shape(mutated) == {20, 20, 3}
-      assert Image.get_pixel!(mutated, 5, 5) == [0, 0, 0]
-      assert Image.get_pixel!(mutated, 15, 15) == [255, 255, 255]
-    end
-  end
-
-  describe "dominant_color/2" do
-    test "histogram bins strategy on a synthetic image" do
-      image = Image.new!(20, 20, color: [250, 5, 5])
-
-      assert {:ok, [red, green, blue]} = Image.dominant_color(image)
-      assert red > 200
-      assert green < 50
-      assert blue < 50
-    end
-
-    test "histogram strategy with a custom bin count" do
-      image = Image.new!(20, 20, color: [5, 250, 5])
-
-      assert {:ok, [red, green, blue]} = Image.dominant_color(image, bins: 64)
-      assert green > 200
-      assert red < 50
-      assert blue < 50
-    end
-
-    test "dominant_color!/2 returns a color" do
-      image = Image.new!(20, 20, color: [5, 5, 250])
-
-      assert [_red, _green, blue] = Image.dominant_color!(image)
-      assert blue > 200
     end
   end
 end

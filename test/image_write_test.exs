@@ -1,7 +1,10 @@
 defmodule Image.WriteTest do
   use ExUnit.Case, async: true
 
+  import Image.TestSupport
+
   alias Image.Options.Write
+  alias Vix.Vips.Image, as: Vimage
 
   setup do
     {:ok, image} = Image.new(4, 4, color: :red)
@@ -249,6 +252,229 @@ defmodule Image.WriteTest do
 
     test "an unknown extension is an error", %{image: image} do
       assert {:error, %Image.Error{}} = Write.validate_options(image, "test.bmp", [])
+    end
+  end
+
+  describe "Image.write/3 to paths" do
+    setup do
+      Temp.track!()
+      dir = Temp.mkdir!()
+      {:ok, %{dir: dir}}
+    end
+
+    setup do
+      image = Image.open!(image_path("Kip_small.jpg"))
+      {:ok, %{image: image}}
+    end
+
+    test "writes a jpeg with quality options", %{image: image, dir: dir} do
+      path = Temp.path!(suffix: ".jpg", basedir: dir)
+
+      assert {:ok, %Vimage{}} =
+               Image.write(image, path, quality: 60, progressive: true, strip_metadata: true)
+
+      assert File.exists?(path)
+      assert {:ok, %Vimage{}} = Image.open(path)
+    end
+
+    test "writes a png with compression and effort options", %{image: image, dir: dir} do
+      path = Temp.path!(suffix: ".png", basedir: dir)
+
+      assert {:ok, %Vimage{}} = Image.write(image, path, compression: 9, effort: 3)
+      assert File.exists?(path)
+    end
+
+    test "writes a webp with quality and effort options", %{image: image, dir: dir} do
+      path = Temp.path!(suffix: ".webp", basedir: dir)
+
+      assert {:ok, %Vimage{}} = Image.write(image, path, quality: 50, effort: 2)
+      assert {:ok, %Vimage{}} = Image.open(path)
+    end
+
+    test "merges image-type grouped options", %{image: image, dir: dir} do
+      path = Temp.path!(suffix: ".jpg", basedir: dir)
+
+      assert {:ok, %Vimage{}} =
+               Image.write(image, path, jpg: [quality: 40], png: [compression: 2])
+
+      assert File.exists?(path)
+    end
+
+    test "returns an error for an unknown suffix", %{image: image, dir: dir} do
+      path = Temp.path!(suffix: ".bogus", basedir: dir)
+
+      assert {:error,
+              %Image.Error{
+                reason: :unknown_image_type,
+                value: ".bogus",
+                message: "Unknown image type \".bogus\""
+              }} =
+               Image.write(image, path)
+    end
+
+    test "returns an error for invalid write options", %{image: image, dir: dir} do
+      path = Temp.path!(suffix: ".jpg", basedir: dir)
+      assert {:error, %Image.Error{}} = Image.write(image, path, quality: "high")
+    end
+
+    test "write!/3 returns the image", %{image: image, dir: dir} do
+      path = Temp.path!(suffix: ".png", basedir: dir)
+      assert %Vimage{} = Image.write!(image, path)
+    end
+
+    test "write!/3 raises for an unknown suffix", %{image: image, dir: dir} do
+      path = Temp.path!(suffix: ".bogus", basedir: dir)
+
+      assert_raise Image.Error, fn ->
+        Image.write!(image, path)
+      end
+    end
+
+    test "returns a structured error when the path cannot be written", %{image: image} do
+      assert {:error, %Image.Error{} = error} = Image.write(image, "/no/such/dir/out.png")
+      assert error.operation == :write
+      assert error.path == "/no/such/dir/out.png"
+      assert is_binary(error.reason)
+    end
+  end
+
+  describe "Image.write/3 to memory and streams" do
+    setup do
+      Temp.track!()
+      dir = Temp.mkdir!()
+      {:ok, %{dir: dir}}
+    end
+
+    setup do
+      image = Image.open!(image_path("Kip_small.jpg"))
+      {:ok, %{image: image}}
+    end
+
+    test "write!/3 raises the struct write/3 returned" do
+      image = Image.new!(2, 2)
+      {:error, returned} = Image.write(image, :memory, suffix: ".bogus")
+
+      raised = assert_raise Image.Error, fn -> Image.write!(image, :memory, suffix: ".bogus") end
+
+      assert raised.reason == returned.reason
+      assert raised.path == nil
+    end
+
+    test "writes a jpeg to memory", %{image: image} do
+      assert {:ok, <<0xFF, 0xD8, 0xFF, _::binary>>} =
+               Image.write(image, :memory, suffix: ".jpg", quality: 50)
+    end
+
+    # In order to test errors from libvips, we create a JPEG with 70_000
+    # pixels, which exceeds the JPEG dimension limit, so the encoder fails
+    # after option validation has passed
+    test "returns a structured error when the encoder fails" do
+      wide = Image.new!(70_000, 2, color: :red)
+
+      assert {:error, %Image.Error{} = error} = Image.write(wide, :memory, suffix: ".jpg")
+      assert error.operation == :write
+      assert error.path == nil
+    end
+
+    test "writes a png to memory", %{image: image} do
+      assert {:ok, <<0x89, "PNG", _::binary>>} = Image.write(image, :memory, suffix: ".png")
+    end
+
+    test "writing to memory requires a suffix", %{image: image} do
+      assert {:error, %Image.Error{reason: :missing_option, value: :suffix, message: message}} =
+               Image.write(image, :memory, [])
+
+      assert message =~ ":suffix must be provided"
+    end
+
+    test "writes to a File.Stream", %{image: image, dir: dir} do
+      path = Temp.path!(suffix: ".png", basedir: dir)
+      stream = File.stream!(path, 2048)
+
+      assert {:ok, %Vimage{}} = Image.write(image, stream, suffix: ".png")
+      assert {:ok, %Vimage{}} = Image.open(path)
+    end
+
+    test "writing to a stream with a path extension infers the suffix", %{
+      image: image,
+      dir: dir
+    } do
+      path = Temp.path!(suffix: ".png", basedir: dir)
+      stream = File.stream!(path, 2048)
+
+      assert {:ok, %Vimage{}} = Image.write(image, stream, [])
+    end
+
+    test "writing to an extensionless stream requires a suffix", %{image: image, dir: dir} do
+      path = Temp.path!(basedir: dir)
+      stream = File.stream!(path, 2048)
+
+      assert {:error, %Image.Error{}} = Image.write(image, stream, [])
+    end
+
+    test "writing an unsupported band count to a stream returns an error", %{dir: dir} do
+      {:ok, image} = Vix.Vips.Operation.black(4, 4, bands: 5)
+      path = Path.join(dir, "gap_write_stream_error.jpg")
+      stream = File.stream!(path, 2048)
+      assert {:error, %Image.Error{}} = Image.write(image, stream, suffix: ".jpg")
+    end
+  end
+
+  describe "Image.stream!/2" do
+    setup do
+      image = Image.open!(image_path("Kip_small.jpg"))
+      {:ok, %{image: image}}
+    end
+
+    test "streams an image as an enumerable", %{image: image} do
+      binary =
+        image
+        |> Image.stream!(suffix: ".jpg")
+        |> Enum.into(<<>>)
+
+      assert <<0xFF, 0xD8, 0xFF, _::binary>> = binary
+      assert {:ok, %Vimage{}} = Image.from_binary(binary)
+    end
+
+    # Note that :buffer_size must be larger than the natural chunk
+    # size emitted by libvips (64KiB). Values smaller than the natural
+    # chunk size raise a MatchError in Image.buffer!/2.
+    test "rebuffers the stream into :buffer_size chunks" do
+      buffer_size = 100_000
+      image = Image.open!(image_path("Singapore-2016-09-5887.jpg"))
+
+      chunks =
+        image
+        |> Image.stream!(suffix: ".jpg", quality: 95, buffer_size: buffer_size)
+        |> Enum.to_list()
+
+      assert length(chunks) > 1
+      {all_but_last, [last]} = Enum.split(chunks, -1)
+
+      for chunk <- all_but_last do
+        assert byte_size(chunk) == buffer_size
+      end
+
+      assert byte_size(last) <= buffer_size
+      assert {:ok, %Vimage{}} = Image.from_binary(IO.iodata_to_binary(chunks))
+    end
+
+    test "raises when no suffix is provided", %{image: image} do
+      assert_raise Image.Error, fn ->
+        Image.stream!(image, [])
+      end
+    end
+
+    test "buffer_size that evenly divides the binary" do
+      image = Image.new!(4, 4, color: :red)
+
+      chunks =
+        image
+        |> Image.stream!(suffix: ".png", buffer_size: 1)
+        |> Enum.to_list()
+
+      refute Enum.empty?(chunks)
+      assert Enum.all?(chunks, &(byte_size(&1) == 1))
     end
   end
 end

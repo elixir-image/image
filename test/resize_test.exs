@@ -1,5 +1,6 @@
 defmodule Image.Resize.Test do
   use ExUnit.Case, async: true
+
   import Image.TestSupport
 
   setup do
@@ -207,6 +208,126 @@ defmodule Image.Resize.Test do
       for image_or_path <- [image, path], length <- [0, -1, 1.5, nil, :""] do
         assert {:error, %Image.Error{reason: :invalid_argument, value: ^length}} =
                  Image.thumbnail(image_or_path, length)
+      end
+    end
+  end
+
+  describe "resize/3 and resize!/3" do
+    test "resizes by a scale factor" do
+      image = Image.new!(20, 20, color: :white)
+
+      assert {:ok, resized} = Image.resize(image, 2.0)
+      assert Image.width(resized) == 40
+      assert Image.height(resized) == 40
+    end
+
+    test "downsizes by a scale factor" do
+      image = Image.new!(20, 20, color: :white)
+
+      assert {:ok, resized} = Image.resize(image, 0.5)
+      assert Image.width(resized) == 10
+      assert Image.height(resized) == 10
+    end
+
+    test "resizes with a vertical_scale option" do
+      image = Image.new!(20, 20, color: :white)
+
+      assert {:ok, resized} = Image.resize(image, 2.0, vertical_scale: 0.5)
+      assert Image.width(resized) == 40
+      assert Image.height(resized) == 10
+    end
+
+    test "resizes an image with an alpha band preserving the band format" do
+      image = Image.open!(image_path("penguin_with_alpha.png"))
+
+      assert {:ok, resized} = Image.resize(image, 0.5)
+      assert Image.bands(resized) == 4
+      assert Image.band_format(resized) == Image.band_format(image)
+    end
+
+    test "returns an error for an invalid option" do
+      image = Image.new!(20, 20, color: :white)
+
+      assert {:error, %Image.Error{}} = Image.resize(image, 2.0, interpolate: :invalid)
+    end
+
+    test "resize!/3 returns an image" do
+      image = Image.new!(20, 20, color: :white)
+
+      resized = Image.resize!(image, 2.0)
+      assert Image.width(resized) == 40
+    end
+
+    test "resize!/3 raises on an invalid option" do
+      image = Image.new!(20, 20, color: :white)
+
+      assert_raise Image.Error, fn ->
+        Image.resize!(image, 2.0, interpolate: :invalid)
+      end
+    end
+  end
+
+  describe "thumbnail/3 and thumbnail!/3" do
+    test "thumbnails an image to a length" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+
+      assert {:ok, thumb} = Image.thumbnail(image, 100)
+      assert max(Image.width(thumb), Image.height(thumb)) == 100
+    end
+
+    test "thumbnails from a file path" do
+      assert {:ok, thumb} = Image.thumbnail(image_path("Kip_small.jpg"), 100)
+      assert max(Image.width(thumb), Image.height(thumb)) == 100
+    end
+
+    test "thumbnails from a non-existent path returns an error" do
+      assert {:error, %Image.Error{}} = Image.thumbnail("does/not/exist.jpg", 100)
+    end
+
+    test "thumbnails with a dimension string" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+
+      assert {:ok, thumb} = Image.thumbnail(image, "50x50", crop: :center)
+      assert Image.width(thumb) == 50
+      assert Image.height(thumb) == 50
+    end
+
+    test "thumbnails with a width-only dimension string" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+
+      assert {:ok, thumb} = Image.thumbnail(image, "100")
+      assert max(Image.width(thumb), Image.height(thumb)) == 100
+    end
+
+    test "thumbnails with an invalid dimension string returns an error" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+
+      assert {:error, %Image.Error{}} = Image.thumbnail(image, "not_a_dimension")
+    end
+
+    test "thumbnail!/3 returns an image" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+
+      thumb = Image.thumbnail!(image, 100)
+      assert max(Image.width(thumb), Image.height(thumb)) == 100
+    end
+
+    test "thumbnail!/3 from a path returns an image" do
+      thumb = Image.thumbnail!(image_path("Kip_small.jpg"), 100)
+      assert max(Image.width(thumb), Image.height(thumb)) == 100
+    end
+
+    test "thumbnail!/3 raises for a non-existent path" do
+      assert_raise Image.Error, fn ->
+        Image.thumbnail!("does/not/exist.jpg", 100)
+      end
+    end
+
+    test "thumbnail!/3 raises for an invalid dimension string" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+
+      assert_raise Image.Error, fn ->
+        Image.thumbnail!(image, "not_a_dimension")
       end
     end
   end

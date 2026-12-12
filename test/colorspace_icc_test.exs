@@ -44,4 +44,79 @@ defmodule Image.Colorspace.ICC.Test do
                Image.to_colorspace(image, :srgb, depth: 12)
     end
   end
+
+  describe "to_colorspace/2 and to_colorspace!/2" do
+    setup do
+      {:ok, image: Image.new!(10, 10, color: [200, 50, 50])}
+    end
+
+    test "converts to :lab and back to :srgb", %{image: image} do
+      assert {:ok, lab} = Image.to_colorspace(image, :lab)
+      assert Image.colorspace(lab) == :lab
+
+      assert {:ok, srgb} = Image.to_colorspace(lab, :srgb)
+      assert Image.colorspace(srgb) == :srgb
+
+      [red, green, blue] = Image.get_pixel!(srgb, 5, 5)
+      assert_in_delta red, 200, 2
+      assert_in_delta green, 50, 2
+      assert_in_delta blue, 50, 2
+    end
+
+    test "converts to :lch", %{image: image} do
+      assert {:ok, lch} = Image.to_colorspace(image, :lch)
+      assert Image.colorspace(lch) == :lch
+    end
+
+    test "converts to :labs", %{image: image} do
+      assert {:ok, labs} = Image.to_colorspace(image, :labs)
+      assert Image.colorspace(labs) == :labs
+    end
+
+    test "converts to :scrgb", %{image: image} do
+      assert {:ok, scrgb} = Image.to_colorspace(image, :scrgb)
+      assert Image.colorspace(scrgb) == :scrgb
+      assert {:f, _} = Image.band_format(scrgb)
+    end
+
+    test "converts to :rgb16", %{image: image} do
+      assert {:ok, rgb16} = Image.to_colorspace(image, :rgb16)
+      assert Image.colorspace(rgb16) == :rgb16
+      assert Image.band_format(rgb16) == {:u, 16}
+    end
+
+    test "converts to :cmyk", %{image: image} do
+      assert {:ok, cmyk} = Image.to_colorspace(image, :cmyk)
+      assert Image.colorspace(cmyk) == :cmyk
+      assert Image.bands(cmyk) == 4
+    end
+
+    test "converts to :bw", %{image: image} do
+      assert {:ok, bw} = Image.to_colorspace(image, :bw)
+      assert Image.colorspace(bw) == :bw
+      assert Image.bands(bw) == 1
+    end
+
+    test "returns an error for an unknown colorspace", %{image: image} do
+      assert {:error,
+              %Image.Error{
+                reason: :unknown_interpretation,
+                value: :not_a_colorspace,
+                message: message
+              }} = Image.to_colorspace(image, :not_a_colorspace)
+
+      assert message =~ "Unknown interpretation"
+    end
+
+    test "to_colorspace!/2 returns an image", %{image: image} do
+      bw = Image.to_colorspace!(image, :bw)
+      assert Image.colorspace(bw) == :bw
+    end
+
+    test "to_colorspace!/2 raises for an unknown colorspace", %{image: image} do
+      assert_raise Image.Error, fn ->
+        Image.to_colorspace!(image, :not_a_colorspace)
+      end
+    end
+  end
 end

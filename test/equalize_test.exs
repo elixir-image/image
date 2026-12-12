@@ -1,6 +1,9 @@
 defmodule Image.Equalize.Test do
   use ExUnit.Case, async: true
+
   import Image.TestSupport
+
+  alias Vix.Vips.Image, as: Vimage
 
   test "Image.autolevel/1" do
     image_file = "puppy.webp"
@@ -27,5 +30,55 @@ defmodule Image.Equalize.Test do
 
     # {:ok, _image} = Image.write(normalized, validate_path)
     assert_images_equal(normalized, validate_path)
+  end
+
+  describe "equalize/2 and equalize!/2" do
+    test "equalizes all bands" do
+      image = Image.open!(image_path("Kip_small.jpg"), access: :random)
+
+      assert {:ok, equalized} = Image.equalize(image, :all)
+      assert Image.shape(equalized) == Image.shape(image)
+    end
+
+    test "equalizes the luminance band" do
+      image = Image.open!(image_path("Kip_small.jpg"), access: :random)
+
+      assert {:ok, equalized} = Image.equalize(image, :luminance)
+      assert Image.shape(equalized) == Image.shape(image)
+      assert Image.colorspace(equalized) == Image.colorspace(image)
+    end
+
+    test "default is :all" do
+      image = Image.open!(image_path("Kip_small.jpg"), access: :random)
+
+      assert {:ok, %Vimage{}} = Image.equalize(image)
+    end
+
+    test "returns an error for invalid bands" do
+      image = Image.new!(10, 10, color: :white)
+
+      assert {:error, %Image.Error{reason: :invalid_argument, value: :invalid, message: message}} =
+               Image.equalize(image, :invalid)
+
+      assert message =~ "Invalid bands parameter"
+    end
+
+    test "equalize!/2 returns an image" do
+      image = Image.open!(image_path("Kip_small.jpg"), access: :random)
+
+      assert %Vimage{} = Image.equalize!(image, :all)
+    end
+
+    test "equalize!/2 raises for invalid bands" do
+      image = Image.new!(10, 10, color: :white)
+
+      # Constructed at runtime so the compiler's type checker does not
+      # flag the deliberately invalid bands argument.
+      invalid_bands = String.to_atom("invalid")
+
+      assert_raise Image.Error, fn ->
+        Image.equalize!(image, invalid_bands)
+      end
+    end
   end
 end

@@ -1,5 +1,6 @@
 defmodule Image.Crop.Test do
   use ExUnit.Case, async: true
+
   import Image.TestSupport
 
   setup do
@@ -357,6 +358,146 @@ defmodule Image.Crop.Test do
     test "is :out_of_bounds for a corner past the far edge", %{image: image} do
       assert {:error, %Image.Error{reason: :out_of_bounds}} =
                Image.crop(image, [{50, 0}, {101, 0}, {101, 10}, {50, 10}])
+    end
+  end
+
+  describe "crop/5 and crop!/5" do
+    setup do
+      {:ok, image: Image.new!(100, 100, color: :white)}
+    end
+
+    test "crops with absolute offsets", %{image: image} do
+      assert {:ok, cropped} = Image.crop(image, 10, 10, 50, 40)
+      assert Image.width(cropped) == 50
+      assert Image.height(cropped) == 40
+    end
+
+    test "crops with negative offsets relative to right and bottom", %{image: image} do
+      assert {:ok, cropped} = Image.crop(image, -50, -40, 50, 40)
+      assert Image.width(cropped) == 50
+      assert Image.height(cropped) == 40
+    end
+
+    test "crops with :left, :top", %{image: image} do
+      assert {:ok, cropped} = Image.crop(image, :left, :top, 30, 30)
+      assert Image.shape(cropped) == {30, 30, 3}
+    end
+
+    test "crops with :center, :middle", %{image: image} do
+      assert {:ok, cropped} = Image.crop(image, :center, :middle, 30, 30)
+      assert Image.shape(cropped) == {30, 30, 3}
+    end
+
+    test "crops with :right, :bottom", %{image: image} do
+      assert {:ok, cropped} = Image.crop(image, :right, :bottom, 30, 30)
+      assert Image.shape(cropped) == {30, 30, 3}
+    end
+
+    test "crops with percentage dimensions", %{image: image} do
+      assert {:ok, cropped} = Image.crop(image, 0.1, 0.1, 0.5, 0.5)
+      assert Image.width(cropped) == 50
+      assert Image.height(cropped) == 50
+    end
+
+    test "crops with negative float offsets", %{image: image} do
+      assert {:ok, cropped} = Image.crop(image, -0.5, -0.5, 0.5, 0.5)
+      assert Image.width(cropped) == 50
+      assert Image.height(cropped) == 50
+    end
+
+    test "returns an error when the crop area is out of bounds", %{image: image} do
+      assert {:error, %Image.Error{}} = Image.crop(image, 90, 90, 50, 50)
+    end
+
+    test "crop!/5 returns an image", %{image: image} do
+      cropped = Image.crop!(image, 0, 0, 10, 10)
+      assert Image.shape(cropped) == {10, 10, 3}
+    end
+
+    test "crop!/5 raises when the crop area is out of bounds", %{image: image} do
+      assert_raise Image.Error, fn ->
+        Image.crop!(image, 90, 90, 50, 50)
+      end
+    end
+  end
+
+  describe "crop/2 with a quadrilateral" do
+    test "crops to a rectangular bounding box" do
+      image = Image.new!(100, 100, color: :white)
+      quadrilateral = [{10, 10}, {59, 10}, {59, 39}, {10, 39}]
+
+      assert {:ok, cropped} = Image.crop(image, quadrilateral)
+      assert Image.width(cropped) == 50
+      assert Image.height(cropped) == 30
+    end
+
+    test "returns an error for a non-rectangular quadrilateral" do
+      image = Image.new!(100, 100, color: :white)
+      quadrilateral = [{10, 10}, {60, 15}, {60, 40}, {10, 45}]
+
+      assert {:error, %Image.Error{}} = Image.crop(image, quadrilateral)
+    end
+
+    test "crop!/2 raises for a non-rectangular quadrilateral" do
+      image = Image.new!(100, 100, color: :white)
+      quadrilateral = [{10, 10}, {60, 15}, {60, 40}, {10, 45}]
+
+      assert_raise Image.Error, fn ->
+        Image.crop!(image, quadrilateral)
+      end
+    end
+
+    test "returns the cropped image" do
+      image = Image.new!(20, 20, color: :white)
+      cropped = Image.crop!(image, [{0, 0}, {9, 0}, {9, 9}, {0, 9}])
+      assert Image.width(cropped) == 10
+      assert Image.height(cropped) == 10
+    end
+  end
+
+  describe "center_crop/3 and center_crop!/3" do
+    test "crops the center of an image" do
+      image = Image.new!(100, 100, color: :white)
+
+      assert {:ok, cropped} = Image.center_crop(image, 40, 20)
+      assert Image.shape(cropped) == {40, 20, 3}
+    end
+
+    test "returns an error when larger than the image" do
+      image = Image.new!(100, 100, color: :white)
+
+      assert {:error, %Image.Error{}} = Image.center_crop(image, 200, 200)
+    end
+
+    test "center_crop!/3 returns an image" do
+      image = Image.new!(100, 100, color: :white)
+
+      cropped = Image.center_crop!(image, 40, 20)
+      assert Image.shape(cropped) == {40, 20, 3}
+    end
+
+    test "center_crop!/3 raises when larger than the image" do
+      image = Image.new!(100, 100, color: :white)
+
+      assert_raise Image.Error, fn ->
+        Image.center_crop!(image, 200, 200)
+      end
+    end
+  end
+
+  describe "crop on multi-page images" do
+    test "crops each page of an animated image" do
+      {:ok, image} = Image.open(image_path("animated.webp"), pages: :all)
+      {:ok, single} = Image.open(image_path("animated.webp"))
+
+      page_width = Image.width(single)
+      page_height = Image.height(single)
+
+      assert page_width > 20 and page_height > 20
+
+      assert {:ok, cropped} = Image.crop(image, 0, 0, 20, 20)
+      assert Image.width(cropped) == 20
+      assert Image.height(cropped) == 20 * 12
     end
   end
 end
