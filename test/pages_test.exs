@@ -159,8 +159,8 @@ defmodule Image.PagesTest do
   end
 
   test "pixelate/2 keeps the pages of an animation", %{animation: animation} do
-    {pages, _width, height} = saved_pages(Image.pixelate!(animation))
-    assert {pages, height} == {19, 280}
+    assert saved_pages(Image.pixelate!(animation)) == {19, 400, 287}
+    assert saved_pages(Image.pixelate!(animation, 1 / 300)) == {19, 400, 287}
   end
 
   test "crop/5 crops the pages that were opened" do

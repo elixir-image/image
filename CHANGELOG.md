@@ -38,6 +38,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.resize/2` and `Image.pixelate/2` keep the pages of an animation, which was saved with twice the pages or as one tall image, and a page from `Image.extract_pages/1` or in `Image.map_join_pages/2` is an ordinary image that no longer splits when enlarged.
 
+* `Image.pixelate/2` keeps the size of the image at every scale. A 640x480 image in blocks of 100 became 600x500, and a block far larger than the image was an error.
+
 * `Image.extract_pages/1`, `Image.map_join_pages/2` and `Image.crop/5` accept an image opened with some of its pages, such as `pages: 5`, which was an error.
 
 * `Image.mutate/2`, `Image.Draw` and the functions that change metadata no longer change the image they are given, or the binary it was made from, when it is already in memory.

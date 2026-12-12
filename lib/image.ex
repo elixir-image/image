@@ -6918,8 +6918,10 @@ defmodule Image do
 
   * `scale` is the scale factor to apply to
     the image when it is pixelated. This means that
-    one "pixel" is `image width * scale`. The default
-    is `#{@pixelate_scale}`.
+    one "pixel" is about `1 / scale` pixels wide and
+    high: a whole number of them fills the image. A
+    scale of `1` or more leaves the image as it is.
+    The default is `#{@pixelate_scale}`.
 
   ### Returns
 
@@ -6942,14 +6944,57 @@ defmodule Image do
 
   def pixelate(image, scale \\ @pixelate_scale)
 
+  def pixelate(%Vimage{} = image, scale) when is_number(scale) and scale >= 1 do
+    {:ok, image}
+  end
+
   def pixelate(%Vimage{} = image, scale) when is_number(scale) and scale > 0 do
-    with {:ok, small} <- resize(image, scale) do
-      resize(small, 1 / scale, interpolate: :nearest)
+    width = width(image)
+    height = single_page_height(image, :pixelate)
+    columns = block_count(width, scale)
+    rows = block_count(height, scale)
+
+    with {:ok, small} <- resize(image, columns / width, vertical_scale: rows / height) do
+      small
+      |> enlarge_blocks(width / columns, height / rows)
+      |> GainMap.carry(image, &pixelate_gain_map(&1, &2, columns, rows))
     end
   end
 
   def pixelate(%Vimage{} = _image, scale) do
     invalid_argument(:pixelate, "scale", scale, "a number greater than 0")
+  end
+
+  # The height of one page, which for an image without pages is its own.
+  defp single_page_height(image, operation) do
+    case page_layout(image, operation) do
+      {:ok, {_count, page_height}} -> page_height
+      {:error, _no_pages} -> height(image)
+    end
+  end
+
+  # The blocks along a side. The image is enlarged from this whole number, and
+  # not by `1 / scale`, so that it comes back to exactly the size it had.
+  defp block_count(side, scale) do
+    max(round(side * scale), 1)
+  end
+
+  defp enlarge_blocks(small, horizontal_scale, vertical_scale) do
+    resize(small, horizontal_scale, vertical_scale: vertical_scale, interpolate: :nearest)
+  end
+
+  # The gain map gets the blocks of the image and keeps its own size.
+  defp pixelate_gain_map(gain_map, _scale, columns, rows) do
+    width = width(gain_map)
+    height = height(gain_map)
+    columns = min(columns, width)
+    rows = min(rows, height)
+    small_options = [vscale: rows / height, kernel: :VIPS_KERNEL_LINEAR]
+    block_options = [vscale: height / rows, kernel: :VIPS_KERNEL_NEAREST]
+
+    with {:ok, small} <- Operation.resize(gain_map, columns / width, small_options) do
+      Operation.resize(small, width / columns, block_options)
+    end
   end
 
   @doc """
@@ -6964,8 +7009,10 @@ defmodule Image do
 
   * `scale` is the scale factor to apply to
     the image when it is pixelated. This means that
-    one "pixel" is `image width * scale`. The default
-    is `#{@pixelate_scale}`.
+    one "pixel" is about `1 / scale` pixels wide and
+    high: a whole number of them fills the image. A
+    scale of `1` or more leaves the image as it is.
+    The default is `#{@pixelate_scale}`.
 
   ### Returns
 
