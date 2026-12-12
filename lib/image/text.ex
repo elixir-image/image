@@ -58,6 +58,9 @@ defmodule Image.Text do
 
   @span_params [:letter_spacing, :font_weight]
 
+  # How many graphemes of a text are laid out first when it is fitted.
+  @leading_graphemes 64
+
   @typedoc """
   How `text_with_fit/2` set the text: the font size it chose, the
   text it shows and whether that text was cut short.
@@ -533,6 +536,15 @@ defmodule Image.Text do
 
   * `{:error, reason}`.
 
+  ### Notes
+
+  * Text given only a `:width` and `:height` is never shortened: all of
+    it is drawn, at a size that fits the box. The time that takes grows
+    with the square of the length of a run of characters with no spaces
+    (several seconds for 16,000), so limit the length of untrusted
+    text, or pass `:max_lines` or a list of sizes as `:font_size`, with
+    which no more of a long text is laid out than is needed to fit it.
+
   ### Examples
 
       iex> {:ok, {_image, fit}} = Image.Text.text_with_fit("Hello", font_size: 24)
@@ -746,9 +758,23 @@ defmodule Image.Text do
   end
 
   defp simple_text_with_fit(string, options) do
-    with {:ok, {text_layer, fit}} <- render(string, options),
+    with {:ok, string} <- string_or_markup(string),
+         {:ok, {text_layer, fit}} <- render(string, options),
          {:ok, text_layer} <- maybe_convert_to_mask(text_layer, options) do
       {:ok, {text_layer, fit}}
+    end
+  end
+
+  # The text as a string or as `{:safe, markup}`, which is all that fitting
+  # and the report of it take apart: a number or an atom is its string, and
+  # any other value with a `Phoenix.HTML.Safe` implementation is its markup.
+  defp string_or_markup(text) do
+    with {:ok, escaped} <- escape_html_text(text) do
+      cond do
+        is_binary(text) or is_tuple(text) -> {:ok, text}
+        is_number(text) or is_atom(text) -> {:ok, to_string(text)}
+        true -> {:ok, {:safe, escaped}}
+      end
     end
   end
 
@@ -1488,12 +1514,54 @@ defmodule Image.Text do
   # the text shortened until it fits.
   defp fit_sizes(string, [font_size | smaller], options) do
     with {:ok, limits} <- limits(string, font_size, options),
-         {:ok, layer} <- measure_string(string, measuring_options(options, font_size)) do
+         {:ok, layer} <- measure_leading(string, font_size, limits, options) do
       cond do
         fits?(layer, limits) -> place_fitted(layer, font_size, string, false, options)
         smaller == [] -> shorten(string, font_size, limits, layer, options)
         true -> fit_sizes(string, smaller, options)
       end
+    end
+  end
+
+  # Lays out no more of the text than shows that it does not fit: a leading
+  # part, doubled until it is the whole text or does not fit, when the whole
+  # does not fit either. Laying out all of a long text can take Pango time
+  # that grows with the square of its length, and is an error when the
+  # result is larger than libvips can draw.
+  defp measure_leading({:safe, _markup} = markup, font_size, _limits, options) do
+    measure_string(markup, measuring_options(options, font_size))
+  end
+
+  defp measure_leading(string, font_size, limits, options) do
+    measure_leading(string, @leading_graphemes, font_size, limits, options)
+  end
+
+  defp measure_leading(string, count, font_size, limits, options) do
+    {part, rest} = leading_part(string, count)
+
+    if part == "" and rest != "" do
+      measure_leading(string, count * 2, font_size, limits, options)
+    else
+      with {:ok, layer} <- measure_string(part, measuring_options(options, font_size)) do
+        measured_leading(layer, rest, string, count, font_size, limits, options)
+      end
+    end
+  end
+
+  defp measured_leading(layer, rest, string, count, font_size, limits, options) do
+    if rest == "" or not fits?(layer, limits) do
+      {:ok, layer}
+    else
+      measure_leading(string, count * 2, font_size, limits, options)
+    end
+  end
+
+  # Spaces at the end of a part hang at the end of a line in the whole text,
+  # so they are not measured.
+  defp leading_part(string, count) do
+    case String.split_at(string, count) do
+      {_whole, ""} -> {string, ""}
+      {part, rest} -> {String.trim_trailing(part), rest}
     end
   end
 
@@ -1577,13 +1645,40 @@ defmodule Image.Text do
   end
 
   defp shorten(string, font_size, limits, layer, options) do
-    cuts = shortening_cuts(String.trim(string), options.shorten_at)
+    trimmed = String.trim(string)
+    measure = &measure_cut(&1, font_size, limits, options)
 
-    case first_fitting_cut(cuts, font_size, limits, options) do
-      {:ok, nil} -> clip(string, font_size, limits, layer, options)
-      {:ok, {fitted, shortened}} -> place_fitted(fitted, font_size, shortened, true, options)
-      {:error, _reason} = error -> error
+    with {:ok, searched} <- searched_part(trimmed, @leading_graphemes, measure),
+         cuts = shortening_cuts(searched, options.shorten_at),
+         {:ok, cut} <- first_fitting_cut(cuts, measure) do
+      place_shortened(cut, string, font_size, limits, layer, options)
     end
+  end
+
+  # The part of the text a cut is looked for in: a leading part that, cut
+  # there, does not fit, so that no longer cut can.
+  defp searched_part(text, count, measure) do
+    {part, rest} = String.split_at(text, count)
+
+    if rest == "" do
+      {:ok, text}
+    else
+      with {:ok, {_candidate, fits?}} <- measure.(part) do
+        if fits? do
+          searched_part(text, count * 2, measure)
+        else
+          {:ok, part}
+        end
+      end
+    end
+  end
+
+  defp place_shortened(nil, string, font_size, limits, layer, options) do
+    clip(string, font_size, limits, layer, options)
+  end
+
+  defp place_shortened({fitted, shortened}, _string, font_size, _limits, _layer, options) do
+    place_fitted(fitted, font_size, shortened, true, options)
   end
 
   # The ways text is shortened, in the order they are tried: at a sentence
@@ -1616,27 +1711,35 @@ defmodule Image.Text do
     |> Enum.reject(&(&1 == ""))
   end
 
-  defp first_fitting_cut([], _font_size, _limits, _options) do
+  defp first_fitting_cut([], _measure) do
     {:ok, nil}
   end
 
-  defp first_fitting_cut([pieces | rest], font_size, limits, options) do
+  defp first_fitting_cut([pieces | rest], measure) do
     cut = fn count ->
       pieces
       |> Enum.take(count)
       |> Enum.join()
-      |> measure_cut(font_size, limits, options)
+      |> measure.()
     end
 
     case largest_fitting(1, length(pieces) - 1, cut, nil) do
-      {:ok, nil} -> first_fitting_cut(rest, font_size, limits, options)
+      {:ok, nil} -> first_fitting_cut(rest, measure)
       result -> result
     end
   end
 
   # Text that fits at no size and no length, in a box too small for even
-  # one grapheme, is cut to the box rather than returned as an error.
-  defp clip(text, font_size, %{width: width, heights: heights}, layer, options) do
+  # one grapheme, is cut to the box rather than returned as an error. The
+  # leading part measured stands in for a text too large to draw whole.
+  defp clip(text, font_size, limits, leading_layer, options) do
+    case measure_string(text, measuring_options(options, font_size)) do
+      {:ok, layer} -> clip_layer(layer, text, font_size, limits, options)
+      {:error, _reason} -> clip_layer(leading_layer, text, font_size, limits, options)
+    end
+  end
+
+  defp clip_layer(layer, text, font_size, %{width: width, heights: heights}, options) do
     width = min(Image.width(layer), width)
     height = Enum.min([Image.height(layer) | heights])
 
@@ -1648,8 +1751,14 @@ defmodule Image.Text do
   defp measure_cut(text, font_size, limits, options) do
     shortened = String.replace(text, ~r/[\s\p{Pd},;:]+$/u, "") <> options.ellipsis
 
-    with {:ok, layer} <- measure_string(shortened, measuring_options(options, font_size)) do
-      {:ok, {{layer, shortened}, fits?(layer, limits)}}
+    # Nothing is left of a cut that is all punctuation, so a longer one is
+    # tried: it fits, and is not a candidate.
+    if shortened == "" do
+      {:ok, {nil, true}}
+    else
+      with {:ok, layer} <- measure_string(shortened, measuring_options(options, font_size)) do
+        {:ok, {{layer, shortened}, fits?(layer, limits)}}
+      end
     end
   end
 

@@ -561,6 +561,52 @@ defmodule Image.TextTest do
     end
   end
 
+  describe "Image.Text.text_with_fit/2 with text much longer than fits" do
+    test "is shortened as a shorter text is, however long it is" do
+      for piece <- ["word ", "x"], options <- [[max_lines: 2], [height: 50]] do
+        options = [font_size: [40, 20, 10], width: 100] ++ options
+
+        {:ok, {short, short_fit}} =
+          Image.Text.text_with_fit(String.duplicate(piece, 200), options)
+
+        {:ok, {long, long_fit}} =
+          Image.Text.text_with_fit(String.duplicate(piece, 20_000), options)
+
+        assert long_fit == short_fit
+        assert long_fit.truncated?
+        assert Image.shape(long) == Image.shape(short)
+      end
+    end
+
+    test "leading blank space does not hide the text" do
+      for blank <- [" ", "\n"] do
+        text = String.duplicate(blank, 100) <> "Hello"
+
+        assert {:ok, {_image, %{text: ^text}}} =
+                 Image.Text.text_with_fit(text, font_size: [20], width: 3000)
+      end
+    end
+
+    test "text that starts with punctuation is cut after it" do
+      text = "--- " <> String.duplicate("word ", 50)
+
+      assert {:ok, {_image, %{text: "--- word" <> _rest, truncated?: true}}} =
+               Image.Text.text_with_fit(text,
+                 font_size: 20,
+                 width: 150,
+                 max_lines: 1,
+                 ellipsis: ""
+               )
+    end
+
+    test "a number or an atom is fitted as its string" do
+      for {text, string} <- [{123, "123"}, {1.5, "1.5"}, {:abc, "abc"}] do
+        assert {:ok, {_image, %{text: ^string}}} =
+                 Image.Text.text_with_fit(text, font_size: 20, width: 100, max_lines: 1)
+      end
+    end
+  end
+
   describe "Image.Text.text_with_fit!/2" do
     test "returns the image and the fit" do
       assert {%Vimage{}, %{font_size: 24}} = Image.Text.text_with_fit!("Hello", font_size: 24)
