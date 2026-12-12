@@ -189,23 +189,29 @@ defmodule Image do
   @type format :: {:u | :s | :f | :c | :bf, 8 | 16 | 32 | 64 | 128}
 
   @typedoc """
-  The x location on an image which is either a
-  non_negative 0-based integer relative to the image left,
-  a negative -1-based integer relative to the image right,
-  a float in the range `-1.0..1.0` that is a fraction of the
-  image width, or one of the symbolic references `:left`,
-  `:center` and `:right`.
+  The x location of the left edge of a box on an image,
+  as used by `Image.crop/5`. It is either a non-negative
+  integer number of pixels from the left edge of the image,
+  a negative integer that places the right edge of the box
+  that many pixels in from the right edge of the image (so
+  `-1` leaves a one pixel gap), a float in the range
+  `-1.0..1.0` that is the same measured as a fraction of
+  the image width, or one of the symbolic references
+  `:left`, `:center` and `:right`.
 
   """
   @type x_location :: integer() | float() | :left | :center | :right
 
   @typedoc """
-  The y location on an image which is either a
-  non_negative 0-based integer relative to the image top,
-  a negative -1-based integer relative to the image bottom,
-  a float in the range `-1.0..1.0` that is a fraction of the
-  image height, or one of the symbolic references `:top`,
-  `:middle` and `:bottom`.
+  The y location of the top edge of a box on an image,
+  as used by `Image.crop/5`. It is either a non-negative
+  integer number of pixels from the top edge of the image,
+  a negative integer that places the bottom edge of the box
+  that many pixels in from the bottom edge of the image (so
+  `-1` leaves a one pixel gap), a float in the range
+  `-1.0..1.0` that is the same measured as a fraction of
+  the image height, or one of the symbolic references
+  `:top`, `:middle` and `:bottom`.
 
   """
   @type y_location :: integer() | float() | :top | :middle | :bottom
