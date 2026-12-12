@@ -63,6 +63,10 @@ defmodule Image.Options.Compose do
     previously composed image from which `:dy` is
     calculated. The default is `:bottom`.
 
+  * `:linear` is a boolean that determines if the images are
+    blended in linear light. It applies to a whole composition
+    list, so it is not valid on one entry. The default is `false`.
+
   """
   @type composition_option ::
           {:x, non_neg_integer() | nil | :left | :center | :right}
@@ -72,6 +76,7 @@ defmodule Image.Options.Compose do
           | {:blend_mode, Image.BlendMode.t()}
           | {:x_baseline, nil | :left | :center | :right}
           | {:y_baseline, nil | :top | :middle | :bottom}
+          | {:linear, boolean()}
 
   @doc false
   def get_x(image, prev_x, prev_width, x, dx, baseline) when is_function(x, 6) do
@@ -181,6 +186,39 @@ defmodule Image.Options.Compose do
        value: {:y, y},
        message: "Invalid value for :y, found #{inspect(y)}"
      }}
+  end
+
+  @doc false
+  def validate_linear(linear) when is_boolean(linear) do
+    {:ok, linear}
+  end
+
+  def validate_linear(linear) do
+    {:error,
+     %Image.Error{
+       reason: :invalid_option,
+       operation: :compose,
+       value: {:linear, linear},
+       message: ":linear must be true or false. Found #{inspect(linear)}"
+     }}
+  end
+
+  # All the images of a composition are blended in one color space.
+  @doc false
+  def reject_linear(%{linear: linear}) do
+    {:error,
+     %Image.Error{
+       reason: :invalid_option,
+       operation: :compose,
+       value: {:linear, linear},
+       message:
+         ":linear applies to the whole composition. " <>
+           "Give it in the options of Image.compose/3, not for one image"
+     }}
+  end
+
+  def reject_linear(_options) do
+    :ok
   end
 
   @doc false

@@ -124,4 +124,125 @@ defmodule Image.ComposeTest do
                Image.compose(image, image, y: "x")
     end
   end
+
+  describe "compose/3 with linear: true" do
+    setup do
+      base = Image.new!(20, 20, color: [0, 0, 255])
+      overlay = Image.new!(20, 20, color: "#ff000080")
+      {:ok, %{base: base, overlay: overlay}}
+    end
+
+    # The value a CDN that blends in linear light (imgix) returns for these
+    # colors.
+    test "blends light, not encoded values", %{base: base, overlay: overlay} do
+      assert pixel(Image.compose!(base, overlay)) == [128, 0, 126, 255]
+      assert pixel(Image.compose!(base, overlay, linear: false)) == [128, 0, 126, 255]
+      assert pixel(Image.compose!(base, overlay, linear: true)) == [188, 0, 187, 255]
+
+      assert pixel(Image.compose!(base, [{overlay, x: 0, y: 0}], linear: true)) == [
+               188,
+               0,
+               187,
+               255
+             ]
+    end
+
+    test "blends each image of a list in linear light", %{base: base, overlay: overlay} do
+      position = [x: 0, y: 0]
+
+      one_by_one =
+        base
+        |> Image.to_colorspace!(:scrgb)
+        |> Image.compose!(overlay, linear: true)
+        |> Image.compose!(overlay, linear: true)
+        |> Image.to_colorspace!(:srgb)
+
+      together =
+        Image.compose!(base, [{overlay, position}, {overlay, position}], linear: true)
+
+      assert pixel(together) == pixel(one_by_one)
+      assert pixel(together) == [225, 0, 136, 255]
+    end
+
+    test "gives the colorspace and format it gives without the option", %{base: base} do
+      overlay = Image.new!(20, 20, color: "#80402080")
+
+      for colorspace <- [:srgb, :rgb16, :bw, :grey16, :cmyk, :lab, :hsv] do
+        converted = Image.to_colorspace!(base, colorspace)
+        encoded = Image.compose!(converted, overlay)
+        linear = Image.compose!(converted, overlay, linear: true)
+
+        assert Image.colorspace(linear) == Image.colorspace(encoded)
+        assert Image.band_format(linear) == Image.band_format(encoded)
+        assert Image.shape(linear) == Image.shape(encoded)
+      end
+    end
+
+    test "keeps 16-bit precision", %{base: base, overlay: overlay} do
+      base = Image.to_colorspace!(base, :rgb16)
+      assert pixel(Image.compose!(base, overlay, linear: true)) == [48_276, 0, 48_107, 65_535]
+    end
+
+    test "keeps greyscale when every image is", %{base: base} do
+      grey = Image.to_colorspace!(base, :bw)
+      composed = Image.compose!(grey, Image.add_alpha!(grey, 128), linear: true)
+
+      assert Image.colorspace(composed) == :bw
+      assert pixel(composed) == pixel(Image.add_alpha!(grey, :opaque))
+    end
+
+    test "keeps a linear base image linear, with its values above 1.0", %{base: base} do
+      {:ok, bright} =
+        base
+        |> Image.to_colorspace!(:scrgb)
+        |> Image.Math.multiply(4.0)
+
+      clear = Image.new!(20, 20, color: [0, 0, 0, 0], bands: 4)
+      composed = Image.compose!(bright, clear, linear: true)
+
+      assert Image.colorspace(composed) == :scrgb
+      assert [0.0, 0.0, 4.0, 1.0] = pixel(composed)
+    end
+
+    test "leaves the pixels under a transparent overlay as they are" do
+      # Every 8-bit level, one to a column.
+      {:ok, levels} = Vix.Vips.Operation.identity(bands: 3)
+      {:ok, ramp} = Vix.Vips.Operation.copy(levels, interpretation: :VIPS_INTERPRETATION_sRGB)
+      clear = Image.new!(1, 1, color: [0, 0, 0, 0], bands: 4)
+
+      for opacity <- [255, 128, 5] do
+        base = Image.add_alpha!(ramp, opacity)
+        assert Image.to_list(Image.compose!(base, clear, linear: true)) == Image.to_list(base)
+      end
+    end
+
+    test "applies blend modes and positions", %{base: base} do
+      overlay = Image.new!(5, 5, color: :white)
+      composed = Image.compose!(base, overlay, linear: true, x: :right, y: 0, blend_mode: :dest_out)
+
+      assert Image.get_pixel!(composed, 17, 2) == [0, 0, 0, 0]
+      assert Image.get_pixel!(composed, 2, 2) == [0, 0, 255, 255]
+      assert Image.get_pixel!(composed, 17, 17) == [0, 0, 255, 255]
+    end
+
+    test "returns an error for a value that is not a boolean", %{base: base, overlay: overlay} do
+      for value <- [nil, :yes, "true", 1], images <- [overlay, [overlay], []] do
+        assert {:error,
+                %Image.Error{
+                  reason: :invalid_option,
+                  operation: :compose,
+                  value: {:linear, ^value}
+                }} = Image.compose(base, images, linear: value)
+      end
+    end
+
+    test "returns an error when given for one image of a list", %{base: base, overlay: overlay} do
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:linear, true}}} =
+               Image.compose(base, [overlay, {overlay, linear: true}])
+    end
+  end
+
+  defp pixel(image) do
+    Image.get_pixel!(image, 10, 10)
+  end
 end

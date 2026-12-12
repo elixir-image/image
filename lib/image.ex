@@ -5195,6 +5195,11 @@ defmodule Image do
     one of the keywords `:top`, `:bottom` or `:middle`. The
     default is `:middle`.
 
+  * `:linear` is a boolean that determines if the images are
+    blended in linear light, as light mixes, instead of by their
+    encoded values. A translucent edge or overlay comes out
+    lighter. The default is `false`.
+
   ### Composition list options
 
   When `overlay_image` is an `image_list`, each entry in
@@ -5204,6 +5209,9 @@ defmodule Image do
   The `options` argument is used as the default options for
   each entry in the list; options set on an individual
   composition take precedence.
+
+  `:linear` applies to the whole composition, so it can only be
+  given in `options`.
 
   * `:x` describes the absolute `x` offset on the
     base image where this image will be placed. If
@@ -5254,6 +5262,11 @@ defmodule Image do
   * The gain map of an UltraHDR image is removed, so the result is
     written as an SDR image. See the
     [HDR and gain maps](hdr_and_gain_maps.md) guide.
+
+  * The result has an alpha band and is in sRGB, whatever the
+    colorspace of `base_image`. It is 16-bit if any of the images
+    is, and greyscale if all of them are. With `linear: true` a
+    `:scrgb` base image stays in `:scrgb`.
 
   ### Returns
 
@@ -5306,15 +5319,11 @@ defmodule Image do
 
     with {:ok, blend_mode} <-
            Image.Error.put_operation(Image.BlendMode.validate_blend_mode(blend_mode), :compose),
+         {:ok, linear?} <- Compose.validate_linear(Keyword.get(options, :linear, false)),
          {:ok, x} <- validate_offset(:x, x),
          {:ok, y} <- validate_offset(:y, y) do
       {x, y} = xy_offset(base_image, overlay_image, x, y)
-
-      # The overlay would take on the base image's HDR boost, so a gain map
-      # is removed from the result.
-      base_image
-      |> Operation.composite2(overlay_image, blend_mode, x: x, y: y)
-      |> GainMap.drop()
+      composite([base_image, overlay_image], [blend_mode], [x], [y], linear?)
     end
   end
 
@@ -5328,6 +5337,7 @@ defmodule Image do
   def compose(%Vimage{} = base_image, image_list, options) when is_list(image_list) do
     width = Image.width(base_image)
     height = Image.height(base_image)
+    {linear, options} = Keyword.pop(options, :linear, false)
     default_options = Map.new(options)
 
     zipped =
@@ -5356,9 +5366,35 @@ defmodule Image do
       {_x, _y, _height, _width, list} ->
         {overlay_images, x_list, y_list, blend_modes} = unzip_composition(list)
 
-        [base_image | overlay_images]
-        |> Operation.composite(blend_modes, x: x_list, y: y_list)
-        |> GainMap.drop()
+        with {:ok, linear?} <- Compose.validate_linear(linear) do
+          composite([base_image | overlay_images], blend_modes, x_list, y_list, linear?)
+        end
+    end
+  end
+
+  # The overlay would take on the base image's HDR boost, so a gain map is
+  # removed from the result.
+  defp composite(images, blend_modes, x_list, y_list, false) do
+    images
+    |> Operation.composite(blend_modes, x: x_list, y: y_list)
+    |> GainMap.drop()
+  end
+
+  # Blended in linear light, then converted to the color space the images give
+  # without the option, which libvips chooses from all of them. Nothing is
+  # computed to find it. A linear base image stays linear, so that its values
+  # above 1.0 are kept.
+  defp composite([base_image | _] = images, blend_modes, x_list, y_list, true) do
+    options = [x: x_list, y: y_list, "compositing-space": :VIPS_INTERPRETATION_scRGB]
+
+    with {:ok, encoded} <- composite(images, blend_modes, x_list, y_list, false),
+         {:ok, linear} <- Operation.composite(images, blend_modes, options),
+         {:ok, linear} <- GainMap.drop({:ok, linear}) do
+      if Vimage.interpretation(base_image) == :VIPS_INTERPRETATION_scRGB do
+        {:ok, linear}
+      else
+        Operation.colourspace(linear, Vimage.interpretation(encoded))
+      end
     end
   end
 
@@ -5367,7 +5403,8 @@ defmodule Image do
 
     options = Map.merge(Compose.default_composite_options(), options)
 
-    with {:ok, x} <- get_x(image, prev_x, prev_width, options.x, options.dx, options.x_baseline),
+    with :ok <- Compose.reject_linear(options),
+         {:ok, x} <- get_x(image, prev_x, prev_width, options.x, options.dx, options.x_baseline),
          {:ok, y} <- get_y(image, prev_y, prev_height, options.y, options.dy, options.y_baseline),
          {:ok, blend_mode} <-
            Image.Error.put_operation(BlendMode.validate_blend_mode(options.blend_mode), :compose) do
@@ -5428,6 +5465,11 @@ defmodule Image do
     one of the keywords `:top`, `:bottom` or `:middle`. The
     default is `:middle`.
 
+  * `:linear` is a boolean that determines if the images are
+    blended in linear light, as light mixes, instead of by their
+    encoded values. A translucent edge or overlay comes out
+    lighter. The default is `false`.
+
   ### Composition list options
 
   When `overlay_image` is an `image_list`, each entry in
@@ -5437,6 +5479,9 @@ defmodule Image do
   The `options` argument is used as the default options for
   each entry in the list; options set on an individual
   composition take precedence.
+
+  `:linear` applies to the whole composition, so it can only be
+  given in `options`.
 
   * `:x` describes the absolute `x` offset on the
     base image where this image will be placed. If
