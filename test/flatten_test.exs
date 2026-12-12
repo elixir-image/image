@@ -121,4 +121,20 @@ defmodule Image.FlattenTest do
       assert Image.get_pixel!(flattened, 6, 6) == [0, 0, 0, 255]
     end
   end
+
+  describe "an invalid :background" do
+    test "is an error whether or not the image has alpha" do
+      for image <- [Image.new!(2, 2, color: :red), Image.new!(2, 2, color: [255, 0, 0, 128])],
+          background <- ["zz", -1] do
+        assert {:error, %Image.Error{reason: :invalid_color, operation: :flatten}} =
+                 Image.flatten(image, background: background)
+      end
+    end
+
+    test "a valid background leaves an image without alpha unchanged" do
+      image = Image.new!(2, 2, color: :red)
+      assert {:ok, flattened} = Image.flatten(image, background: :white)
+      assert Image.get_pixel!(flattened, 0, 0) == [255, 0, 0]
+    end
+  end
 end

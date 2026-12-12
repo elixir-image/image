@@ -8100,25 +8100,34 @@ defmodule Image do
     end
   end
 
+  # No (or nil) `:background`: defer to libvips' native all-zeros fill
+  # (black in most colorspaces, paper-white in CMYK), matching how
+  # writing to a non-alpha format flattens.
+  defp do_flatten(image, nil) do
+    if has_alpha?(image) do
+      Operation.flatten(image)
+    else
+      {:ok, image}
+    end
+  end
+
+  # The background is resolved even when there is no alpha to flatten,
+  # so an invalid background is an error whatever the image.
   defp do_flatten(image, background) do
-    cond do
-      not has_alpha?(image) ->
-        {:ok, image}
+    resolved = Image.BackgroundColor.resolve(image, background)
 
-      is_nil(background) ->
-        # No (or nil) `:background`: defer to libvips' native all-zeros fill
-        # (black in most colorspaces, paper-white in CMYK), matching how
-        # writing to a non-alpha format flattens.
-        Operation.flatten(image)
+    with {:ok, resolved} <- Image.Error.put_operation(resolved, :flatten) do
+      flatten_onto(image, resolved)
+    end
+  end
 
-      true ->
-        resolved = Image.BackgroundColor.resolve(image, background)
-
-        with {:ok, resolved} <- Image.Error.put_operation(resolved, :flatten) do
-          # Flatten strips alpha and replaces it with the background, so the
-          # background must be the opaque color part only.
-          Operation.flatten(image, background: Pixel.strip_alpha(resolved, image))
-        end
+  defp flatten_onto(image, resolved) do
+    if has_alpha?(image) do
+      # Flatten strips alpha and replaces it with the background, so the
+      # background must be the opaque color part only.
+      Operation.flatten(image, background: Pixel.strip_alpha(resolved, image))
+    else
+      {:ok, image}
     end
   end
 
