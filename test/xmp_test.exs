@@ -1,4 +1,4 @@
-defmodule Image.XmpCoverageTest do
+defmodule Image.XmpTest do
   use ExUnit.Case, async: true
 
   import Image.TestSupport
