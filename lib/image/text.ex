@@ -73,8 +73,11 @@ defmodule Image.Text do
   # The characters Pango ends a line at.
   @line_ends ["\n", "\r", "\u2028", "\u2029"]
 
-  # A comment, tag, entity or grapheme of Pango markup.
-  @markup_token ~r/<!--.*?-->|<(?:"[^"]*"|'[^']*'|[^'">])*>|&[^;\s]*;|\X/su
+  # A comment, tag, entity or grapheme of Pango markup. A `<` or `&` that
+  # starts none of these makes the markup invalid, so it takes the rest of
+  # the markup with it: looking for the end of every one that follows takes
+  # time that grows with the square of the markup's length.
+  @markup_token ~r/<!--.*?-->|<(?:"[^"]*+"|'[^']*+'|[^'">])*+>|&[^;\s]*+;|[<&].*+|\X/su
 
   @typedoc """
   How `text_with_fit/2` set the text: the font size it chose, the

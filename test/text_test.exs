@@ -607,6 +607,17 @@ defmodule Image.TextTest do
       end
     end
 
+    # Looking for the end of each of these in turn takes minutes.
+    @tag timeout: 20_000
+    test "markup with many unfinished tags, comments or entities returns an error in good time" do
+      for markup <- ["<a ", "<!-- ", "<a \"", "&", "&a"] do
+        markup = String.duplicate(markup, 40_000)
+
+        assert {:error, %Image.Error{}} =
+                 Image.Text.text_with_fit({:safe, markup}, font_size: 20, width: 99, max_lines: 2)
+      end
+    end
+
     test "blank lines in the middle of the text count as lines" do
       text = "a" <> String.duplicate("\n", 100_000) <> "b"
 
