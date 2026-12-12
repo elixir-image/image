@@ -18,6 +18,9 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 ### Fixed
 
+* `Image.mutate/2`, `Image.Draw` and the functions that change metadata no longer change the image they are given, or the binary it was made from, when it is already in memory.
+  A drawn image is one such image, so drawing on it again changed the first result too.
+
 * `Image.Text` and `Image.Shape` colour options accept any `t:Image.Pixel.t/0`, as every other colour option does, such as `0.5`, `128` or `"hsl(0 0% 50%)"`, with alpha kept.
   `[0.5, 0.5, 0.5]` is mid grey there, not `#010101`.
 

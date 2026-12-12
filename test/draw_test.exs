@@ -21,6 +21,15 @@ defmodule Image.DrawTest do
     Image.new!(20, 20, color: [10, 20, 30])
   end
 
+  test "drawing on a drawn image leaves it unchanged" do
+    {:ok, first} = Draw.rect(white_image(), 0, 0, 5, 5, color: :red)
+    {:ok, second} = Draw.rect(first, 10, 10, 5, 5, color: :blue)
+
+    assert Image.get_pixel!(first, 12, 12) == [255, 255, 255]
+    assert Image.get_pixel!(second, 12, 12) == [0, 0, 255]
+    assert Image.get_pixel!(second, 2, 2) == [255, 0, 0]
+  end
+
   test "mutating draw a rectangle on a white image" do
     {:ok, image} = Vix.Vips.Operation.black!(500, 500, bands: 3) |> Vix.Vips.Operation.invert()
 

@@ -14,6 +14,8 @@ defmodule Image.Vips.Image do
   # `mutate/2` (defined below) returns whatever its callback returned, and wrapping
   # that again would replace the operation it names.
 
+  alias Image.Vips.Operation
+
   @fallible [
     :build_image,
     :build_image!,
@@ -79,16 +81,21 @@ defmodule Image.Vips.Image do
   # and the server stops when it cannot copy the image into memory, so
   # the link takes the caller down (vix 0.44.1). Copying the image into
   # memory here first turns that failure into an error naming
-  # `:copy_memory`, the libvips operation that failed. The server's own
-  # copy of an image already in memory only takes a reference to it.
+  # `:copy_memory`, the libvips operation that failed.
+  #
+  # `copy_memory/1` only takes a reference to an image that is already in
+  # memory, whose pixels and metadata the server would then change in place,
+  # for every holder of the image and for the binary it was made from. The
+  # `copy` operation first gives the image memory of its own. The server's
+  # own copy then only takes a reference to that.
   #
   # The callback runs inside mutate/2, so an ArgumentError raised by the
   # caller's own code is not rescued here. `Image.mutate/2` checks the
   # value the callback returns instead.
   def mutate(image, callback) do
-    case copy_memory(image) do
-      {:ok, in_memory} -> do_mutate(in_memory, callback)
-      {:error, _reason} = error -> error
+    with {:ok, copy} <- Operation.copy(image),
+         {:ok, in_memory} <- copy_memory(copy) do
+      do_mutate(in_memory, callback)
     end
   end
 
