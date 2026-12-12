@@ -158,8 +158,10 @@ defmodule Image.Text do
 
   * `:font_weight` is one of `:thin`, `:ultralight`, `:light`,
     `:semilight`, `:book`, `:normal`, `:medium`, `:semibold`, `:bold`,
-    `:ultrabold`, `:heavy` or `:ultraheavy` (or the same name as a
-    string), or an integer between `1` and `1_000`. The default is
+    `:ultrabold`, `:heavy` or `:ultraheavy`, or another name Pango has
+    for one of those, such as `:regular`, `:extrabold` or `:black`. A
+    name can also be a string, such as `"bold"` or `"Semi-Bold"`. It can
+    also be an integer between `1` and `1_000`. The default is
     `:normal` which is equivalent to `400`.
 
   * `:font_file` is a path to any `.ttf` font file. If specified,
@@ -380,8 +382,10 @@ defmodule Image.Text do
 
   * `:font_weight` is one of `:thin`, `:ultralight`, `:light`,
     `:semilight`, `:book`, `:normal`, `:medium`, `:semibold`, `:bold`,
-    `:ultrabold`, `:heavy` or `:ultraheavy` (or the same name as a
-    string), or an integer between `1` and `1_000`. The default is
+    `:ultrabold`, `:heavy` or `:ultraheavy`, or another name Pango has
+    for one of those, such as `:regular`, `:extrabold` or `:black`. A
+    name can also be a string, such as `"bold"` or `"Semi-Bold"`. It can
+    also be an integer between `1` and `1_000`. The default is
     `:normal` which is equivalent to `400`.
 
   * `:dpi` sets the resolution of the text generation, a positive
@@ -674,8 +678,10 @@ defmodule Image.Text do
 
   * `:font_weight` is one of `:thin`, `:ultralight`, `:light`,
     `:semilight`, `:book`, `:normal`, `:medium`, `:semibold`, `:bold`,
-    `:ultrabold`, `:heavy` or `:ultraheavy` (or the same name as a
-    string), or an integer between `1` and `1_000`. The default is
+    `:ultrabold`, `:heavy` or `:ultraheavy`, or another name Pango has
+    for one of those, such as `:regular`, `:extrabold` or `:black`. A
+    name can also be a string, such as `"bold"` or `"Semi-Bold"`. It can
+    also be an integer between `1` and `1_000`. The default is
     `:normal` which is equivalent to `400`.
 
   * `:font_size` is an integer font size in pixels, or a list
@@ -836,8 +842,10 @@ defmodule Image.Text do
 
   * `:font_weight` is one of `:thin`, `:ultralight`, `:light`,
     `:semilight`, `:book`, `:normal`, `:medium`, `:semibold`, `:bold`,
-    `:ultrabold`, `:heavy` or `:ultraheavy` (or the same name as a
-    string), or an integer between `1` and `1_000`. The default is
+    `:ultrabold`, `:heavy` or `:ultraheavy`, or another name Pango has
+    for one of those, such as `:regular`, `:extrabold` or `:black`. A
+    name can also be a string, such as `"bold"` or `"Semi-Bold"`. It can
+    also be an integer between `1` and `1_000`. The default is
     `:normal` which is equivalent to `400`.
 
   * `:font_size` is an integer font size in pixels, or a list

@@ -46,6 +46,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.Text` shortens a long text given `:max_lines` or a list of font sizes, instead of returning a libvips error that it is too big, and accepts a number or an atom as the text there instead of raising.
 
+* `Image.Text` applies a `:font_weight` given as a string, such as `"bold"` or `"Semi-Bold"`, instead of ignoring it.
+
 * `Image.Text` functions return `:invalid_argument`, instead of raising, for `nil`, a list, or a tuple other than `{:safe, iodata}` as text, for options that are not a keyword list (or, for `simple_text/2` and the `add_background*` functions, the map `Image.Options.Text.validate_options/1` returns), and `:invalid_option` for a `:width`, `:height` or `:dpi` of 0 or an unknown `:font_weight`. Text that is not valid UTF-8 is rejected too.
 
 * `Image.Draw.image/5` and `image!/5` document their `:mode` option instead of a `:color` option they reject, and `Image.CombineMode.validate/1` rejects `:last`, libvips' end-of-list marker, which crashed `mode: :last`.

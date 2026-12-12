@@ -7,7 +7,8 @@ defmodule Image.Options.Text do
   alias Image.Pixel
   alias Vix.Vips.Image, as: Vimage
 
-  # The weight names Pango markup accepts in a span's font_weight.
+  # The weight names Pango markup accepts in a span's font_weight. The
+  # names after `:ultraheavy` are its other names for the same weights.
   @font_weights [
     :thin,
     :ultralight,
@@ -20,10 +21,19 @@ defmodule Image.Options.Text do
     :bold,
     :ultrabold,
     :heavy,
-    :ultraheavy
+    :ultraheavy,
+    :extralight,
+    :demilight,
+    :regular,
+    :demibold,
+    :extrabold,
+    :black,
+    :extraheavy,
+    :ultrablack,
+    :extrablack
   ]
 
-  @font_weight_names Enum.map(@font_weights, &Atom.to_string/1)
+  @font_weight_names Map.new(@font_weights, &{Atom.to_string(&1), &1})
 
   @typedoc "A font weight name Pango accepts."
   @type font_weight ::
@@ -39,6 +49,15 @@ defmodule Image.Options.Text do
           | :ultrabold
           | :heavy
           | :ultraheavy
+          | :extralight
+          | :demilight
+          | :regular
+          | :demibold
+          | :extrabold
+          | :black
+          | :extraheavy
+          | :ultrablack
+          | :extrablack
 
   @type t :: [
           {:font, String.t()}
@@ -244,9 +263,20 @@ defmodule Image.Options.Text do
     {:cont, options}
   end
 
-  defp validate_option({:font_weight, font_weight}, options)
-       when font_weight in @font_weights or font_weight in @font_weight_names do
-    {:cont, options}
+  # As Pango does, a name is matched in any case and with or without the
+  # hyphen after its prefix, as in "Semi-Bold".
+  defp validate_option({:font_weight = option, font_weight}, options)
+       when is_atom(font_weight) or is_binary(font_weight) do
+    name =
+      font_weight
+      |> to_string()
+      |> String.downcase(:ascii)
+      |> String.replace(~r/\A(semi|demi|ultra|extra)-/, "\\1")
+
+    case @font_weight_names do
+      %{^name => weight} -> {:cont, Keyword.put(options, option, weight)}
+      _other -> {:halt, {:error, invalid_option(option, font_weight)}}
+    end
   end
 
   defp validate_option({:font_weight, font_weight}, options)

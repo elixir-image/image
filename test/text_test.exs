@@ -859,16 +859,36 @@ defmodule Image.TextTest do
     end
 
     test "an unknown :font_weight returns :invalid_option" do
-      for weight <- [:foo, "zz", 0, 1001] do
+      for weight <- [:foo, "zz", "", nil, "bold'", "b-old", "extra--bold", <<255>>, 0, 1001] do
         assert {:error, %Image.Error{reason: :invalid_option, value: {:font_weight, ^weight}}} =
                  Image.Text.text("a", font_weight: weight)
       end
     end
 
-    test "every font weight name renders, as an atom or a string" do
-      for weight <- [:thin, :semilight, :book, :medium, :semibold, :ultraheavy, "bold"] do
-        assert {:ok, _image} = Image.Text.text("a", font_weight: weight)
+    test "every font weight name Pango has renders, as an atom or a string" do
+      weights = ~w(thin ultralight extralight light semilight demilight book normal regular
+        medium semibold demibold bold ultrabold extrabold heavy black ultraheavy extraheavy
+        ultrablack extrablack)a
+
+      for weight <- weights do
+        assert {:ok, from_atom} = Image.Text.text("a", font_weight: weight)
+        assert {:ok, from_string} = Image.Text.text("a", font_weight: Atom.to_string(weight))
+        assert Vimage.write_to_binary(from_atom) == Vimage.write_to_binary(from_string)
       end
+    end
+
+    test "a font weight given as a string is applied" do
+      {:ok, bold} = Image.Text.text("Hello", font_weight: :bold)
+      {:ok, normal} = Image.Text.text("Hello", font_weight: :normal)
+      refute Vimage.write_to_binary(bold) == Vimage.write_to_binary(normal)
+
+      for weight <- ["bold", "Bold", :Bold] do
+        {:ok, image} = Image.Text.text("Hello", font_weight: weight)
+        assert Vimage.write_to_binary(image) == Vimage.write_to_binary(bold)
+      end
+
+      assert {:ok, %{font_weight: :semibold}} =
+               Image.Options.Text.validate_options(font_weight: "Semi-Bold")
     end
   end
 
