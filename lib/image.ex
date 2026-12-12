@@ -13444,10 +13444,10 @@ defmodule Image do
     by the luminance. The default is `0.0` meaning no lightness
     adjustment.
 
-  * `:saturation` is any float greater than `0.0`. A number less
-    than `1.0` means reduce saturation. A number greater than `1.0`
-    means increas saturation. The default is `1.0` meaning no
-    saturation adjustment.
+  * `:saturation` is any number that is `0.0` or greater. A number
+    less than `1.0` means reduce saturation and `0.0` gives a grey
+    image. A number greater than `1.0` means increase saturation.
+    The default is `1.0` meaning no saturation adjustment.
 
   * `:hue` is an integer angle in degrees added to the hue. This is often
     referred to as the *hug angle* and the operation as adjusting
@@ -13477,7 +13477,7 @@ defmodule Image do
   def modulate(%Vimage{} = image, options \\ []) do
     with {:ok, options} <- Options.Modulate.validate_options(options) do
       without_alpha_band(image, fn image ->
-        with_colorspace(image, :lch, fn image ->
+        with_saturation(image, options.saturation, fn image ->
           multipliers = [options.brightness, options.saturation, 1.0]
           addends = [options.lightness, 0.0, options.hue]
           Operation.linear(image, multipliers, addends)
@@ -13512,10 +13512,10 @@ defmodule Image do
     by the luminance. The default is `0.0` meaning no lightness
     adjustment.
 
-  * `:saturation` is any float greater than `0.0`. A number less
-    than `1.0` means reduce saturation. A number greater than `1.0`
-    means increas saturation. The default is `1.0` meaning no
-    saturation adjustment.
+  * `:saturation` is any number that is `0.0` or greater. A number
+    less than `1.0` means reduce saturation and `0.0` gives a grey
+    image. A number greater than `1.0` means increase saturation.
+    The default is `1.0` meaning no saturation adjustment.
 
   * `:hue` is an integer angle in degrees added to the hue. This is often
     referred to as the *hug angle* and the operation as adjusting
@@ -14384,9 +14384,9 @@ defmodule Image do
 
   * `image` is any `t:Vix.Vips.Image.t/0`.
 
-  * `saturation` is any float greater than `0.0`. A number less
-    than `1.0` means reduce saturation. A number greater than `1.0`
-    means increase saturation.
+  * `saturation` is any number that is `0.0` or greater. A number
+    less than `1.0` means reduce saturation and `0.0` gives a grey
+    image. A number greater than `1.0` means increase saturation.
 
   ### Returns
 
@@ -14409,9 +14409,7 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
   def saturation(%Vimage{} = image, saturation) when is_multiplier(saturation) do
     without_alpha_band(image, fn image ->
-      with_colorspace(image, :lch, fn i ->
-        Image.Math.multiply(i, [1.0, saturation, 1.0])
-      end)
+      with_saturation(image, saturation, &Image.Math.multiply(&1, [1.0, saturation, 1.0]))
     end)
   end
 
@@ -14422,6 +14420,34 @@ defmodule Image do
       saturation,
       "a number greater than or equal to 0"
     )
+  end
+
+  # Applies `fun` to the image in the LCh color space. The way back from LCh
+  # rounds each channel by itself, which leaves those of a color with no
+  # saturation a little apart, so such an image is made grey first.
+  defp with_saturation(image, saturation, fun) when saturation == 0 do
+    with_colorspace(image, :lch, fn lch ->
+      with {:ok, lch} <- fun.(lch) do
+        to_grey(lch, Vimage.interpretation(image))
+      end
+    end)
+  end
+
+  defp with_saturation(image, _saturation, fun) do
+    with_colorspace(image, :lch, fun)
+  end
+
+  # The grey of the same depth as the color space the image returns to.
+  defp to_grey(image, :VIPS_INTERPRETATION_sRGB) do
+    Operation.colourspace(image, :VIPS_INTERPRETATION_B_W)
+  end
+
+  defp to_grey(image, :VIPS_INTERPRETATION_RGB16) do
+    Operation.colourspace(image, :VIPS_INTERPRETATION_GREY16)
+  end
+
+  defp to_grey(image, _interpretation) do
+    {:ok, image}
   end
 
   @doc """
@@ -14436,17 +14462,13 @@ defmodule Image do
 
   * `image` is any `t:Vix.Vips.Image.t/0`.
 
-  * `saturation` is any float greater than `0.0`. A number less
-    than `1.0` means reduce saturation. A number greater than `1.0`
-    means increase saturation.
+  * `saturation` is any number that is `0.0` or greater. A number
+    less than `1.0` means reduce saturation and `0.0` gives a grey
+    image. A number greater than `1.0` means increase saturation.
 
   ### Arguments
 
   * `image` is any `t:Vix.Vips.Image.t/0`.
-
-  * `saturation` is any float greater than `0.0`. A number less
-    than `1.0` means reduce saturation. A number greater than `1.0`
-    means increas saturation.
 
   ### Returns
 
