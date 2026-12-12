@@ -551,8 +551,9 @@ defmodule Image.Text do
 
     * `:truncated?` is `true` when the text did not fit at any size
       and was shortened, or was cut to the box where it could not be
-      shortened (markup, or a box too small for one grapheme). In
-      that last case `:text` is the whole text.
+      shortened (markup, or a box too small for one grapheme). Where
+      it was cut to the box, `:text` is the whole text, without any
+      blank space around it unless it is markup.
 
     or
 
@@ -569,8 +570,13 @@ defmodule Image.Text do
     Markup (`{:safe, markup}`) is laid out whole even then, and is
     cropped to the box, not shortened, when it does not fit.
 
-  * Text that fits at no size, but does without the blank space around
-    it, is set without that space rather than being shortened.
+  * Text, other than markup, that fits at no size but does without the
+    blank space around it is set without that space rather than being
+    shortened.
+
+  * Text too large for libvips to draw is an error when there is no
+    height to fit it in: neither `:height` nor `:max_lines`, or a
+    `:max_lines` whose lines are themselves too tall to draw.
 
   ### Examples
 
@@ -1556,9 +1562,12 @@ defmodule Image.Text do
   end
 
   defp fit_size({:ok, {layer, false}}, string, [font_size], limits, options) do
-    case surrounded_text(string, limits) do
-      nil -> shorten(string, font_size, limits, layer, options)
-      text -> fit_sizes(text, List.wrap(options.font_size), options)
+    text = surrounded_text(string, limits)
+
+    if is_nil(text) do
+      shorten(string, font_size, limits, layer, options)
+    else
+      fit_sizes(text, List.wrap(options.font_size), options)
     end
   end
 
@@ -1567,9 +1576,12 @@ defmodule Image.Text do
   end
 
   defp fit_size({:error, _reason} = error, string, _font_sizes, limits, options) do
-    case surrounded_text(string, limits) do
-      nil -> error
-      text -> fit_sizes(text, List.wrap(options.font_size), options)
+    text = surrounded_text(string, limits)
+
+    if is_nil(text) do
+      error
+    else
+      fit_sizes(text, List.wrap(options.font_size), options)
     end
   end
 
@@ -1809,21 +1821,19 @@ defmodule Image.Text do
       |> List.duplicate(max_lines)
       |> Enum.join("\n")
 
-    case {measure_string(lines, options), graphemes} do
-      {{:ok, layer}, _graphemes} ->
-        {:ok, Image.height(layer)}
-
-      {{:error, _reason}, [_grapheme]} ->
-        {:ok, nil}
-
-      {{:error, _reason}, graphemes} ->
-        graphemes
-        |> Enum.split(div(length(graphemes), 2))
-        |> taller_half(max_lines, options)
+    case measure_string(lines, options) do
+      {:ok, layer} -> {:ok, Image.height(layer)}
+      {:error, _reason} -> taller_half(graphemes, max_lines, options)
     end
   end
 
-  defp taller_half({left, right}, max_lines, options) do
+  defp taller_half([_grapheme], _max_lines, _options) do
+    {:ok, nil}
+  end
+
+  defp taller_half(graphemes, max_lines, options) do
+    {left, right} = Enum.split(graphemes, div(length(graphemes), 2))
+
     with {:ok, left_height} when is_integer(left_height) <-
            sample_height(left, max_lines, options),
          {:ok, right_height} when is_integer(right_height) <-
