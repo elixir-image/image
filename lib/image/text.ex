@@ -153,16 +153,19 @@ defmodule Image.Text do
     at `。`, `！` or `？`. The `:ellipsis` is added either way; pass
     `ellipsis: ""` to end at the sentence's own punctuation.
 
-  * `:font_weight` is one of `:ultralight`, `:light`, `:normal`, `:bold`,
-    `:ultrabold`, `:heavy` or an integer between `1` and `1_000`.
-    The default is `:normal` which is equivalent to `400`.
+  * `:font_weight` is one of `:thin`, `:ultralight`, `:light`,
+    `:semilight`, `:book`, `:normal`, `:medium`, `:semibold`, `:bold`,
+    `:ultrabold`, `:heavy` or `:ultraheavy` (or the same name as a
+    string), or an integer between `1` and `1_000`. The default is
+    `:normal` which is equivalent to `400`.
 
   * `:font_file` is a path to any `.ttf` font file. If specified,
     the `:font` parameter is also required. On macOS it takes effect
     only when `PANGOCAIRO_BACKEND=fc` is set; see "Fonts" in the
     module documentation, which also covers `FONTCONFIG_FILE`.
 
-  * `:dpi` sets the resolution of the text generation. The
+  * `:dpi` sets the resolution of the text generation, a positive
+    integer. The
     default `72` which is suitable for screen output. `300`
     may be more appropriate for printed output.
 
@@ -372,11 +375,14 @@ defmodule Image.Text do
     only when `PANGOCAIRO_BACKEND=fc` is set; see "Fonts" in the
     module documentation, which also covers `FONTCONFIG_FILE`.
 
-  * `:font_weight` is one of `:ultralight`, `:light`, `:normal`, `:bold`,
-    `:ultrabold`, `:heavy` or an integer between `1` and `1_000`.
-    The default is `:normal` which is equivalent to `400`.
+  * `:font_weight` is one of `:thin`, `:ultralight`, `:light`,
+    `:semilight`, `:book`, `:normal`, `:medium`, `:semibold`, `:bold`,
+    `:ultrabold`, `:heavy` or `:ultraheavy` (or the same name as a
+    string), or an integer between `1` and `1_000`. The default is
+    `:normal` which is equivalent to `400`.
 
-  * `:dpi` sets the resolution of the text generation. The
+  * `:dpi` sets the resolution of the text generation, a positive
+    integer. The
     default `72` which is suitable for screen output. `300`
     may be more appropriate for printed output.
 
@@ -654,9 +660,11 @@ defmodule Image.Text do
     The default is "Helvetica". The system command `fc-list`
     can typically be used to see what fonts are available.
 
-  * `:font_weight` is one of `:ultralight`, `:light`, `:normal`, `:bold`,
-    `:ultrabold`, `:heavy` or an integer between `1` and `1_000`.
-    The default is `:normal` which is equivalent to `400`.
+  * `:font_weight` is one of `:thin`, `:ultralight`, `:light`,
+    `:semilight`, `:book`, `:normal`, `:medium`, `:semibold`, `:bold`,
+    `:ultrabold`, `:heavy` or `:ultraheavy` (or the same name as a
+    string), or an integer between `1` and `1_000`. The default is
+    `:normal` which is equivalent to `400`.
 
   * `:font_size` is an integer font size in pixels, or a list
     of them. The default is `50`. Given a list, the text is set at
@@ -687,7 +695,8 @@ defmodule Image.Text do
     at `。`, `！` or `？`. The `:ellipsis` is added either way; pass
     `ellipsis: ""` to end at the sentence's own punctuation.
 
-  * `:dpi` sets the resolution of the text generation. The
+  * `:dpi` sets the resolution of the text generation, a positive
+    integer. The
     default `72` which is suitable for screen output. `300`
     may be more appropriate for printed output.
 
@@ -799,9 +808,11 @@ defmodule Image.Text do
     The default is "Helvetica". The system command `fc-list`
     can typically be used to see what fonts are available.
 
-  * `:font_weight` is one of `:ultralight`, `:light`, `:normal`, `:bold`,
-    `:ultrabold`, `:heavy` or an integer between `1` and `1_000`.
-    The default is `:normal` which is equivalent to `400`.
+  * `:font_weight` is one of `:thin`, `:ultralight`, `:light`,
+    `:semilight`, `:book`, `:normal`, `:medium`, `:semibold`, `:bold`,
+    `:ultrabold`, `:heavy` or `:ultraheavy` (or the same name as a
+    string), or an integer between `1` and `1_000`. The default is
+    `:normal` which is equivalent to `400`.
 
   * `:font_size` is an integer font size in pixels, or a list
     of them. The default is `50`. Given a list, the text is set at
@@ -832,7 +843,8 @@ defmodule Image.Text do
     at `。`, `！` or `？`. The `:ellipsis` is added either way; pass
     `ellipsis: ""` to end at the sentence's own punctuation.
 
-  * `:dpi` sets the resolution of the text generation. The
+  * `:dpi` sets the resolution of the text generation, a positive
+    integer. The
     default `72` which is suitable for screen output. `300`
     may be more appropriate for printed output.
 
@@ -1961,7 +1973,9 @@ defmodule Image.Text do
 
   defp escape_html_text({:safe, markup} = text) do
     if iodata?(markup) do
-      {:ok, IO.iodata_to_binary(markup)}
+      markup
+      |> IO.iodata_to_binary()
+      |> valid_utf8(text)
     else
       invalid_text(text)
     end
@@ -1975,12 +1989,24 @@ defmodule Image.Text do
     if is_nil(Phoenix.HTML.Safe.impl_for(string)) do
       invalid_text(string)
     else
-      string =
-        string
-        |> Phoenix.HTML.html_escape()
-        |> Phoenix.HTML.safe_to_string()
+      string
+      |> Phoenix.HTML.html_escape()
+      |> Phoenix.HTML.safe_to_string()
+      |> valid_utf8(string)
+    end
+  end
 
-      {:ok, string}
+  defp valid_utf8(markup, text) do
+    if String.valid?(markup) do
+      {:ok, markup}
+    else
+      {:error,
+       %Image.Error{
+         reason: :invalid_argument,
+         operation: :text,
+         value: text,
+         message: "Invalid text #{inspect(text, limit: 4)}. It is not valid UTF-8"
+       }}
     end
   end
 

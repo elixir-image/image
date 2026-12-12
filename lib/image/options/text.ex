@@ -7,16 +7,49 @@ defmodule Image.Options.Text do
   alias Image.Pixel
   alias Vix.Vips.Image, as: Vimage
 
+  # The weight names Pango markup accepts in a span's font_weight.
+  @font_weights [
+    :thin,
+    :ultralight,
+    :light,
+    :semilight,
+    :book,
+    :normal,
+    :medium,
+    :semibold,
+    :bold,
+    :ultrabold,
+    :heavy,
+    :ultraheavy
+  ]
+
+  @font_weight_names Enum.map(@font_weights, &Atom.to_string/1)
+
+  @typedoc "A font weight name Pango accepts."
+  @type font_weight ::
+          :thin
+          | :ultralight
+          | :light
+          | :semilight
+          | :book
+          | :normal
+          | :medium
+          | :semibold
+          | :bold
+          | :ultrabold
+          | :heavy
+          | :ultraheavy
+
   @type t :: [
           {:font, String.t()}
           | {:font_size, non_neg_integer() | [pos_integer(), ...]}
           | {:max_lines, pos_integer() | nil}
           | {:ellipsis, String.t()}
           | {:shorten_at, :word | :sentence}
-          | {:dpi, non_neg_integer()}
+          | {:dpi, pos_integer()}
           | {:text_fill_color, Pixel.t() | :markup}
           | {:text_stroke_width, pos_integer()}
-          | {:font_weight, atom()}
+          | {:font_weight, font_weight() | String.t() | 1..1000}
           | {:background_fill_color, Pixel.t()}
           | {:background_stroke_color, Pixel.t()}
           | {:background_stroke_width, pos_integer()}
@@ -212,7 +245,7 @@ defmodule Image.Options.Text do
   end
 
   defp validate_option({:font_weight, font_weight}, options)
-       when is_binary(font_weight) or is_atom(font_weight) do
+       when font_weight in @font_weights or font_weight in @font_weight_names do
     {:cont, options}
   end
 
@@ -254,7 +287,7 @@ defmodule Image.Options.Text do
   end
 
   defp validate_option({:dpi, dpi}, options)
-       when is_integer(dpi) and dpi >= 0 do
+       when is_integer(dpi) and dpi > 0 do
     {:cont, options}
   end
 

@@ -788,6 +788,33 @@ defmodule Image.TextTest do
         assert {:ok, _image} = function.(image, validated)
       end
     end
+
+    test "text that is not valid UTF-8 returns :invalid_argument with the text" do
+      for text <- [<<255, 254>>, {:safe, [<<255>>]}] do
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^text} = error} =
+                 Image.Text.text(text)
+
+        assert error.message =~ "not valid UTF-8"
+      end
+    end
+
+    test "a :dpi of 0 returns :invalid_option" do
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:dpi, 0}}} =
+               Image.Text.text("a", dpi: 0)
+    end
+
+    test "an unknown :font_weight returns :invalid_option" do
+      for weight <- [:foo, "zz", 0, 1001] do
+        assert {:error, %Image.Error{reason: :invalid_option, value: {:font_weight, ^weight}}} =
+                 Image.Text.text("a", font_weight: weight)
+      end
+    end
+
+    test "every font weight name renders, as an atom or a string" do
+      for weight <- [:thin, :semilight, :book, :medium, :semibold, :ultraheavy, "bold"] do
+        assert {:ok, _image} = Image.Text.text("a", font_weight: weight)
+      end
+    end
   end
 
   defp opaque_colors(image) do
