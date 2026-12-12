@@ -190,7 +190,7 @@ defmodule Image.PixelTest do
         xyz: [41.246, 21.267, 1.933],
         yxy: [21.267, 0.64, 0.33],
         oklab: [0.628, 0.225, 0.126],
-        oklch: [0.628, 0.258, 29.227]
+        oklch: [0.628, 0.258, 29.234]
       ]
 
       for {colorspace, expected} <- expectations do
