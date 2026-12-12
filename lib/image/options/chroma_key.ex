@@ -142,6 +142,11 @@ defmodule Image.Options.ChromaKey do
     }
   end
 
-  defp default_options(:threshold), do: [color: :auto, threshold: 20]
-  defp default_options(:range), do: []
+  defp default_options(:threshold) do
+    [color: :auto, threshold: 20]
+  end
+
+  defp default_options(:range) do
+    []
+  end
 end

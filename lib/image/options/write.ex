@@ -446,17 +446,24 @@ defmodule Image.Options.Write do
   end
 
   # Range 1..10
-  defp conform_effort(effort, ".png"), do: effort
+  defp conform_effort(effort, ".png") do
+    effort
+  end
 
   # Range 1..10
-  defp conform_effort(effort, image_type) when is_gif(image_type), do: effort
+  defp conform_effort(effort, image_type) when is_gif(image_type) do
+    effort
+  end
 
   # Range 0..9
-  defp conform_effort(effort, image_type) when is_heif(image_type) or is_avif(image_type),
-    do: effort - 1
+  defp conform_effort(effort, image_type) when is_heif(image_type) or is_avif(image_type) do
+    effort - 1
+  end
 
   # Range 0..6
-  defp conform_effort(effort, ".webp"), do: round(effort / 10 * 6)
+  defp conform_effort(effort, ".webp") do
+    round(effort / 10 * 6)
+  end
 
   # libvips 8.15 deprecated the boolean `strip` save option in favour of the
   # `keep` flag. Vix removes deprecated properties from the operation it builds,

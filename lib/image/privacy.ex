@@ -470,13 +470,33 @@ defmodule Image.Privacy do
 
   # A binary that starts with an image signature is the image's bytes,
   # as in `Image.open/2`, and any other binary is a path.
-  defp read_bytes(<<0xFF, 0xD8, 0xFF, _rest::binary>> = bytes), do: {:ok, bytes}
-  defp read_bytes(<<0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, _rest::binary>> = bytes), do: {:ok, bytes}
-  defp read_bytes(<<"RIFF", _size::32, "WEBP", _rest::binary>> = bytes), do: {:ok, bytes}
-  defp read_bytes(<<"GIF8", _rest::binary>> = bytes), do: {:ok, bytes}
-  defp read_bytes(<<"II", 0x2A, 0x00, _rest::binary>> = bytes), do: {:ok, bytes}
-  defp read_bytes(<<"MM", 0x00, 0x2A, _rest::binary>> = bytes), do: {:ok, bytes}
-  defp read_bytes(<<_size::binary-size(4), "ftyp", _rest::binary>> = bytes), do: {:ok, bytes}
+  defp read_bytes(<<0xFF, 0xD8, 0xFF, _rest::binary>> = bytes) do
+    {:ok, bytes}
+  end
+
+  defp read_bytes(<<0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, _rest::binary>> = bytes) do
+    {:ok, bytes}
+  end
+
+  defp read_bytes(<<"RIFF", _size::32, "WEBP", _rest::binary>> = bytes) do
+    {:ok, bytes}
+  end
+
+  defp read_bytes(<<"GIF8", _rest::binary>> = bytes) do
+    {:ok, bytes}
+  end
+
+  defp read_bytes(<<"II", 0x2A, 0x00, _rest::binary>> = bytes) do
+    {:ok, bytes}
+  end
+
+  defp read_bytes(<<"MM", 0x00, 0x2A, _rest::binary>> = bytes) do
+    {:ok, bytes}
+  end
+
+  defp read_bytes(<<_size::binary-size(4), "ftyp", _rest::binary>> = bytes) do
+    {:ok, bytes}
+  end
 
   defp read_bytes(path) do
     case File.read(path) do

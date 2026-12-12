@@ -108,8 +108,13 @@ defmodule Image.Matrix do
     }
   end
 
-  defp infer(value) when is_integer(value), do: {:s, 64}
-  defp infer(value) when is_float(value), do: {:f, 32}
+  defp infer(value) when is_integer(value) do
+    {:s, 64}
+  end
+
+  defp infer(value) when is_float(value) do
+    {:f, 32}
+  end
 
   defp merge({type, left_size}, {type, right_size}) do
     {type, max(left_size, right_size)}
@@ -130,9 +135,23 @@ defmodule Image.Matrix do
     end
   end
 
-  defp type_to_int(:c), do: 4
-  defp type_to_int(:f), do: 3
-  defp type_to_int(:bf), do: 2
-  defp type_to_int(:s), do: 1
-  defp type_to_int(:u), do: 0
+  defp type_to_int(:c) do
+    4
+  end
+
+  defp type_to_int(:f) do
+    3
+  end
+
+  defp type_to_int(:bf) do
+    2
+  end
+
+  defp type_to_int(:s) do
+    1
+  end
+
+  defp type_to_int(:u) do
+    0
+  end
 end

@@ -26,8 +26,9 @@ defmodule Image.Blurhash.Utils do
     sign * :math.pow(abs(value), exponent)
   end
 
-  def unquantize_color(quantized_color, max_ac),
-    do: sign_pow((quantized_color - 9) / 9, 2) * max_ac
+  def unquantize_color(quantized_color, max_ac) do
+    sign_pow((quantized_color - 9) / 9, 2) * max_ac
+  end
 
   def quantize_color(color, max_ac) do
     value = floor(sign_pow(color / max_ac, 0.5) * 9 + 9.5)

@@ -294,10 +294,13 @@ if Image.xav_configured?() do
       }
     end
 
-    defp framerate_to_fps({num, den}) when is_integer(num) and is_integer(den) and den > 0,
-      do: num / den
+    defp framerate_to_fps({num, den}) when is_integer(num) and is_integer(den) and den > 0 do
+      num / den
+    end
 
-    defp framerate_to_fps(_), do: 0.0
+    defp framerate_to_fps(_) do
+      0.0
+    end
 
     # ----- close -------------------------------------------------------------
 
@@ -884,7 +887,9 @@ if Image.xav_configured?() do
       trunc(millis / 1000 * fps)
     end
 
-    defp seek_to_frame(%__MODULE__{} = video, 0), do: {:ok, video}
+    defp seek_to_frame(%__MODULE__{} = video, 0) do
+      {:ok, video}
+    end
 
     defp seek_to_frame(%__MODULE__{} = video, frame) do
       seconds = frame / max(video.fps, 1.0)

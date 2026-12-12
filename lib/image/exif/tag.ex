@@ -9,8 +9,9 @@ defmodule Image.Exif.Tag do
 
   # unsigned byte, size = 1
   @spec value(non_neg_integer(), non_neg_integer(), value(), context()) :: any()
-  def value(1, count, value, context),
-    do: decode_numeric(value, count, 1, context)
+  def value(1, count, value, context) do
+    decode_numeric(value, count, 1, context)
+  end
 
   # ascii string, size = 1
   def value(2, count, value, {exif, _offset, ru}) do
@@ -36,27 +37,34 @@ defmodule Image.Exif.Tag do
   end
 
   # unsigned short, size = 2
-  def value(3, count, value, context),
-    do: decode_numeric(value, count, 2, context)
+  def value(3, count, value, context) do
+    decode_numeric(value, count, 2, context)
+  end
 
   # unsigned long, size = 4
-  def value(4, count, value, context),
-    do: decode_numeric(value, count, 4, context)
+  def value(4, count, value, context) do
+    decode_numeric(value, count, 4, context)
+  end
 
   # unsigned rational, size = 8
-  def value(5, count, value, context),
-    do: decode_ratio(value, count, context, :unsigned)
+  def value(5, count, value, context) do
+    decode_ratio(value, count, context, :unsigned)
+  end
 
   # undefined, size = 1
-  def value(7, count, value, context),
-    do: decode_numeric(value, count, 1, context)
+  def value(7, count, value, context) do
+    decode_numeric(value, count, 1, context)
+  end
 
   # signed rational, size = 8
-  def value(10, count, value, context),
-    do: decode_ratio(value, count, context, :signed)
+  def value(10, count, value, context) do
+    decode_ratio(value, count, context, :signed)
+  end
 
   # Handle malformed tags
-  def value(_, _, _, _), do: nil
+  def value(_, _, _, _) do
+    nil
+  end
 
   @spec decode_numeric(
           value :: value(),
@@ -103,8 +111,13 @@ defmodule Image.Exif.Tag do
   end
 
   @spec do_decode_ratio(list(), non_neg_integer()) :: any()
-  defp do_decode_ratio([result | _], 1), do: result
-  defp do_decode_ratio(result, _), do: result
+  defp do_decode_ratio([result | _], 1) do
+    result
+  end
+
+  defp do_decode_ratio(result, _) do
+    result
+  end
 
   @spec decode_ratios(
           value :: value(),
@@ -113,7 +126,9 @@ defmodule Image.Exif.Tag do
           (any() -> non_neg_integer()),
           :unsigned | :signed
         ) :: list()
-  defp decode_ratios(_data, 0, _offset, _ru, _signed), do: []
+  defp decode_ratios(_data, 0, _offset, _ru, _signed) do
+    []
+  end
 
   defp decode_ratios(data, count, offset, ru, signed) do
     case data do
@@ -138,7 +153,9 @@ defmodule Image.Exif.Tag do
   end
 
   @spec read_unsigned_many(binary(), non_neg_integer(), ([any()] -> binary())) :: any()
-  defp read_unsigned_many(<<>>, _size, _ru), do: []
+  defp read_unsigned_many(<<>>, _size, _ru) do
+    []
+  end
 
   defp read_unsigned_many(data, size, ru) do
     <<number::binary-size(^size), rest::binary>> = data
@@ -146,9 +163,12 @@ defmodule Image.Exif.Tag do
   end
 
   @spec maybe_signed_int(non_neg_integer(), :signed | :unsigned) :: non_neg_integer()
-  defp maybe_signed_int(x, :signed) when x > @max_signed_32_bit_int,
-    do: x - (@max_signed_32_bit_int + 1) * 2
+  defp maybe_signed_int(x, :signed) when x > @max_signed_32_bit_int do
+    x - (@max_signed_32_bit_int + 1) * 2
+  end
 
   # +ve or unsigned
-  defp maybe_signed_int(x, _), do: x
+  defp maybe_signed_int(x, _) do
+    x
+  end
 end

@@ -98,7 +98,9 @@ defmodule Image.BackgroundColor do
 
   # `:opacity` is the only supported key in the wrapped form. A missing or
   # misspelled key is reported as an error rather than raised.
-  defp fetch_opacity(_spec, opacity: opacity), do: {:ok, opacity}
+  defp fetch_opacity(_spec, opacity: opacity) do
+    {:ok, opacity}
+  end
 
   defp fetch_opacity(spec, opts) do
     {:error,

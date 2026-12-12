@@ -23,7 +23,9 @@ defmodule Image.Options.Vignette do
   @default_strength 0.5
 
   @doc false
-  def default_strength, do: @default_strength
+  def default_strength do
+    @default_strength
+  end
 
   @doc """
   Validate the options for `Image.vignette/2`.

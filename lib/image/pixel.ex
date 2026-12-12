@@ -307,7 +307,9 @@ defmodule Image.Pixel do
     Enum.all?(list, &is_float/1)
   end
 
-  defp pre_encoded?(_list, _interpretation), do: false
+  defp pre_encoded?(_list, _interpretation) do
+    false
+  end
 
   defp do_to_pixel_vimage(image, color, options) do
     interpretation = Image.colorspace(image)
@@ -747,16 +749,25 @@ defmodule Image.Pixel do
   """
   @spec opacity_fraction(opacity :: opacity()) :: {:ok, float()} | {:error, Image.Error.t()}
 
-  def opacity_fraction(:transparent), do: {:ok, 0.0}
-  def opacity_fraction(:opaque), do: {:ok, 1.0}
+  def opacity_fraction(:transparent) do
+    {:ok, 0.0}
+  end
 
-  def opacity_fraction(int) when is_integer(int) and int in 0..255,
-    do: {:ok, int / 255}
+  def opacity_fraction(:opaque) do
+    {:ok, 1.0}
+  end
 
-  def opacity_fraction(float) when is_float(float) and float >= 0.0 and float <= 1.0,
-    do: {:ok, float}
+  def opacity_fraction(int) when is_integer(int) and int in 0..255 do
+    {:ok, int / 255}
+  end
 
-  def opacity_fraction(other), do: invalid_opacity(other)
+  def opacity_fraction(float) when is_float(float) and float >= 0.0 and float <= 1.0 do
+    {:ok, float}
+  end
+
+  def opacity_fraction(other) do
+    invalid_opacity(other)
+  end
 
   @doc """
   Same as `opacity_fraction/1`, but raises on error.
@@ -788,18 +799,28 @@ defmodule Image.Pixel do
   ## Internals --------------------------------------------------------------
 
   # Resolve the user input into a Color struct.
-  defp resolve(:none), do: {:ok, %Color.SRGB{r: 0.0, g: 0.0, b: 0.0, alpha: 0.0}}
-  defp resolve(:transparent), do: {:ok, %Color.SRGB{r: 0.0, g: 0.0, b: 0.0, alpha: 0.0}}
-  defp resolve(:opaque), do: {:ok, %Color.SRGB{r: 0.0, g: 0.0, b: 0.0, alpha: 1.0}}
+  defp resolve(:none) do
+    {:ok, %Color.SRGB{r: 0.0, g: 0.0, b: 0.0, alpha: 0.0}}
+  end
+
+  defp resolve(:transparent) do
+    {:ok, %Color.SRGB{r: 0.0, g: 0.0, b: 0.0, alpha: 0.0}}
+  end
+
+  defp resolve(:opaque) do
+    {:ok, %Color.SRGB{r: 0.0, g: 0.0, b: 0.0, alpha: 1.0}}
+  end
 
   # Image historically accepts a single integer or float as a uniform
   # grey value. Promote it to a 3-channel sRGB so the rest of the
   # pipeline doesn't have to special-case scalars.
-  defp resolve(int) when is_integer(int) and int in 0..255,
-    do: {:ok, %Color.SRGB{r: int / 255, g: int / 255, b: int / 255, alpha: nil}}
+  defp resolve(int) when is_integer(int) and int in 0..255 do
+    {:ok, %Color.SRGB{r: int / 255, g: int / 255, b: int / 255, alpha: nil}}
+  end
 
-  defp resolve(float) when is_float(float) and float >= 0.0 and float <= 1.0,
-    do: {:ok, %Color.SRGB{r: float, g: float, b: float, alpha: nil}}
+  defp resolve(float) when is_float(float) and float >= 0.0 and float <= 1.0 do
+    {:ok, %Color.SRGB{r: float, g: float, b: float, alpha: nil}}
+  end
 
   # `Color` reports invalid input with its own exceptions. Translated so no
   # foreign error shape escapes this module.
@@ -812,9 +833,17 @@ defmodule Image.Pixel do
 
   # `Color` reports failures with its own exceptions. They are translated
   # so that no foreign error shape escapes this module.
-  defp color_result({:error, %Image.Error{}} = error, _color), do: error
-  defp color_result({:error, reason}, color), do: {:error, invalid_color(color, reason)}
-  defp color_result(result, _color), do: result
+  defp color_result({:error, %Image.Error{}} = error, _color) do
+    error
+  end
+
+  defp color_result({:error, reason}, color) do
+    {:error, invalid_color(color, reason)}
+  end
+
+  defp color_result(result, _color) do
+    result
+  end
 
   defp invalid_color(value, reason) do
     message =
@@ -829,25 +858,31 @@ defmodule Image.Pixel do
 
   # Color.RGB is the only target that needs a working space
   # libvips scRGB is linear light on the sRGB primaries.
-  defp convert(source, Color.RGB, intent),
-    do: Color.convert(source, Color.RGB, :SRGB, intent: intent)
+  defp convert(source, Color.RGB, intent) do
+    Color.convert(source, Color.RGB, :SRGB, intent: intent)
+  end
 
-  defp convert(source, target, intent),
-    do: Color.convert(source, target, intent: intent)
+  defp convert(source, target, intent) do
+    Color.convert(source, target, intent: intent)
+  end
 
   # When the image has only one color channel (greyscale), force a
   # luma encoder regardless of the nominal interpretation. libvips
   # tags single-band images as :srgb / :rgb / :multiband fairly often
   # so we can't rely on the interpretation atom alone. The tag still
   # picks the value range, which the band count cannot tell us.
-  defp target_for(:scrgb, 1), do: {:ok, {Color.RGB, :float_grey}}
+  defp target_for(:scrgb, 1) do
+    {:ok, {Color.RGB, :float_grey}}
+  end
 
   defp target_for(interpretation, 1)
-       when interpretation in [:srgb, :rgb, :multiband, :bw],
-       do: {:ok, {Color.SRGB, :uchar_grey}}
+       when interpretation in [:srgb, :rgb, :multiband, :bw] do
+    {:ok, {Color.SRGB, :uchar_grey}}
+  end
 
-  defp target_for(interpretation, 1) when interpretation in [:rgb16, :grey16],
-    do: {:ok, {Color.SRGB, :ushort_grey}}
+  defp target_for(interpretation, 1) when interpretation in [:rgb16, :grey16] do
+    {:ok, {Color.SRGB, :ushort_grey}}
+  end
 
   defp target_for(interpretation, _bands) do
     case Map.fetch(@interpretation_to_target, interpretation) do
@@ -868,14 +903,17 @@ defmodule Image.Pixel do
 
   ## Encoders --------------------------------------------------------------
 
-  defp encode(:uchar_rgb, %Color.SRGB{r: r, g: g, b: b}),
-    do: {:ok, [scale(r, 255), scale(g, 255), scale(b, 255)]}
+  defp encode(:uchar_rgb, %Color.SRGB{r: r, g: g, b: b}) do
+    {:ok, [scale(r, 255), scale(g, 255), scale(b, 255)]}
+  end
 
-  defp encode(:ushort_rgb, %Color.SRGB{r: r, g: g, b: b}),
-    do: {:ok, [scale(r, 65_535), scale(g, 65_535), scale(b, 65_535)]}
+  defp encode(:ushort_rgb, %Color.SRGB{r: r, g: g, b: b}) do
+    {:ok, [scale(r, 65_535), scale(g, 65_535), scale(b, 65_535)]}
+  end
 
-  defp encode(:float_rgb, %Color.RGB{r: r, g: g, b: b}),
-    do: {:ok, [r * 1.0, g * 1.0, b * 1.0]}
+  defp encode(:float_rgb, %Color.RGB{r: r, g: g, b: b}) do
+    {:ok, [r * 1.0, g * 1.0, b * 1.0]}
+  end
 
   defp encode(:float_grey, %Color.RGB{} = rgb) do
     with {:ok, %Color.XYZ{y: y}} <- Color.RGB.to_xyz(rgb) do
@@ -883,30 +921,37 @@ defmodule Image.Pixel do
     end
   end
 
-  defp encode(:float_lab, %Color.Lab{l: l, a: a, b: b}),
-    do: {:ok, [l * 1.0, a * 1.0, b * 1.0]}
+  defp encode(:float_lab, %Color.Lab{l: l, a: a, b: b}) do
+    {:ok, [l * 1.0, a * 1.0, b * 1.0]}
+  end
 
   # libvips LABS uses signed shorts: L*327.68, a*256, b*256.
-  defp encode(:short_lab, %Color.Lab{l: l, a: a, b: b}),
-    do: {:ok, [round(l * 327.68), round(a * 256), round(b * 256)]}
+  defp encode(:short_lab, %Color.Lab{l: l, a: a, b: b}) do
+    {:ok, [round(l * 327.68), round(a * 256), round(b * 256)]}
+  end
 
-  defp encode(:float_lch, %Color.LCHab{l: l, c: c, h: h}),
-    do: {:ok, [l * 1.0, c * 1.0, h * 1.0]}
+  defp encode(:float_lch, %Color.LCHab{l: l, c: c, h: h}) do
+    {:ok, [l * 1.0, c * 1.0, h * 1.0]}
+  end
 
   # libvips XYZ is scaled so that the D65 white has Y = 100.
-  defp encode(:float_xyz, %Color.XYZ{x: x, y: y, z: z}),
-    do: {:ok, [x * 100.0, y * 100.0, z * 100.0]}
+  defp encode(:float_xyz, %Color.XYZ{x: x, y: y, z: z}) do
+    {:ok, [x * 100.0, y * 100.0, z * 100.0]}
+  end
 
   # libvips Yxy puts the luminance first, scaled like XYZ, then the
   # chromaticity coordinates.
-  defp encode(:float_yxy, %Color.XyY{x: x, y: y, yY: luminance}),
-    do: {:ok, [luminance * 100.0, x * 1.0, y * 1.0]}
+  defp encode(:float_yxy, %Color.XyY{x: x, y: y, yY: luminance}) do
+    {:ok, [luminance * 100.0, x * 1.0, y * 1.0]}
+  end
 
-  defp encode(:float_oklab, %Color.Oklab{l: l, a: a, b: b}),
-    do: {:ok, [l * 1.0, a * 1.0, b * 1.0]}
+  defp encode(:float_oklab, %Color.Oklab{l: l, a: a, b: b}) do
+    {:ok, [l * 1.0, a * 1.0, b * 1.0]}
+  end
 
-  defp encode(:float_oklch, %Color.Oklch{l: l, c: c, h: h}),
-    do: {:ok, [l * 1.0, c * 1.0, h * 1.0]}
+  defp encode(:float_oklch, %Color.Oklch{l: l, c: c, h: h}) do
+    {:ok, [l * 1.0, c * 1.0, h * 1.0]}
+  end
 
   # CMC is defined only by libvips, which derives it from Lab, so the
   # color is converted there.
@@ -919,13 +964,15 @@ defmodule Image.Pixel do
     end
   end
 
-  defp encode(:uchar_cmyk, %Color.CMYK{c: c, m: m, y: y, k: k}),
-    do: {:ok, [scale(c, 255), scale(m, 255), scale(y, 255), scale(k, 255)]}
+  defp encode(:uchar_cmyk, %Color.CMYK{c: c, m: m, y: y, k: k}) do
+    {:ok, [scale(c, 255), scale(m, 255), scale(y, 255), scale(k, 255)]}
+  end
 
   # libvips HSV uses uchar (0..255) for all three channels.
   # Color.HSV uses [0, 1] for h, s, v.
-  defp encode(:uchar_hsv, %Color.HSV{h: h, s: s, v: v}),
-    do: {:ok, [scale(h, 255), scale(s, 255), scale(v, 255)]}
+  defp encode(:uchar_hsv, %Color.HSV{h: h, s: s, v: v}) do
+    {:ok, [scale(h, 255), scale(s, 255), scale(v, 255)]}
+  end
 
   # 1-band greyscale: use Color.Lab L* as a perceptually-correct luma.
   # We get here with a Color.SRGB struct (target_for/1 picks SRGB for
@@ -954,9 +1001,17 @@ defmodule Image.Pixel do
     |> clamp(0, max)
   end
 
-  defp clamp(value, lo, _hi) when value < lo, do: lo
-  defp clamp(value, _lo, hi) when value > hi, do: hi
-  defp clamp(value, _lo, _hi), do: value
+  defp clamp(value, lo, _hi) when value < lo do
+    lo
+  end
+
+  defp clamp(value, _lo, hi) when value > hi do
+    hi
+  end
+
+  defp clamp(value, _lo, _hi) do
+    value
+  end
 
   ## Alpha handling -------------------------------------------------------
 
@@ -964,7 +1019,9 @@ defmodule Image.Pixel do
     Keyword.get(options, :opacity)
   end
 
-  defp resolve_alpha(_encoder, _explicit, _source, false), do: {:ok, nil}
+  defp resolve_alpha(_encoder, _explicit, _source, false) do
+    {:ok, nil}
+  end
 
   defp resolve_alpha(encoder, explicit_opacity, source, true) do
     cond do

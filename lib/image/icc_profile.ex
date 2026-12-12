@@ -107,7 +107,9 @@ defmodule Image.ICCProfile do
 
   """
   @spec known?(t()) :: boolean()
-  def known?(profile) when is_inbuilt(profile), do: true
+  def known?(profile) when is_inbuilt(profile) do
+    true
+  end
 
   def known?(path) when is_binary(path) do
     case Image.Vips.Operation.profile_load(path) do
@@ -116,5 +118,7 @@ defmodule Image.ICCProfile do
     end
   end
 
-  def known?(_other), do: false
+  def known?(_other) do
+    false
+  end
 end

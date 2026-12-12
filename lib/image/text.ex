@@ -1672,14 +1672,29 @@ defmodule Image.Text do
     end
   end
 
-  defp maybe_add_height(options, nil), do: options
-  defp maybe_add_height(options, height), do: Keyword.put(options, :height, height)
+  defp maybe_add_height(options, nil) do
+    options
+  end
 
-  defp maybe_add_width(options, nil), do: options
-  defp maybe_add_width(options, width), do: Keyword.put(options, :width, width)
+  defp maybe_add_height(options, height) do
+    Keyword.put(options, :height, height)
+  end
 
-  defp maybe_add_dpi(options, nil), do: options
-  defp maybe_add_dpi(options, dpi), do: Keyword.put(options, :dpi, dpi)
+  defp maybe_add_width(options, nil) do
+    options
+  end
+
+  defp maybe_add_width(options, width) do
+    Keyword.put(options, :width, width)
+  end
+
+  defp maybe_add_dpi(options, nil) do
+    options
+  end
+
+  defp maybe_add_dpi(options, dpi) do
+    Keyword.put(options, :dpi, dpi)
+  end
 
   # `:markup` has libvips render RGBA directly so that the colors set in the
   # Pango markup survive. Any other fill color renders as a single band

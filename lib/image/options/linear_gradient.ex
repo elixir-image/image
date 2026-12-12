@@ -106,8 +106,13 @@ defmodule Image.Options.LinearGradient do
 
   # Gradient math operates on RGBA, so opaque sRGB inputs need an
   # explicit alpha appended.
-  defp ensure_alpha([_, _, _] = rgb), do: rgb ++ [255]
-  defp ensure_alpha([_, _, _, _] = rgba), do: rgba
+  defp ensure_alpha([_, _, _] = rgb) do
+    rgb ++ [255]
+  end
+
+  defp ensure_alpha([_, _, _, _] = rgba) do
+    rgba
+  end
 
   defp default_options do
     [

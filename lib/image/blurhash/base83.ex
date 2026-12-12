@@ -36,7 +36,9 @@ defmodule Image.Blurhash.Base83 do
     end
   end
 
-  def encode_number(_, 0), do: ""
+  def encode_number(_, 0) do
+    ""
+  end
 
   def encode_number(number, length) do
     divisor = floor(:math.pow(83, length - 1))

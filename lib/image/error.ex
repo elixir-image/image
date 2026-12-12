@@ -294,8 +294,19 @@ defmodule Image.Error do
     end
   end
 
-  defp format_libvips(nil, nil, reason), do: reason
-  defp format_libvips(nil, path, reason), do: "#{path}: #{reason}"
-  defp format_libvips(op, nil, reason), do: "#{op}: #{reason}"
-  defp format_libvips(op, path, reason), do: "#{op} #{path}: #{reason}"
+  defp format_libvips(nil, nil, reason) do
+    reason
+  end
+
+  defp format_libvips(nil, path, reason) do
+    "#{path}: #{reason}"
+  end
+
+  defp format_libvips(op, nil, reason) do
+    "#{op}: #{reason}"
+  end
+
+  defp format_libvips(op, path, reason) do
+    "#{op} #{path}: #{reason}"
+  end
 end

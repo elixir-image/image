@@ -65,7 +65,9 @@ defmodule Image.Options.Blurhash do
     end
   end
 
-  defp validate_image_bands(3), do: :ok
+  defp validate_image_bands(3) do
+    :ok
+  end
 
   defp validate_image_bands(n) do
     {:error,

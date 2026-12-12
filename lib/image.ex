@@ -1312,7 +1312,9 @@ defmodule Image do
     "#{key}=" <> Enum.map_join(value, ":", &to_string/1)
   end
 
-  defp loader_option({key, value}), do: "#{key}=#{value}"
+  defp loader_option({key, value}) do
+    "#{key}=#{value}"
+  end
 
   @doc """
   Opens an image file for image processing
@@ -3583,8 +3585,13 @@ defmodule Image do
     end
   end
 
-  defp maybe_calculate_color(image, :auto), do: chroma_color(image)
-  defp maybe_calculate_color(_image, color), do: {:ok, color}
+  defp maybe_calculate_color(image, :auto) do
+    chroma_color(image)
+  end
+
+  defp maybe_calculate_color(_image, color) do
+    {:ok, color}
+  end
 
   @doc """
   Return a chroma-based masked image or raises
@@ -5496,10 +5503,21 @@ defmodule Image do
     end
   end
 
-  defp transform(text, :none), do: text
-  defp transform(text, :capitalize), do: String.capitalize(text)
-  defp transform(text, :upcase), do: String.upcase(text)
-  defp transform(text, :downcase), do: String.downcase(text)
+  defp transform(text, :none) do
+    text
+  end
+
+  defp transform(text, :capitalize) do
+    String.capitalize(text)
+  end
+
+  defp transform(text, :upcase) do
+    String.upcase(text)
+  end
+
+  defp transform(text, :downcase) do
+    String.downcase(text)
+  end
 
   defp bandjoin(image, nil) do
     {:ok, image}
@@ -7432,11 +7450,13 @@ defmodule Image do
   end
 
   # With no :background, none is passed and libvips uses its native fill.
-  defp embed_options(%{background: background, extend_mode: extend}),
-    do: [background: background, extend: extend]
+  defp embed_options(%{background: background, extend_mode: extend}) do
+    [background: background, extend: extend]
+  end
 
-  defp embed_options(%{extend_mode: extend}),
-    do: [extend: extend]
+  defp embed_options(%{extend_mode: extend}) do
+    [extend: extend]
+  end
 
   @doc """
   Embeds an image in a larger image canvas, generating
@@ -8525,12 +8545,25 @@ defmodule Image do
     |> to_rot_angle()
   end
 
-  defp to_rot_angle(_angle), do: nil
+  defp to_rot_angle(_angle) do
+    nil
+  end
 
-  defp rot_angle_from_degrees(0), do: :VIPS_ANGLE_D0
-  defp rot_angle_from_degrees(90), do: :VIPS_ANGLE_D90
-  defp rot_angle_from_degrees(180), do: :VIPS_ANGLE_D180
-  defp rot_angle_from_degrees(270), do: :VIPS_ANGLE_D270
+  defp rot_angle_from_degrees(0) do
+    :VIPS_ANGLE_D0
+  end
+
+  defp rot_angle_from_degrees(90) do
+    :VIPS_ANGLE_D90
+  end
+
+  defp rot_angle_from_degrees(180) do
+    :VIPS_ANGLE_D180
+  end
+
+  defp rot_angle_from_degrees(270) do
+    :VIPS_ANGLE_D270
+  end
 
   @doc """
   Rotate an image clockwise (to the
@@ -9573,7 +9606,9 @@ defmodule Image do
     end
   end
 
-  defp put_kept_metadata(image, _exif, []), do: {:ok, image}
+  defp put_kept_metadata(image, _exif, []) do
+    {:ok, image}
+  end
 
   defp put_kept_metadata(image, exif, keep) when is_list(keep) do
     VipsImage.mutate(image, fn mut_img ->
@@ -9926,10 +9961,21 @@ defmodule Image do
     end
   end
 
-  defp adjust_angle(angle) when angle < 90, do: {angle, 0.0}
-  defp adjust_angle(angle) when angle < 180, do: {angle - 90.0, 90.0}
-  defp adjust_angle(angle) when angle < 270, do: {angle - 180.0, 180.0}
-  defp adjust_angle(angle) when angle < 360, do: {angle - 270.0, 270.0}
+  defp adjust_angle(angle) when angle < 90 do
+    {angle, 0.0}
+  end
+
+  defp adjust_angle(angle) when angle < 180 do
+    {angle - 90.0, 90.0}
+  end
+
+  defp adjust_angle(angle) when angle < 270 do
+    {angle - 180.0, 180.0}
+  end
+
+  defp adjust_angle(angle) when angle < 360 do
+    {angle - 270.0, 270.0}
+  end
 
   @doc """
   Create an image gradient the size of a given
@@ -10869,8 +10915,9 @@ defmodule Image do
     end
   end
 
-  defp validate_delta_e_version(version) when version in @delta_e_versions,
-    do: {:ok, version}
+  defp validate_delta_e_version(version) when version in @delta_e_versions do
+    {:ok, version}
+  end
 
   defp validate_delta_e_version(version) do
     message =
@@ -11630,7 +11677,9 @@ defmodule Image do
     end
   end
 
-  defp maybe_put_input_profile(opts, nil), do: opts
+  defp maybe_put_input_profile(opts, nil) do
+    opts
+  end
 
   defp maybe_put_input_profile(opts, profile) do
     if Image.ICCProfile.known?(profile) do
@@ -12751,11 +12800,21 @@ defmodule Image do
     end
   end
 
-  defp maybe_saturation(image, mult) when mult == 1.0, do: {:ok, image}
-  defp maybe_saturation(image, mult), do: saturation(image, mult)
+  defp maybe_saturation(image, mult) when mult == 1.0 do
+    {:ok, image}
+  end
 
-  defp maybe_sharpen(image, sigma) when sigma in [0, +0.0], do: {:ok, image}
-  defp maybe_sharpen(image, sigma), do: sharpen(image, sigma: sigma)
+  defp maybe_saturation(image, mult) do
+    saturation(image, mult)
+  end
+
+  defp maybe_sharpen(image, sigma) when sigma in [0, +0.0] do
+    {:ok, image}
+  end
+
+  defp maybe_sharpen(image, sigma) do
+    sharpen(image, sigma: sigma)
+  end
 
   @doc """
   Applies a tone curve to an image.
@@ -13590,9 +13649,17 @@ defmodule Image do
     end
   end
 
-  defp normalise_fade_edges(:all), do: @valid_fade_edges
-  defp normalise_fade_edges(edge) when is_atom(edge), do: [edge]
-  defp normalise_fade_edges(edges) when is_list(edges), do: edges
+  defp normalise_fade_edges(:all) do
+    @valid_fade_edges
+  end
+
+  defp normalise_fade_edges(edge) when is_atom(edge) do
+    [edge]
+  end
+
+  defp normalise_fade_edges(edges) when is_list(edges) do
+    edges
+  end
 
   defp validate_fade_edges(edges) do
     invalid = Enum.reject(edges, &(&1 in @valid_fade_edges))
@@ -13629,11 +13696,13 @@ defmodule Image do
     end)
   end
 
-  defp validate_fade_length(length) when is_float(length) and length > 0.0 and length <= 1.0,
-    do: :ok
+  defp validate_fade_length(length) when is_float(length) and length > 0.0 and length <= 1.0 do
+    :ok
+  end
 
-  defp validate_fade_length(length) when is_integer(length) and length > 0,
-    do: :ok
+  defp validate_fade_length(length) when is_integer(length) and length > 0 do
+    :ok
+  end
 
   defp validate_fade_length(length) do
     message =
@@ -13650,14 +13719,19 @@ defmodule Image do
      }}
   end
 
-  defp fade_length(edge, length, _width, height) when edge in [:top, :bottom] and is_float(length),
-    do: round(length * height)
+  defp fade_length(edge, length, _width, height)
+       when edge in [:top, :bottom] and is_float(length) do
+    round(length * height)
+  end
 
-  defp fade_length(edge, length, width, _height) when edge in [:left, :right] and is_float(length),
-    do: round(length * width)
+  defp fade_length(edge, length, width, _height)
+       when edge in [:left, :right] and is_float(length) do
+    round(length * width)
+  end
 
-  defp fade_length(_edge, length, _width, _height) when is_integer(length) and length > 0,
-    do: length
+  defp fade_length(_edge, length, _width, _height) when is_integer(length) and length > 0 do
+    length
+  end
 
   # A 1-band 8-bit mask that is 255 in the body of the image and
   # falls linearly to 0 at the requested edge over `length_px`,
@@ -13895,7 +13969,9 @@ defmodule Image do
      }}
   end
 
-  defp combine_masks_min([single]), do: single
+  defp combine_masks_min([single]) do
+    single
+  end
 
   defp combine_masks_min([first | rest]) do
     use Image.Math
@@ -13936,7 +14012,9 @@ defmodule Image do
   # Blend a 3x3 colour matrix with the 3x3 identity by
   # `strength`. Result is row-major nested lists ready for
   # `Vix.Vips.Image.new_matrix_from_array/3`.
-  defp blend_with_identity(matrix, 1.0), do: matrix
+  defp blend_with_identity(matrix, 1.0) do
+    matrix
+  end
 
   defp blend_with_identity(matrix, strength) do
     inv = 1.0 - strength
@@ -18265,14 +18343,30 @@ defmodule Image do
   end
 
   # Used for x offset
-  defp offset_from(:left, _base_size, _overlay_size), do: 0
-  defp offset_from(:right, base_size, overlay_size), do: base_size - overlay_size
-  defp offset_from(:center, base_size, overlay_size), do: div(base_size, 2) - div(overlay_size, 2)
+  defp offset_from(:left, _base_size, _overlay_size) do
+    0
+  end
+
+  defp offset_from(:right, base_size, overlay_size) do
+    base_size - overlay_size
+  end
+
+  defp offset_from(:center, base_size, overlay_size) do
+    div(base_size, 2) - div(overlay_size, 2)
+  end
 
   # Used for y offset
-  defp offset_from(:top, _base_size, _overlay_size), do: 0
-  defp offset_from(:bottom, base_size, overlay_size), do: base_size - overlay_size
-  defp offset_from(:middle, base_size, overlay_size), do: div(base_size, 2) - div(overlay_size, 2)
+  defp offset_from(:top, _base_size, _overlay_size) do
+    0
+  end
+
+  defp offset_from(:bottom, base_size, overlay_size) do
+    base_size - overlay_size
+  end
+
+  defp offset_from(:middle, base_size, overlay_size) do
+    div(base_size, 2) - div(overlay_size, 2)
+  end
 
   defp validate_offset(_axis, offset)
        when is_number(offset) or offset in [:left, :right, :center, :top, :bottom, :middle] do

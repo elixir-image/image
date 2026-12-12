@@ -230,8 +230,13 @@ defmodule Image.Options.Embed do
      }}
   end
 
-  defp normalize_dim(a, _max) when a >= 0, do: a
-  defp normalize_dim(a, max) when a < 0, do: max + a
+  defp normalize_dim(a, _max) when a >= 0 do
+    a
+  end
+
+  defp normalize_dim(a, max) when a < 0 do
+    max + a
+  end
 
   defp default_options do
     [

@@ -82,9 +82,17 @@ defmodule Image.Exif do
 
   """
   @spec field(:artist | :copyright | atom() | String.t()) :: String.t()
-  def field(:artist), do: @artist_header
-  def field(:copyright), do: @copyright_header
-  def field(other), do: to_string(other)
+  def field(:artist) do
+    @artist_header
+  end
+
+  def field(:copyright) do
+    @copyright_header
+  end
+
+  def field(other) do
+    to_string(other)
+  end
 
   @doc false
   def get_metadata(image, header) do
@@ -96,8 +104,13 @@ defmodule Image.Exif do
   end
 
   @doc false
-  def put_metadata(_mut_img, _field, nil), do: :ok
-  def put_metadata(_mut_img, _field, ""), do: :ok
+  def put_metadata(_mut_img, _field, nil) do
+    :ok
+  end
+
+  def put_metadata(_mut_img, _field, "") do
+    :ok
+  end
 
   def put_metadata(mut_img, field, value) do
     VipsMutableImage.set(mut_img, field(field), :gchararray, value)
@@ -233,7 +246,9 @@ defmodule Image.Exif do
   end
 
   @spec read_tags(non_neg_integer(), binary(), context(), any(), any()) :: map()
-  defp read_tags(0, _tags, _context, _type, result), do: Map.new(result)
+  defp read_tags(0, _tags, _context, _type, result) do
+    Map.new(result)
+  end
 
   defp read_tags(
          count,
@@ -265,7 +280,9 @@ defmodule Image.Exif do
   end
 
   # Handle malformed data
-  defp read_tags(_, _, _, _, result), do: Map.new(result)
+  defp read_tags(_, _, _, _, result) do
+    Map.new(result)
+  end
 
   @spec read_exif(non_neg_integer(), context()) :: map()
   defp read_exif(exif_offset, {exif, _offset, ru} = context)
@@ -279,7 +296,9 @@ defmodule Image.Exif do
     end
   end
 
-  defp read_exif(_exif_offset, _context), do: %{}
+  defp read_exif(_exif_offset, _context) do
+    %{}
+  end
 
   @spec read_gps(non_neg_integer(), context()) :: struct()
   defp read_gps(gps_offset, {gps, _offset, ru} = context)
@@ -293,12 +312,16 @@ defmodule Image.Exif do
     end
   end
 
-  defp read_gps(_gps_offset, _context), do: %Gps{}
+  defp read_gps(_gps_offset, _context) do
+    %Gps{}
+  end
 
   # The decoded IFD0 fields, with the Exif sub-IFD under `:exif` and the
   # GPS block under `:gps` when the image has them.
   @spec reshape(map()) :: map()
-  defp reshape(result), do: extract_thumbnail(result)
+  defp reshape(result) do
+    extract_thumbnail(result)
+  end
 
   @spec extract_thumbnail(map()) :: map()
   defp extract_thumbnail(%{exif: exif} = result) do

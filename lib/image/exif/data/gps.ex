@@ -74,7 +74,9 @@ defmodule Image.Exif.Gps do
 
   @spec fields :: [atom()]
   @doc false
-  def fields, do: @fields
+  def fields do
+    @fields
+  end
 
   defstruct @fields
 
@@ -83,8 +85,13 @@ defmodule Image.Exif.Gps do
   Returns the human-readable representation of GPS data, e. g. "41°23´16˝N,2°11´50˝E".
 
   """
-  def inspect(%__MODULE__{gps_latitude: nil} = _data), do: ""
-  def inspect(%__MODULE__{gps_longitude: nil} = _data), do: ""
+  def inspect(%__MODULE__{gps_latitude: nil} = _data) do
+    ""
+  end
+
+  def inspect(%__MODULE__{gps_longitude: nil} = _data) do
+    ""
+  end
 
   def inspect(%__MODULE__{} = data) do
     # gps_latitude: [41, 23, 16.019], gps_latitude_ref: "N",
@@ -105,6 +112,8 @@ defmodule Image.Exif.Gps do
     alias Image.Exif.Gps
 
     @spec to_string(Gps.t()) :: String.t()
-    def to_string(data), do: Gps.inspect(data)
+    def to_string(data) do
+      Gps.inspect(data)
+    end
   end
 end

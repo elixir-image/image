@@ -2733,12 +2733,22 @@ defmodule Image.Math do
   end
 
   @doc false
-  def list_height([first | _rest] = list) when is_list(first), do: length(list)
-  def list_height(_other), do: 0
+  def list_height([first | _rest] = list) when is_list(first) do
+    length(list)
+  end
+
+  def list_height(_other) do
+    0
+  end
 
   @doc false
-  def list_width([first | _rest]) when is_list(first), do: length(first)
-  def list_width(list) when is_list(list), do: length(list)
+  def list_width([first | _rest]) when is_list(first) do
+    length(first)
+  end
+
+  def list_width(list) when is_list(list) do
+    length(list)
+  end
 
   defp unwrap!({:ok, value}) do
     value
