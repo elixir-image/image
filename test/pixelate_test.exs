@@ -54,6 +54,25 @@ defmodule Image.PixelateTest do
       end
     end
 
+    # Each of these sizes once read the rows or columns one pixel off.
+    test "averages the pixels of the block itself at every size" do
+      for {width, height, scale} <- [{864, 576, 1 / 10}, {400, 30, 29 / 400}, {640, 20, 91 / 640}] do
+        columns = round(width * scale)
+        rows = round(height * scale)
+        {:ok, positions} = Operation.xyz(width, height)
+        {:ok, positions} = Operation.cast(positions, :VIPS_FORMAT_FLOAT)
+        blocks = Image.pixelate!(positions, scale)
+
+        for column <- 0..(columns - 1)//7, row <- 0..(rows - 1)//5 do
+          x = (column + 0.5) * width / columns
+          y = (row + 0.5) * height / rows
+          {:ok, [mean_x, mean_y]} = Operation.getpoint(blocks, trunc(x), trunc(y))
+          assert_in_delta mean_x, x - 0.5, 0.15
+          assert_in_delta mean_y, y - 0.5, 0.15
+        end
+      end
+    end
+
     test "takes no color from outside a block" do
       {:ok, halves} = Image.join([Image.new!(40, 40, color: 0), Image.new!(40, 40, color: 255)])
 

@@ -252,6 +252,10 @@ defmodule Image do
   @block_samples 64
   @max_pixel_repeats 8
 
+  # In pixels: far more than the rounding of a position, and less than the
+  # distance between any two positions that matter. See `repeat_pixels/3`.
+  @pixel_nudge 1.0e-6
+
   # The default sigma applied to a gaussian blur.
   # Used by blur/3 and feather/2
   @default_blur_sigma Options.Blur.default_blur_sigma()
@@ -7009,13 +7013,11 @@ defmodule Image do
     columns = block_count(width, scale)
     rows = block_count(height, scale)
 
-    averager = fn page -> premultiplied(page, &average_blocks(&1, columns, rows)) end
+    pixelator = &pixelate_page(&1, columns, rows)
 
-    with {:ok, small} <- each_page(image, :pixelate, averager) do
-      small
-      |> enlarge_blocks(width / columns, height / rows)
-      |> GainMap.carry(image, &pixelate_gain_map(&1, &2, columns, rows))
-    end
+    image
+    |> each_page(:pixelate, pixelator)
+    |> GainMap.carry(image, &pixelate_gain_map(&1, &2, columns, rows))
   end
 
   def pixelate(%Vimage{} = _image, scale) do
@@ -7034,6 +7036,12 @@ defmodule Image do
   # not by `1 / scale`, so that it comes back to exactly the size it had.
   defp block_count(side, scale) do
     max(round(side * scale), 1)
+  end
+
+  defp pixelate_page(page, columns, rows) do
+    with {:ok, blocks} <- premultiplied(page, &average_blocks(&1, columns, rows)) do
+      repeat_pixels(blocks, width(page), height(page))
+    end
   end
 
   # One pixel for each block, with the mean colour of the block. The kernels
@@ -7063,15 +7071,31 @@ defmodule Image do
     ceil(block) * min(repeats, @max_pixel_repeats)
   end
 
+  # Enlarges an image by repeating its pixels. Each new pixel is read at its
+  # centre: at its corner, as a nearest-neighbour `resize/3` reads it, rounding
+  # can move every row by one, even when only the width changes. A centre on
+  # the line between two pixels is nudged off it, or rounding would choose.
   defp repeat_pixels(image, width, height) do
-    Operation.resize(image, width / width(image),
-      vscale: height / height(image),
-      kernel: :VIPS_KERNEL_NEAREST
-    )
+    if width == width(image) and height == height(image) do
+      {:ok, image}
+    else
+      enlarge_by_repeating(image, width, height)
+    end
   end
 
-  defp enlarge_blocks(small, horizontal_scale, vertical_scale) do
-    resize(small, horizontal_scale, vertical_scale: vertical_scale, interpolate: :nearest)
+  defp enlarge_by_repeating(image, width, height) do
+    horizontal_scale = width / width(image)
+    vertical_scale = height / height(image)
+
+    with {:ok, nearest} <- Interpolate.new("nearest") do
+      Operation.affine(image, [horizontal_scale, 0.0, 0.0, vertical_scale],
+        interpolate: nearest,
+        extend: :VIPS_EXTEND_COPY,
+        oarea: [0, 0, width, height],
+        idx: @pixel_nudge - 0.5 / horizontal_scale,
+        idy: @pixel_nudge - 0.5 / vertical_scale
+      )
+    end
   end
 
   # The gain map gets the blocks of the image and keeps its own size.
@@ -7081,8 +7105,8 @@ defmodule Image do
     columns = min(columns, width)
     rows = min(rows, height)
 
-    with {:ok, small} <- average_blocks(gain_map, columns, rows) do
-      repeat_pixels(small, width, height)
+    with {:ok, blocks} <- average_blocks(gain_map, columns, rows) do
+      repeat_pixels(blocks, width, height)
     end
   end
 
