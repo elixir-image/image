@@ -173,7 +173,7 @@ defmodule Image.GainMap.Test do
     end
 
     test "converts an image without a gain map to scRGB with no boost" do
-      image = Image.open!(image_path("Kip_small.jpg"))
+      image = Image.open!(image_path("Hong-Kong-2015-07-1998.jpg"))
 
       assert {:ok, sdr} = Image.GainMap.apply(image)
       assert :scrgb = Image.colorspace(sdr)

@@ -20,6 +20,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.stream/2` returns `{:ok, stream}`, or an error for invalid options instead of raising like `Image.stream!/2`.
 
+* `Image.ICCProfile` has `embedded/1`, `put/2` and `remove/1` for the profile of an image, `required?/1` for whether its colors depend on it, and `match/3`, which converts an image to the profile of another.
+
 * `Image.Supervisor` supervises the task each `from_req_stream` request runs in. The `:image` application starts it; a host using `runtime: false` lists it in its own tree.
 
 ### Changed
@@ -27,6 +29,12 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 * Image requires color 1.3, which converts a colour within one space without drift.
 
 ### Fixed
+
+* `Image.to_colorspace/2` converts an image by its ICC profile, so a Display P3 or Adobe RGB photo has the right colors in `:srgb`. The result has the profile of sRGB, and no gain map. It ignored the profile.
+
+* `Image.remove_metadata/2`, `Image.minimize_metadata/2` and the `:strip_metadata` and `:minimize_file_size` options keep an ICC profile that is not sRGB, without which the colors were wrong. A GIF, which holds no profile, is written in sRGB.
+
+* `Image.compose/3`, `Image.join/2`, `Image.if_then_else/4` and `Image.Draw.image/5` convert an image to the ICC profile of the one it goes into, so its colors no longer change.
 
 * `Image.blur/2` and `Image.sharpen/2` weight color by opacity in an image with an alpha band, so the color hidden by transparent pixels no longer shows at an edge. Transparent images come out different from 1.0.0, also from `Image.enhance/2`.
 

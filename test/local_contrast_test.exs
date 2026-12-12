@@ -9,6 +9,8 @@ defmodule Image.LocalContrastTest do
     end
 
     test "adjusts an image in any colour space and band format", %{image: image} do
+      # The photo is in Adobe RGB, and is converted from it only once here.
+      image = Image.to_colorspace!(image, :srgb)
       reference = Image.local_contrast!(image, window_size: 31)
 
       for colorspace <- [:rgb16, :scrgb, :lab, :lch, :hsv, :oklab, :cmyk, :bw, :grey16] do

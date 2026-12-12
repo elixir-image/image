@@ -32,7 +32,8 @@ defmodule Image do
     Interpretation,
     BlendMode,
     BandFormat,
-    GainMap
+    GainMap,
+    ICCProfile
   }
 
   alias Image.Options.{Resize, Thumbnail, Compose, Open, ChromaKey}
@@ -1890,7 +1891,10 @@ defmodule Image do
     is to be stripped from the image. The default is `false`.
     The gain map of an UltraHDR image is image data rather than
     metadata, so it is kept and the HDR rendition survives. Use
-    `Image.GainMap.remove/1` to save without it.
+    `Image.GainMap.remove/1` to save without it. An ICC profile
+    that the image needs to be shown in the right colors, such as
+    one of Display P3, is kept too. Use `Image.to_colorspace/2`
+    to convert to `:srgb` and save without it.
 
   * `:background` is the background color used to fill
     any transparent areas of the image when saving to a
@@ -2114,16 +2118,19 @@ defmodule Image do
   end
 
   defp write_image(%Vimage{} = image, image_path, options) when is_binary(image_path) do
-    with {:ok, options} <- Options.Write.validate_options(image, image_path, options) do
-      image_path
-      |> String.split("[", parts: 2)
-      |> write_path(image, options)
+    [path | _open_options] = split_path = String.split(image_path, "[", parts: 2)
+
+    with {:ok, converted} <- convert_for_format(image, Path.extname(path)),
+         {:ok, options} <- Options.Write.validate_options(converted, image_path, options),
+         {:ok, _written} <- write_path(split_path, converted, options) do
+      {:ok, image}
     end
   end
 
   if match?({:module, _module}, Code.ensure_compiled(Plug)) do
     defp write_image(%Vimage{} = image, %Plug.Conn{} = conn, options) do
-      with {:ok, options} <- Options.Write.validate_options(image, options, :require_suffix) do
+      with {:ok, image} <- convert_for_format(image, options[:suffix]),
+           {:ok, options} <- Options.Write.validate_options(image, options, :require_suffix) do
         {suffix, options} = Keyword.pop(options, :suffix)
         options = suffix <> loader_options(options)
 
@@ -2151,8 +2158,9 @@ defmodule Image do
        when module in [File.Stream, Stream] do
     options = maybe_infer_suffix(stream, options)
 
-    with {:ok, options} <- Options.Write.validate_options(image, options, :require_suffix) do
-      case write_stream(image, stream, options) do
+    with {:ok, converted} <- convert_for_format(image, options[:suffix]),
+         {:ok, options} <- Options.Write.validate_options(converted, options, :require_suffix) do
+      case write_stream(converted, stream, options) do
         :ok -> {:ok, image}
         other -> other
       end
@@ -2160,7 +2168,8 @@ defmodule Image do
   end
 
   defp write_image(%Vimage{} = image, :memory, options) do
-    with {:ok, options} <- Options.Write.validate_options(image, options, :require_suffix) do
+    with {:ok, image} <- convert_for_format(image, options[:suffix]),
+         {:ok, options} <- Options.Write.validate_options(image, options, :require_suffix) do
       {suffix, options} = Keyword.pop(options, :suffix)
       options = suffix <> loader_options(options)
 
@@ -2169,6 +2178,20 @@ defmodule Image do
         {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :write)}
       end
     end
+  end
+
+  # A GIF cannot hold an ICC profile, so an image that needs one is converted
+  # to sRGB. Every other format that is written holds it.
+  defp convert_for_format(image, suffix) when is_binary(suffix) do
+    if String.downcase(suffix) == ".gif" do
+      ICCProfile.to_srgb(image)
+    else
+      {:ok, image}
+    end
+  end
+
+  defp convert_for_format(image, _suffix) do
+    {:ok, image}
   end
 
   # A File.Stream carries its path, so the image type can be inferred
@@ -3134,6 +3157,12 @@ defmodule Image do
           {:ok, Enumerable.t()} | {:error, error()}
 
   def stream(%Vimage{} = image, options \\ []) do
+    with {:ok, image} <- convert_for_format(image, options[:suffix]) do
+      stream_image(image, options)
+    end
+  end
+
+  defp stream_image(image, options) do
     case Options.Write.validate_options(image, options, :require_suffix) do
       {:ok, options} ->
         {suffix, options} = Keyword.pop(options, :suffix)
@@ -3234,6 +3263,10 @@ defmodule Image do
   is the same for all the non-1-band images. Single band
   images are then effectively copied to make n-band images.
 
+  When both are images of more than one band, `else_image` is
+  converted to the ICC profile of `if_image`, so it keeps its
+  colors. See `Image.ICCProfile.match/3`.
+
   Images `if_image` and `else_image` are cast up to the
   smallest common format. The `condition_image` is cast to
   `{:u, 8}`.
@@ -3274,8 +3307,9 @@ defmodule Image do
         %Vimage{} = else_image,
         options
       ) do
-    blend = Keyword.get(options, :blend, false)
-    Operation.ifthenelse(condition_image, if_image, else_image, blend: blend)
+    with {:ok, [if_image, else_image]} <- match_branches(if_image, else_image) do
+      choose(condition_image, if_image, else_image, options)
+    end
   end
 
   # Two colours and a mask (a condition of one or two bands): a color
@@ -3295,7 +3329,7 @@ defmodule Image do
            Image.Error.put_operation(Pixel.to_pixel(target, else_color), :if_then_else),
          {:ok, if_image} <- color_image(target, if_pixel, width, height),
          {:ok, else_image} <- color_image(target, else_pixel, width, height) do
-      if_then_else(condition_image, if_image, else_image, options)
+      choose(condition_image, if_image, else_image, options)
     end
   end
 
@@ -3336,12 +3370,29 @@ defmodule Image do
     {:error, invalid_branch(condition_image, if_image_or_color, else_image_or_color)}
   end
 
+  # An image of one band is a mask or an amount as often as it is a picture,
+  # so its values are used as they are.
+  defp match_branches(if_image, else_image) do
+    if Vimage.bands(if_image) > 1 and Vimage.bands(else_image) > 1 do
+      ICCProfile.match_all([if_image, else_image])
+    else
+      {:ok, [if_image, else_image]}
+    end
+  end
+
+  defp choose(condition_image, if_image, else_image, options) do
+    blend = Keyword.get(options, :blend, false)
+    Operation.ifthenelse(condition_image, if_image, else_image, blend: blend)
+  end
+
   # An image of one color in the colorspace and band format of `target`, for
-  # which `pixel` is already encoded. `new/3` would make it 8-bit sRGB.
+  # which `pixel` is already encoded, so it has the ICC profile of `target`
+  # too. `new/3` would make it 8-bit sRGB.
   defp color_image(target, pixel, width, height) do
     with {:ok, black} <- Operation.black(1, 1, bands: length(pixel)),
          {:ok, color} <- Image.Math.add(black, pixel),
          {:ok, color} <- Operation.cast(color, Vimage.format(target)),
+         {:ok, color} <- ICCProfile.copy(color, target),
          {:ok, image} <- Operation.embed(color, 0, 0, width, height, extend: :VIPS_EXTEND_COPY) do
       Operation.copy(image,
         interpretation: Vimage.interpretation(target),
@@ -3476,6 +3527,10 @@ defmodule Image do
   Any image can have either 1 band or `n` bands, where `n`
   is the same for all the non-1-band images. Single band
   images are then effectively copied to make n-band images.
+
+  When both are images of more than one band, `else_image` is
+  converted to the ICC profile of `if_image`, so it keeps its
+  colors. See `Image.ICCProfile.match/3`.
 
   Images `if_image` and `else_image` are cast up to the
   smallest common format. The `condition_image` is cast to
@@ -5329,6 +5384,11 @@ defmodule Image do
   `:linear` applies to the whole composition, so it can only be
   given in `options`.
 
+  ### Color profiles
+
+  An overlay is converted to the ICC profile of `base_image`, so it
+  keeps its colors. See `Image.ICCProfile.match/3`.
+
   * `:x` describes the absolute `x` offset on the
     base image where this image will be placed. If
     this option is set to `:left`, `:center` or
@@ -5439,7 +5499,7 @@ defmodule Image do
          {:ok, x} <- validate_offset(:x, x),
          {:ok, y} <- validate_offset(:y, y) do
       {x, y} = xy_offset(base_image, overlay_image, x, y)
-      composite([base_image, overlay_image], [blend_mode], [x], [y], linear?)
+      compose_images([base_image, overlay_image], [blend_mode], [x], [y], linear?)
     end
   end
 
@@ -5483,8 +5543,16 @@ defmodule Image do
         {overlay_images, x_list, y_list, blend_modes} = unzip_composition(list)
 
         with {:ok, linear?} <- Compose.validate_linear(linear) do
-          composite([base_image | overlay_images], blend_modes, x_list, y_list, linear?)
+          compose_images([base_image | overlay_images], blend_modes, x_list, y_list, linear?)
         end
+    end
+  end
+
+  # Every image is given the colors of the base image.
+  defp compose_images(images, blend_modes, x_list, y_list, linear?) do
+    with {:ok, images} <- ICCProfile.match_all(images),
+         {:ok, composed} <- composite(images, blend_modes, x_list, y_list, linear?) do
+      ICCProfile.replace_cmyk(composed)
     end
   end
 
@@ -5599,6 +5667,11 @@ defmodule Image do
   `:linear` applies to the whole composition, so it can only be
   given in `options`.
 
+  ### Color profiles
+
+  An overlay is converted to the ICC profile of `base_image`, so it
+  keeps its colors. See `Image.ICCProfile.match/3`.
+
   * `:x` describes the absolute `x` offset on the
     base image where this image will be placed. If
     this option is set to `:left`, `:center` or
@@ -5711,6 +5784,9 @@ defmodule Image do
   @doc """
   Join a list of images into a single image.
 
+  The images are converted to the ICC profile of the first one, so
+  they keep their colors. See `Image.ICCProfile.match/3`.
+
   ### Arguments
 
   * `image_list` is a non-empty list of `t:Vix.Vips.Image.t/0`
@@ -5806,8 +5882,9 @@ defmodule Image do
   def join([%Vimage{} = first | _rest] = image_list, options) do
     # A joined image takes the first image's gain map, which no longer fits
     # the joined frame, so it is removed.
-    with {:ok, options} <- Options.Join.validate_options(first, options) do
-      image_list
+    with {:ok, options} <- Options.Join.validate_options(first, options),
+         {:ok, images} <- match_joined(image_list) do
+      images
       |> Operation.arrayjoin(options)
       |> GainMap.drop()
     end
@@ -5816,6 +5893,15 @@ defmodule Image do
   def join([], _options) do
     message = "Cannot join an empty list of images"
     {:error, %Image.Error{reason: :invalid_argument, operation: :join, value: [], message: message}}
+  end
+
+  # Anything but an image in the list is for libvips to refuse.
+  defp match_joined(images) do
+    if Enum.all?(images, &is_struct(&1, Vimage)) do
+      ICCProfile.match_all(images)
+    else
+      {:ok, images}
+    end
   end
 
   @doc """
@@ -10627,6 +10713,11 @@ defmodule Image do
 
   ## Notes
 
+  * An ICC profile that the image needs to be shown in the right
+    colors, such as one of Display P3, is kept by default. See
+    `Image.ICCProfile.required?/1`. Convert the image to sRGB first
+    with `Image.to_colorspace/2` to be rid of it.
+
   * The available field names (ie. metadata fields)
     in an image can be returned with a call to
     `VipsImage.header_field_names/1`.
@@ -10663,7 +10754,7 @@ defmodule Image do
 
   def remove_metadata(image, []) do
     with {:ok, fields} <- VipsImage.header_field_names(image) do
-      remove_metadata(image, fields)
+      remove_metadata(image, removable_fields(fields, image))
     end
   end
 
@@ -10673,6 +10764,15 @@ defmodule Image do
     VipsImage.mutate(image, fn mut_img ->
       Enum.each(fields, &VipsMutableImage.remove(mut_img, &1))
     end)
+  end
+
+  # An image whose colors depend on its ICC profile keeps it.
+  defp removable_fields(fields, image) do
+    if ICCProfile.required?(image) do
+      List.delete(fields, "icc-profile-data")
+    else
+      fields
+    end
   end
 
   # libvips holds each EXIF tag as an "exif-ifd…" field as well as the
@@ -10730,6 +10830,11 @@ defmodule Image do
       [xmp](https://en.wikipedia.org/wiki/Extensible_Metadata_Platform) data.
 
   ## Notes
+
+  * An ICC profile that the image needs to be shown in the right
+    colors, such as one of Display P3, is kept by default. See
+    `Image.ICCProfile.required?/1`. Convert the image to sRGB first
+    with `Image.to_colorspace/2` to be rid of it.
 
   * The available field names (ie. metadata fields)
     in an image can be returned with a call to
@@ -12481,10 +12586,15 @@ defmodule Image do
 
   ### Notes
 
+  * An image with an ICC profile that is not sRGB, such as a Display
+    P3 photo, is converted by that profile, also when `colorspace` is
+    `:srgb`. The result has the profile of sRGB instead.
+    See `Image.ICCProfile.required?/1`.
+
   * The gain map of an UltraHDR image is removed when converting to
-    a different colorspace, because its gains are defined in the
-    image's original colorspace. Converting to the image's own
-    colorspace keeps it. See the
+    a different colorspace, or by the image's ICC profile, because its
+    gains are defined in the image's original colorspace. Converting to
+    the image's own colorspace keeps it. See the
     [HDR and gain maps](hdr_and_gain_maps.md) guide.
 
   ### Returns
@@ -12507,9 +12617,25 @@ defmodule Image do
     validated = Interpretation.validate_interpretation(colorspace)
 
     with {:ok, interpretation} <- Image.Error.put_operation(validated, :to_colorspace) do
-      image
-      |> Operation.colourspace(interpretation)
-      |> gain_map_after_conversion(image, interpretation)
+      if convert_by_profile?(image, interpretation) do
+        image
+        |> ICCProfile.convert(interpretation)
+        |> GainMap.drop()
+      else
+        image
+        |> Operation.colourspace(interpretation)
+        |> gain_map_after_conversion(image, interpretation)
+      end
+    end
+  end
+
+  # An image in CMYK is always converted by a profile, which does not fit the
+  # result.
+  defp convert_by_profile?(image, interpretation) do
+    if Vimage.interpretation(image) == :VIPS_INTERPRETATION_CMYK do
+      interpretation != :VIPS_INTERPRETATION_CMYK
+    else
+      ICCProfile.required?(image)
     end
   end
 

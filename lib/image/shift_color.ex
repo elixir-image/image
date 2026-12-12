@@ -9,13 +9,10 @@ defmodule Image.ShiftColor do
   # other pixel is taken from the original image, because converting it to Lab
   # and back would round it.
 
-  alias Image.Pixel
+  alias Image.{ICCProfile, Pixel}
   alias Image.Vips.Image, as: VipsImage
-  alias Image.Vips.MutableImage, as: VipsMutableImage
   alias Image.Vips.Operation
   alias Vix.Vips.Image, as: Vimage
-
-  @profile "icc-profile-data"
 
   # A smaller threshold is treated as this one, which still matches only the
   # color itself, so that dividing by it cannot overflow.
@@ -147,19 +144,9 @@ defmodule Image.ShiftColor do
   defp pixel_to_lab(image, pixel) do
     with {:ok, constant} <- VipsImage.new_from_image(image, pixel),
          {:ok, constant} <- Operation.extract_area(constant, 0, 0, 1, 1),
-         {:ok, constant} <- copy_profile(constant, image),
+         {:ok, constant} <- ICCProfile.copy(constant, image),
          {:ok, lab} <- to_lab(constant) do
       Image.get_pixel(lab, 0, 0)
-    end
-  end
-
-  defp copy_profile(constant, image) do
-    case VipsImage.header_value(image, @profile) do
-      {:ok, profile} ->
-        VipsImage.mutate(constant, &VipsMutableImage.set(&1, @profile, :VipsBlob, profile))
-
-      {:error, _no_profile} ->
-        {:ok, constant}
     end
   end
 
@@ -196,7 +183,7 @@ defmodule Image.ShiftColor do
   # profile must keep it, or the pixels that moved and the pixels that did not
   # would be in different inks.
   defp from_lab(lab, image, :cmyk) do
-    case VipsImage.header_value(image, @profile) do
+    case ICCProfile.embedded(image) do
       {:ok, _profile} ->
         with {:ok, xyz} <- Operation.colourspace(lab, :VIPS_INTERPRETATION_XYZ) do
           Operation.icc_export(xyz, pcs: :VIPS_PCS_XYZ, depth: depth(image))

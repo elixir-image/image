@@ -296,8 +296,14 @@ defmodule Image.GainMap.Operations.Test do
 
   describe "colorspace conversion" do
     test "to the image's own colorspace keeps the gain map", %{image: image} do
-      {:ok, converted} = Image.to_colorspace(image, :srgb)
+      {:ok, untagged} = Image.ICCProfile.remove(image)
+      {:ok, converted} = Image.to_colorspace(untagged, :srgb)
       assert_marker_moved(round_trip(converted), @marker, {312, 140, 120, 80})
+    end
+
+    test "to sRGB by the image's own ICC profile removes the gain map", %{image: image} do
+      assert Image.ICCProfile.required?(image)
+      assert_gain_map_removed(Image.to_colorspace(image, :srgb))
     end
 
     test "to another colorspace removes the gain map", %{image: image} do

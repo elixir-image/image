@@ -32,7 +32,7 @@ Documentation can be found at [hexdocs.pm/image](https://hexdocs.pm/image).
 
 * **Privacy scan** — `Image.Privacy.scan/1` finds identifying and tracking data in an image, such as Facebook's `FBMD` identifier, camera serial numbers, GPS coordinates and hidden thumbnails.
 
-* **ICC colour profiles** — `Image.ICCProfile` for libvips' built-in profiles (`:srgb`, `:cmyk`, `:p3`) and arbitrary `.icc` files.
+* **ICC colour profiles** — `Image.ICCProfile` for libvips' built-in profiles (`:srgb`, `:cmyk`, `:p3`), arbitrary `.icc` files and the profile embedded in an image, such as Display P3 in a phone's photo.
 
 * **Image streaming** — open and write directly from `File.Stream`s, `Plug.Conn`s, in-memory binaries, and S3 sources.
 

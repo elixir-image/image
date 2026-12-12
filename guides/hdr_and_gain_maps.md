@@ -101,7 +101,7 @@ false
 
 `Image.write/3` writes an image with a gain map as UltraHDR whenever the output is a JPEG, whether to a file, to memory, to a stream or to a `Plug.Conn`. Every other format drops the gain map and writes the SDR base image, because none of them can carry one yet.
 
-The gain map is image data rather than metadata, so `strip_metadata: true` keeps it while removing the EXIF (including GPS location), XMP and IPTC data. The colour profile is replaced with an sRGB profile written by the UltraHDR encoder.
+The gain map is image data rather than metadata, so `strip_metadata: true` keeps it while removing the EXIF (including GPS location), XMP and IPTC data. A colour profile that is not sRGB is kept, and one that is sRGB is replaced with the sRGB profile of the UltraHDR encoder.
 
 `minimize_file_size: true` also keeps the gain map, but with libvips 8.18 the UltraHDR encoder does not support the size-reducing JPEG options that it normally sets, so the file is larger than an SDR JPEG minimised the same way. For the smallest file, remove the gain map first:
 

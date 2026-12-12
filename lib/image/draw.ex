@@ -14,7 +14,9 @@ defmodule Image.Draw do
 
   alias Image.Vips.Image, as: VipsImage
   alias Vix.Vips.MutableImage
+  alias Image.Vips.MutableImage, as: VipsMutableImage
   alias Image.Vips.MutableOperation
+  alias Image.ICCProfile
   alias Image.Options
 
   import Image, only: :macros
@@ -786,7 +788,8 @@ defmodule Image.Draw do
     and then mutated.
 
   * `sub_image` is any `t:Vix.Vips.Image.t/0` that
-    is drawn on top of `image`.
+    is drawn on top of `image`. Unless `:mode` is `:add`, it is
+    converted to the ICC profile of `image`, so it keeps its colors.
 
   * `left` is the 0-based offset from the
     left edge of the image where the sub-image
@@ -839,7 +842,8 @@ defmodule Image.Draw do
     # Options are validated before entering the mutate callback so that
     # a validation error returns {:error, _} rather than escaping from
     # Image.mutate/2.
-    with {:ok, options} <- Options.Draw.validate_options(image, :image, options) do
+    with {:ok, options} <- Options.Draw.validate_options(image, :image, options),
+         {:ok, sub_image} <- match_colors(sub_image, image, options) do
       Image.mutate(image, fn mut_img ->
         do_image(mut_img, sub_image, left, top, options)
       end)
@@ -848,7 +852,9 @@ defmodule Image.Draw do
 
   def image(%MutableImage{} = image, %Vimage{} = sub_image, left, top, options)
       when is_integer(top) and is_integer(left) and top >= 0 and left >= 0 do
-    with {:ok, options} <- Options.Draw.validate_options(image, :image, options) do
+    with {:ok, options} <- Options.Draw.validate_options(image, :image, options),
+         {:ok, base} <- profile_holder(image),
+         {:ok, sub_image} <- match_colors(sub_image, base, options) do
       do_image(image, sub_image, left, top, options)
     end
   end
@@ -860,6 +866,25 @@ defmodule Image.Draw do
       {sub_image, left, top},
       "an image and two non-negative integers"
     )
+  end
+
+  # The pixels that replace others are given the colors of the image they go
+  # into. Those that are added to others are amounts, not colors.
+  defp match_colors(sub_image, image, options) do
+    if Map.get(options, :mode) == :VIPS_COMBINE_MODE_ADD do
+      {:ok, sub_image}
+    else
+      ICCProfile.match(sub_image, image)
+    end
+  end
+
+  # An image of one pixel with the profile of a mutable image, whose own
+  # pixels could only be read from a copy.
+  defp profile_holder(image) do
+    case VipsMutableImage.get(image, "icc-profile-data") do
+      {:ok, profile} -> ICCProfile.holder(profile)
+      {:error, _no_profile} -> Image.new(1, 1, color: :black)
+    end
   end
 
   defp do_image(%MutableImage{} = image, %Vimage{} = sub_image, left, top, options) do
@@ -882,7 +907,8 @@ defmodule Image.Draw do
     and then mutated.
 
   * `sub_image` is any `t:Vix.Vips.Image.t/0` that
-    is drawn on top of `image`.
+    is drawn on top of `image`. Unless `:mode` is `:add`, it is
+    converted to the ICC profile of `image`, so it keeps its colors.
 
   * `left` is the 0-based offset from the
     left edge of the image where the sub-image

@@ -493,12 +493,14 @@ defmodule Image.Options.Write do
   # A gain map is image data rather than metadata, so stripping keeps it and
   # the HDR rendition survives while EXIF (including GPS), XMP and IPTC are
   # removed. A gain map only exists on libvips 8.18 and later, where the flag
-  # is known.
+  # is known. An ICC profile that the colors of the image depend on is kept for
+  # the same reason. Without it, an image with a gain map is marked as sRGB.
   defp strip_keep(image) do
-    if GainMap.gain_map?(image) do
-      [:VIPS_FOREIGN_KEEP_GAINMAP]
-    else
-      [:VIPS_FOREIGN_KEEP_NONE]
+    case {ICCProfile.required?(image), GainMap.gain_map?(image)} do
+      {false, false} -> [:VIPS_FOREIGN_KEEP_NONE]
+      {true, false} -> [:VIPS_FOREIGN_KEEP_ICC]
+      {false, true} -> [:VIPS_FOREIGN_KEEP_GAINMAP]
+      {true, true} -> [:VIPS_FOREIGN_KEEP_ICC, :VIPS_FOREIGN_KEEP_GAINMAP]
     end
   end
 

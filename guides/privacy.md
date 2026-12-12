@@ -64,7 +64,7 @@ Data after the end of an image is reported with its format when it is recognised
 
 ## Removing what the scan finds
 
-The simplest way is `strip_metadata: true` when writing. It removes the IPTC, EXIF and XMP, the EXIF thumbnail and the PNG text. An UltraHDR gain map is kept.
+The simplest way is `strip_metadata: true` when writing. It removes the IPTC, EXIF and XMP, the EXIF thumbnail and the PNG text. An UltraHDR gain map is kept, and so is an ICC colour profile that is not sRGB, as the image would be shown in the wrong colours without it.
 
 ```elixir
 iex> image = Image.open!("test/support/images/gain_map.jpg")
