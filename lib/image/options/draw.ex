@@ -14,6 +14,7 @@ defmodule Image.Options.Draw do
           [
             {:fill, boolean()}
             | {:color, Pixel.t()}
+            | {:stroke_width, pos_integer()}
           ]
 
   @type rect ::
@@ -48,7 +49,7 @@ defmodule Image.Options.Draw do
 
   @type image ::
           [
-            {:mode, CombineMode.t()}
+            {:mode, :set | :add | CombineMode.t()}
           ]
 
   defp default_options(:circle) do

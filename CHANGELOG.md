@@ -40,6 +40,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.Draw.image/5` and `image!/5` document their `:mode` option instead of a `:color` option they reject, and `Image.CombineMode.validate/1` rejects `:last`, libvips' end-of-list marker, which crashed `mode: :last`.
 
+* The `Image.Draw.image/5` and `Image.Draw.circle/5` option types include `mode: :set | :add` and `:stroke_width`, so Dialyzer no longer rejects callers that pass them.
+
 * `Image.Draw` functions and `Image.mutate/2` return an error for an image that cannot be read into memory (a truncated file, for example) instead of killing the caller.
 
 * `Image.Draw.image/5` and `image!/5` name their offsets `left, top`, the order they are used in; the signature had them swapped.
