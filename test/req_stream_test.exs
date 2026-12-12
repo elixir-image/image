@@ -129,7 +129,7 @@ if Code.ensure_loaded?(Req) do
       end
     end
 
-    test "a Req.Request whose URL Req cannot request returns :invalid_argument" do
+    test "a Req.Request whose URL Req cannot request returns :request_failed" do
       requests = [
         Req.new(url: "ftp://example.com/image.jpg"),
         Req.new(url: "http://a b/"),
@@ -141,14 +141,27 @@ if Code.ensure_loaded?(Req) do
       ]
 
       for request <- requests do
-        assert {:error,
-                %Image.Error{
-                  reason: :invalid_argument,
-                  value: ^request,
-                  operation: :from_req_stream
-                }} =
+        assert {:error, %Image.Error{reason: :request_failed, operation: :from_req_stream}} =
                  Image.from_req_stream(request)
+
+        assert {:messages, []} = Process.info(self(), :messages)
       end
+    end
+
+    test "a Req.Request whose steps set or rewrite its URL streams the image", %{
+      base_url: base_url
+    } do
+      step = &%{&1 | url: URI.parse(base_url <> "/Kip_small.jpg")}
+
+      for request <- [Req.new(url: "s3://bucket/image.jpg"), Req.new(url: "/a.jpg"), Req.new()] do
+        request = Req.Request.prepend_request_steps(request, rewrite_url: step)
+        assert {:ok, %Vix.Vips.Image{}} = Image.from_req_stream(request)
+      end
+    end
+
+    test ":timeout can be :infinity", %{base_url: base_url} do
+      assert {:ok, %Vix.Vips.Image{}} =
+               Image.from_req_stream(base_url <> "/Kip_small.jpg", timeout: :infinity)
     end
 
     test "a Req.Request with a base URL streams the image", %{base_url: base_url} do

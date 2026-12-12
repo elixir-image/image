@@ -2277,11 +2277,11 @@ defmodule Image do
 
     ### Options
 
-    * `:timeout` is a non-negative integer number of milliseconds to wait
-      for each chunk of the response body. If it is exceeded an error is
-      returned. The wait for the response itself is bounded by Req's own
-      timeouts and retries instead, so a request that fails after retrying
-      returns Req's error. Pass a `t:Req.Request.t/0` with `:retry` or
+    * `:timeout` is a non-negative integer number of milliseconds, or
+      `:infinity`, to wait for each chunk of the response body. If it is
+      exceeded an error is returned. The wait for the response itself is
+      bounded by Req's own timeouts and retries instead, so a request that
+      fails after retrying returns Req's error. Pass a `t:Req.Request.t/0` with `:retry` or
       `:receive_timeout` set to change those. The default is
       #{@default_req_timeout} milliseconds.
 
@@ -2291,20 +2291,21 @@ defmodule Image do
 
     * `{:error, %Image.Error{reason: :invalid_argument}}` when
       `url_or_request` is not an http or https URL or a
-      `t:Req.Request.t/0`, or its host or port cannot be connected
+      `t:Req.Request.t/0`, or the URL's host or port cannot be connected
       to (a host other than an IP address or ASCII letters, digits,
       `.`, `-`, `_` and `~`, or a port outside `0..65535`), or when
       `options` is not a keyword list, or
 
     * `{:error, %Image.Error{reason: :invalid_option}}` when
-      `:timeout` is not a non-negative integer, or an option is
-      unknown, or
+      `:timeout` is not a non-negative integer or `:infinity`, or an
+      option is unknown, or
 
     * `{:error, %Image.Error{reason: :http_error, value: status}}` when
-      the response status is not 200, or
+      the response status is not 200, or is 200 with an empty body, or
 
     * `{:error, %Image.Error{reason: :request_failed, value: exception}}`
-      when the request fails, including partway through the body. The
+      when the request fails, including partway through the body, or the
+      URL of a `t:Req.Request.t/0` is not one Req can request. The
       value is the exception where one is known, or the exit reason, or
 
     * `{:error, %Image.Error{reason: :timed_out}}` when a chunk of the
@@ -2355,11 +2356,11 @@ defmodule Image do
 
     ### Options
 
-    * `:timeout` is a non-negative integer number of milliseconds to wait
-      for each chunk of the response body. If it is exceeded an error is
-      returned. The wait for the response itself is bounded by Req's own
-      timeouts and retries instead, so a request that fails after retrying
-      returns Req's error. Pass a `t:Req.Request.t/0` with `:retry` or
+    * `:timeout` is a non-negative integer number of milliseconds, or
+      `:infinity`, to wait for each chunk of the response body. If it is
+      exceeded an error is returned. The wait for the response itself is
+      bounded by Req's own timeouts and retries instead, so a request that
+      fails after retrying returns Req's error. Pass a `t:Req.Request.t/0` with `:retry` or
       `:receive_timeout` set to change those. The default is
       #{@default_req_timeout} milliseconds.
 
@@ -2408,19 +2409,13 @@ defmodule Image do
       end
     end
 
-    # A string, URI or request whose scheme, host or port Req cannot use
-    # is reported as an invalid argument before any request is made.
-    # Anything that fails once the request is under way is reported as
-    # :request_failed by the task.
-    defp validate_req_source(%Req.Request{url: %URI{scheme: scheme} = url} = request)
-         when is_binary(scheme) do
-      check_req_uri(url, request)
-    end
-
-    defp validate_req_source(%Req.Request{options: options} = request) do
-      options
-      |> Map.get(:base_url)
-      |> check_req_base_url(request)
+    # A string or URI whose scheme, host or port Req cannot use is reported
+    # as an invalid argument before any request is made. The URL of a
+    # request is not checked, since its steps can still set or rewrite it,
+    # as those of a plugin for `s3://` URLs do. Anything that fails once the
+    # request is under way is reported as :request_failed by the task.
+    defp validate_req_source(%Req.Request{} = request) do
+      {:ok, request}
     end
 
     defp validate_req_source(%URI{} = url) do
@@ -2441,27 +2436,6 @@ defmodule Image do
 
     defp validate_req_source(other) do
       {:error, invalid_req_source(other)}
-    end
-
-    # A base URL given as a function or {module, function, arguments} is
-    # resolved by Req, in the task.
-    defp check_req_base_url(base_url, request) when is_binary(base_url) do
-      base_url
-      |> URI.parse()
-      |> check_req_uri(request)
-    end
-
-    defp check_req_base_url(%URI{} = base_url, request) do
-      check_req_uri(base_url, request)
-    end
-
-    defp check_req_base_url(base_url, request)
-         when is_function(base_url, 0) or is_tuple(base_url) do
-      {:ok, request}
-    end
-
-    defp check_req_base_url(_base_url, request) do
-      {:error, invalid_req_source(request)}
     end
 
     # URI.parse/1 leaves the port nil when it cannot read it, so a nil
@@ -2503,6 +2477,10 @@ defmodule Image do
       |> check_req_timeout()
     end
 
+    defp check_req_timeout(:infinity) do
+      {:ok, :infinity}
+    end
+
     defp check_req_timeout(timeout) when is_integer(timeout) and timeout >= 0 do
       {:ok, timeout}
     end
@@ -2513,7 +2491,8 @@ defmodule Image do
          reason: :invalid_option,
          value: {:timeout, timeout},
          operation: :from_req_stream,
-         message: "Expected :timeout to be a non-negative integer. Found #{inspect(timeout)}"
+         message:
+           "Expected :timeout to be a non-negative integer or :infinity. Found #{inspect(timeout)}"
        }}
     end
 
