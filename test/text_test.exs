@@ -578,6 +578,60 @@ defmodule Image.TextTest do
       end
     end
 
+    test "text with more different characters than can be drawn on one line is shortened" do
+      text = Enum.map_join(0x4E00..0x55FF, &<<&1::utf8>>)
+
+      assert {:ok, {image, %{truncated?: true}}} =
+               Image.Text.text_with_fit(text, font_size: 40, width: 400, max_lines: 2)
+
+      assert Image.width(image) <= 400
+    end
+
+    test "markup too large to draw is cropped to the lines asked for" do
+      markup = "<b>" <> String.duplicate("word <i>&amp;</i> ", 20_000) <> "</b>"
+      options = [font_size: [40, 20], width: 400, max_lines: 2]
+
+      assert {:ok, {image, %{font_size: 20, text: ^markup, truncated?: true}}} =
+               Image.Text.text_with_fit({:safe, markup}, options)
+
+      assert Image.width(image) <= 400
+      assert Image.height(image) <= 80
+    end
+
+    test "long invalid markup returns an error" do
+      for markup <- ["<b>word ", "this & that ", "<nope>word</nope> "] do
+        markup = String.duplicate(markup, 10_000)
+
+        assert {:error, %Image.Error{}} =
+                 Image.Text.text_with_fit({:safe, markup}, font_size: 20, width: 99, max_lines: 2)
+      end
+    end
+
+    test "blank lines in the middle of the text count as lines" do
+      text = "a" <> String.duplicate("\n", 100_000) <> "b"
+
+      assert {:ok, {_image, %{text: "a…", truncated?: true}}} =
+               Image.Text.text_with_fit(text, font_size: 20, width: 100, max_lines: 2)
+    end
+
+    test "blank space around text that otherwise fits is dropped, not the text" do
+      options = [font_size: [40, 20], width: 400, max_lines: 2]
+
+      for text <- ["Hello\n\n\n", "\n\n\nHello", String.duplicate("\n", 100_000) <> "Hello"] do
+        assert {:ok, {_image, %{font_size: 40, text: "Hello", truncated?: false}}} =
+                 Image.Text.text_with_fit(text, options)
+      end
+
+      assert {:ok, {_image, %{text: "\nHello"}}} = Image.Text.text_with_fit("\nHello", options)
+    end
+
+    test "a :max_lines taller than can be drawn sets no limit" do
+      for max_lines <- [1_000, 1_000_000] do
+        assert {:ok, {_image, %{text: "Hello", truncated?: false}}} =
+                 Image.Text.text_with_fit("Hello", font_size: 40, width: 400, max_lines: max_lines)
+      end
+    end
+
     test "leading blank space does not hide the text" do
       for blank <- [" ", "\n"] do
         text = String.duplicate(blank, 100) <> "Hello"

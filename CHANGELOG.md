@@ -44,7 +44,9 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.flatten/2` returns `:invalid_argument` for options that are not a keyword list and `:invalid_color` for an invalid `:background` on any image, and `Image.stream/2` and `Image.write/3` return `:invalid_option` with the value given for a `:suffix` that is not an extension string such as `".png"`; `suffix: nil` is treated as not given.
 
-* `Image.Text` shortens a long text given `:max_lines` or a list of font sizes, instead of returning a libvips error that it is too big, and accepts a number or an atom as the text there instead of raising.
+* `Image.Text` shortens a long text, or crops long markup, given `:max_lines` or a list of font sizes, instead of returning a libvips error that it is too big. It accepts a number or an atom as the text there instead of raising.
+
+* `Image.Text` no longer shortens text that would fit `:max_lines` or `:height` but for blank lines or spaces around it, and a very large `:max_lines` no longer takes many seconds or returns an error.
 
 * `Image.Text` applies a `:font_weight` given as a string, such as `"bold"` or `"Semi-Bold"`, instead of ignoring it.
 

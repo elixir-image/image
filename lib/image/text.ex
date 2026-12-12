@@ -61,6 +61,21 @@ defmodule Image.Text do
   # How many graphemes of a text are laid out first when it is fitted.
   @leading_graphemes 64
 
+  # How many different graphemes of a text the height of its lines is
+  # measured with.
+  @sample_graphemes 1_024
+
+  # How many lines are measured to tell whether `:max_lines` of them can be
+  # drawn, and a height in pixels that libvips is well short of drawing.
+  @sample_lines 32
+  @undrawable_height 100_000
+
+  # The characters Pango ends a line at.
+  @line_ends ["\n", "\r", "\u2028", "\u2029"]
+
+  # A comment, tag, entity or grapheme of Pango markup.
+  @markup_token ~r/<!--.*?-->|<(?:"[^"]*"|'[^']*'|[^'">])*>|&[^;\s]*;|\X/su
+
   @typedoc """
   How `text_with_fit/2` set the text: the font size it chose, the
   text it shows and whether that text was cut short.
@@ -548,6 +563,11 @@ defmodule Image.Text do
     (several seconds for 16,000), so limit the length of untrusted
     text, or pass `:max_lines` or a list of sizes as `:font_size`, with
     which no more of a long text is laid out than is needed to fit it.
+    Markup (`{:safe, markup}`) is laid out whole even then, and is
+    cropped to the box, not shortened, when it does not fit.
+
+  * Text that fits at no size, but does without the blank space around
+    it, is set without that space rather than being shortened.
 
   ### Examples
 
@@ -1521,23 +1541,74 @@ defmodule Image.Text do
   # The largest size at which the text fits, else the smallest size with
   # the text shortened until it fits.
   defp fit_sizes(string, [font_size | smaller], options) do
-    with {:ok, limits} <- limits(string, font_size, options),
-         {:ok, layer} <- measure_leading(string, font_size, limits, options) do
-      cond do
-        fits?(layer, limits) -> place_fitted(layer, font_size, string, false, options)
-        smaller == [] -> shorten(string, font_size, limits, layer, options)
-        true -> fit_sizes(string, smaller, options)
-      end
+    with {:ok, limits} <- limits(string, font_size, options) do
+      string
+      |> measure_leading(font_size, limits, options)
+      |> fit_size(string, [font_size | smaller], limits, options)
     end
   end
 
-  # Lays out no more of the text than shows that it does not fit: a leading
-  # part, doubled until it is the whole text or does not fit, when the whole
-  # does not fit either. Laying out all of a long text can take Pango time
-  # that grows with the square of its length, and is an error when the
-  # result is larger than libvips can draw.
-  defp measure_leading({:safe, _markup} = markup, font_size, _limits, options) do
-    measure_string(markup, measuring_options(options, font_size))
+  defp fit_size({:ok, {layer, true}}, string, [font_size | _smaller], _limits, options) do
+    place_fitted(layer, font_size, string, false, options)
+  end
+
+  defp fit_size({:ok, {layer, false}}, string, [font_size], limits, options) do
+    case surrounded_text(string, limits) do
+      nil -> shorten(string, font_size, limits, layer, options)
+      text -> fit_sizes(text, List.wrap(options.font_size), options)
+    end
+  end
+
+  defp fit_size({:ok, {_layer, false}}, string, [_font_size | smaller], _limits, options) do
+    fit_sizes(string, smaller, options)
+  end
+
+  defp fit_size({:error, _reason} = error, string, _font_sizes, limits, options) do
+    case surrounded_text(string, limits) do
+      nil -> error
+      text -> fit_sizes(text, List.wrap(options.font_size), options)
+    end
+  end
+
+  # The text inside the blank space around it, or `nil` when there is none.
+  # Text that fits without that space is not shortened, so every size is
+  # tried again without it.
+  defp surrounded_text({:safe, _markup}, _limits) do
+    nil
+  end
+
+  defp surrounded_text(_string, %{heights: []}) do
+    nil
+  end
+
+  defp surrounded_text(string, _limits) do
+    trimmed = String.trim(string)
+
+    if trimmed not in ["", string] do
+      trimmed
+    end
+  end
+
+  # The text's layer and whether it fits. No more of the text is laid out
+  # than shows that it does not fit: a leading part, doubled until it is the
+  # whole text or does not fit, when the whole does not fit either. Laying
+  # out all of a long text can take Pango time that grows with the square of
+  # its length. Markup is taken apart only when the whole cannot be drawn.
+  defp measure_leading({:safe, markup} = safe, font_size, limits, options) do
+    case measure_string(safe, measuring_options(options, font_size)) do
+      {:ok, layer} ->
+        {:ok, {layer, fits?(layer, limits)}}
+
+      {:error, _reason} = error ->
+        tokens = markup_tokens(markup)
+
+        if valid_markup?(tokens, measuring_options(options, font_size)) do
+          part = &{:safe, leading_markup(tokens, &1)}
+          largest_drawn(part, length(tokens), error, font_size, limits, options)
+        else
+          error
+        end
+    end
   end
 
   defp measure_leading(string, font_size, limits, options) do
@@ -1547,29 +1618,117 @@ defmodule Image.Text do
   defp measure_leading(string, count, font_size, limits, options) do
     {part, rest} = leading_part(string, count)
 
-    if part == "" and rest != "" do
+    # libvips has nothing to draw for a part that is all blank space.
+    if rest != "" and String.trim(part) == "" do
       measure_leading(string, count * 2, font_size, limits, options)
     else
-      with {:ok, layer} <- measure_string(part, measuring_options(options, font_size)) do
-        measured_leading(layer, rest, string, count, font_size, limits, options)
+      case measure_string(part, measuring_options(options, font_size)) do
+        {:ok, layer} ->
+          measured_leading(layer, rest, string, count, font_size, limits, options)
+
+        {:error, _reason} = error ->
+          part = &trim_hanging_spaces(String.slice(string, 0, &1))
+          largest_drawn(part, count, error, font_size, limits, options)
       end
     end
   end
 
   defp measured_leading(layer, rest, string, count, font_size, limits, options) do
-    if rest == "" or not fits?(layer, limits) do
-      {:ok, layer}
+    fits? = fits?(layer, limits)
+
+    if rest == "" or not fits? do
+      {:ok, {layer, fits?}}
     else
       measure_leading(string, count * 2, font_size, limits, options)
     end
   end
 
+  # libvips returns an error for text too large to draw. Text that has a
+  # height to fit in is then too large for that too, so the first leading
+  # part that can be drawn, halving from `count`, stands in for it. When no
+  # part can be drawn, or there is no height to fit in, the error stands.
+  defp largest_drawn(_part, _count, error, _font_size, %{heights: []}, _options) do
+    error
+  end
+
+  defp largest_drawn(_part, count, error, _font_size, _limits, _options) when count < 2 do
+    error
+  end
+
+  defp largest_drawn(part, count, error, font_size, limits, options) do
+    half = div(count, 2)
+
+    case measure_string(part.(half), measuring_options(options, font_size)) do
+      {:ok, layer} -> {:ok, {layer, false}}
+      {:error, _reason} -> largest_drawn(part, half, error, font_size, limits, options)
+    end
+  end
+
+  defp markup_tokens(markup) do
+    @markup_token
+    |> Regex.scan(IO.iodata_to_binary(markup))
+    |> List.flatten()
+  end
+
+  # Whether markup that could not be drawn is valid and so only too large:
+  # its tags and entities are, around a single character.
+  defp valid_markup?(tokens, options) do
+    tags = Enum.filter(tokens, &String.starts_with?(&1, "<"))
+
+    entities =
+      tokens
+      |> Enum.filter(&String.starts_with?(&1, "&"))
+      |> Enum.uniq()
+
+    markup = IO.iodata_to_binary([entities, tags, "x"])
+    match?({:ok, _layer}, measure_string({:safe, markup}, options))
+  end
+
+  # The first `count` tokens of markup, with the tags they leave open closed.
+  defp leading_markup(tokens, count) do
+    leading = Enum.take(tokens, count)
+
+    closing =
+      leading
+      |> Enum.reduce([], &open_tags/2)
+      |> Enum.map(&["</", &1, ">"])
+
+    IO.iodata_to_binary([leading, closing])
+  end
+
+  defp open_tags("</" <> _rest, open) do
+    Enum.drop(open, 1)
+  end
+
+  defp open_tags("<" <> _rest = tag, open) do
+    case Regex.run(~r/\A<([^\s\/>!?]+).*?(\/?)>\z/su, tag) do
+      [_tag, name, ""] -> [name | open]
+      _other -> open
+    end
+  end
+
+  defp open_tags(_text, open) do
+    open
+  end
+
   # Spaces at the end of a part hang at the end of a line in the whole text,
-  # so they are not measured.
+  # so they are not measured. Blank lines there are, since the rest of the
+  # text comes after them.
   defp leading_part(string, count) do
     case String.split_at(string, count) do
       {_whole, ""} -> {string, ""}
-      {part, rest} -> {String.trim_trailing(part), rest}
+      {part, rest} -> {trim_hanging_spaces(part), rest}
+    end
+  end
+
+  defp trim_hanging_spaces(part) do
+    trimmed = String.trim_trailing(part)
+    size = byte_size(trimmed)
+    trailing = binary_part(part, size, byte_size(part) - size)
+
+    case List.last(:binary.matches(trailing, @line_ends)) do
+      nil -> trimmed
+      {position, length} -> binary_part(part, 0, size + position + length)
     end
   end
 
@@ -1607,34 +1766,90 @@ defmodule Image.Text do
   end
 
   defp lines_height(string, font_size, options) do
-    sample = line_sample(string, options.ellipsis)
-
-    lines =
-      sample
-      |> List.duplicate(options.max_lines)
-      |> Enum.join("\n")
-
     sample_options =
       options
       |> measuring_options(font_size)
       |> Map.merge(%{width: nil, x: :left})
 
-    with {:ok, layer} <- measure_string(lines, sample_options) do
-      {:ok, Image.height(layer)}
+    sample = line_sample(string, options.ellipsis)
+
+    if drawable_lines?(sample, options.max_lines, sample_options) do
+      sample_height(sample, options.max_lines, sample_options)
+    else
+      {:ok, nil}
+    end
+  end
+
+  # Laying out a great many lines only to find that they cannot be drawn is
+  # slow, so whether they can is judged by the height of a few.
+  defp drawable_lines?(_sample, max_lines, _options) when max_lines <= @sample_lines do
+    true
+  end
+
+  defp drawable_lines?(sample, max_lines, options) do
+    case sample_height(sample, @sample_lines, options) do
+      {:ok, height} when is_integer(height) ->
+        height * max_lines < @undrawable_height * @sample_lines
+
+      {:ok, nil} ->
+        false
+    end
+  end
+
+  # A sample too wide to draw is measured in halves. When not even one
+  # grapheme can be drawn on that many lines, they are taller than any text
+  # that can be drawn, so they set no limit.
+  defp sample_height(graphemes, max_lines, options) do
+    lines =
+      graphemes
+      |> Enum.join()
+      |> List.duplicate(max_lines)
+      |> Enum.join("\n")
+
+    case {measure_string(lines, options), graphemes} do
+      {{:ok, layer}, _graphemes} ->
+        {:ok, Image.height(layer)}
+
+      {{:error, _reason}, [_grapheme]} ->
+        {:ok, nil}
+
+      {{:error, _reason}, graphemes} ->
+        graphemes
+        |> Enum.split(div(length(graphemes), 2))
+        |> taller_half(max_lines, options)
+    end
+  end
+
+  defp taller_half({left, right}, max_lines, options) do
+    with {:ok, left_height} when is_integer(left_height) <-
+           sample_height(left, max_lines, options),
+         {:ok, right_height} when is_integer(right_height) <-
+           sample_height(right, max_lines, options) do
+      {:ok, max(left_height, right_height)}
     end
   end
 
   defp line_sample(string, ellipsis) do
-    graphemes =
-      (plain_text(string) <> ellipsis)
-      |> String.graphemes()
-      |> Enum.reject(&(String.trim(&1) == ""))
-      |> Enum.uniq()
+    text_graphemes =
+      string
+      |> plain_text()
+      |> sample_graphemes()
+      |> Enum.take(@sample_graphemes)
 
-    case graphemes do
-      [] -> "A"
-      [_ | _] -> Enum.join(graphemes)
+    graphemes = Enum.uniq(text_graphemes ++ sample_graphemes(ellipsis))
+
+    if Enum.empty?(graphemes) do
+      ["A"]
+    else
+      graphemes
     end
+  end
+
+  defp sample_graphemes(text) do
+    text
+    |> String.graphemes()
+    |> Enum.reject(&(String.trim(&1) == ""))
+    |> Enum.uniq()
   end
 
   defp plain_text({:safe, markup}) do
@@ -1653,14 +1868,14 @@ defmodule Image.Text do
   end
 
   defp shorten(string, font_size, limits, layer, options) do
-    trimmed = String.trim(string)
     measure = &measure_cut(&1, font_size, limits, options)
 
-    with {:ok, searched} <- searched_part(trimmed, @leading_graphemes, measure),
-         cuts = shortening_cuts(searched, options.shorten_at),
-         {:ok, cut} <- first_fitting_cut(cuts, measure) do
-      place_shortened(cut, string, font_size, limits, layer, options)
-    end
+    string
+    |> String.trim()
+    |> searched_part(@leading_graphemes, measure)
+    |> shortening_cuts(options.shorten_at)
+    |> first_fitting_cut(measure)
+    |> place_shortened(string, font_size, limits, layer, options)
   end
 
   # The part of the text a cut is looked for in: a leading part that, cut
@@ -1669,14 +1884,11 @@ defmodule Image.Text do
     {part, rest} = String.split_at(text, count)
 
     if rest == "" do
-      {:ok, text}
+      text
     else
-      with {:ok, {_candidate, fits?}} <- measure.(part) do
-        if fits? do
-          searched_part(text, count * 2, measure)
-        else
-          {:ok, part}
-        end
+      case measure.(part) do
+        {_candidate, true} -> searched_part(text, count * 2, measure)
+        {_candidate, false} -> part
       end
     end
   end
@@ -1720,7 +1932,7 @@ defmodule Image.Text do
   end
 
   defp first_fitting_cut([], _measure) do
-    {:ok, nil}
+    nil
   end
 
   defp first_fitting_cut([pieces | rest], measure) do
@@ -1731,9 +1943,12 @@ defmodule Image.Text do
       |> measure.()
     end
 
-    case largest_fitting(1, length(pieces) - 1, cut, nil) do
-      {:ok, nil} -> first_fitting_cut(rest, measure)
-      result -> result
+    largest = largest_fitting(1, length(pieces) - 1, cut, nil)
+
+    if is_nil(largest) do
+      first_fitting_cut(rest, measure)
+    else
+      largest
     end
   end
 
@@ -1762,10 +1977,13 @@ defmodule Image.Text do
     # Nothing is left of a cut that is all punctuation, so a longer one is
     # tried: it fits, and is not a candidate.
     if shortened == "" do
-      {:ok, {nil, true}}
+      {nil, true}
     else
-      with {:ok, layer} <- measure_string(shortened, measuring_options(options, font_size)) do
-        {:ok, {{layer, shortened}, fits?(layer, limits)}}
+      # A part of the text has been drawn by now, so an error here is a cut
+      # too large to draw.
+      case measure_string(shortened, measuring_options(options, font_size)) do
+        {:ok, layer} -> {{layer, shortened}, fits?(layer, limits)}
+        {:error, _reason} -> {nil, false}
       end
     end
   end
@@ -1773,16 +1991,15 @@ defmodule Image.Text do
   # The largest count in `low..high` whose cut fits, searched by halving on
   # the grounds that a shorter cut fits whenever a longer one does.
   defp largest_fitting(low, high, _cut, best) when low > high do
-    {:ok, best}
+    best
   end
 
   defp largest_fitting(low, high, cut, best) do
     middle = div(low + high, 2)
 
     case cut.(middle) do
-      {:ok, {candidate, true}} -> largest_fitting(middle + 1, high, cut, candidate)
-      {:ok, {_candidate, false}} -> largest_fitting(low, middle - 1, cut, best)
-      {:error, _reason} = error -> error
+      {candidate, true} -> largest_fitting(middle + 1, high, cut, candidate)
+      {_candidate, false} -> largest_fitting(low, middle - 1, cut, best)
     end
   end
 
