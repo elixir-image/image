@@ -4167,8 +4167,12 @@ defmodule Image do
   Sharpens an image.
 
   Selectively sharpens the `L` channel of a LAB image. `image`
-  is converted to `:labs` for sharpening and the converted back
+  is converted to `:labs` for sharpening and then converted back
   to its original interpretation.
+
+  In an image with an alpha band, each pixel's color counts in
+  proportion to its opacity, so the color hidden by a transparent
+  pixel does not show at an edge. The alpha band is left as it is.
 
   The operation performs a gaussian blur and subtracts from `image` to generate a
   high-frequency signal. This signal is passed through a lookup table formed
@@ -4270,25 +4274,56 @@ defmodule Image do
   @spec sharpen(image :: Vimage.t(), options :: Options.Sharpen.sharpen_options()) ::
           {:ok, Vimage.t()} | {:error, error()}
 
-  def sharpen(image, options \\ []) do
+  def sharpen(image, options \\ [])
+
+  def sharpen(%Vimage{} = image, options) do
     with {:ok, options} <- Options.Sharpen.validate_options(options) do
-      Operation.sharpen(image,
-        sigma: options.sigma,
-        x1: options.threshold,
-        y2: options.max_brightening,
-        y3: options.max_darkening,
-        m1: options.flat_amount,
-        m2: options.jagged_amount
-      )
+      if has_alpha?(image) do
+        sharpen_by_opacity(image, options)
+      else
+        do_sharpen(image, options)
+      end
     end
+  end
+
+  def sharpen(image, _options) do
+    invalid_argument(:sharpen, "image", image, "an image")
+  end
+
+  # See `blur_by_opacity/2`. libvips cuts the fractions off the premultiplied
+  # colors when it converts them to `:labs`, so they are rounded first.
+  defp sharpen_by_opacity(image, options) do
+    format = Vimage.format(image)
+
+    with {:ok, premultiplied} <- Operation.premultiply(image),
+         {:ok, premultiplied} <- round_to_format(premultiplied, format),
+         {:ok, sharpened} <- do_sharpen(premultiplied, options),
+         {:ok, unpremultiplied} <- Operation.unpremultiply(sharpened) do
+      round_to_format(unpremultiplied, format)
+    end
+  end
+
+  defp do_sharpen(image, options) do
+    Operation.sharpen(image,
+      sigma: options.sigma,
+      x1: options.threshold,
+      y2: options.max_brightening,
+      y3: options.max_darkening,
+      m1: options.flat_amount,
+      m2: options.jagged_amount
+    )
   end
 
   @doc """
   Sharpens an image or raises an exception.
 
   Selectively sharpens the `L` channel of a LAB image. `image`
-  is converted to `:labs` for sharpening and the converted back
+  is converted to `:labs` for sharpening and then converted back
   to its original interpretation.
+
+  In an image with an alpha band, each pixel's color counts in
+  proportion to its opacity, so the color hidden by a transparent
+  pixel does not show at an edge. The alpha band is left as it is.
 
   The operation performs a gaussian blur and subtracts from `image` to generate a
   high-frequency signal. This signal is passed through a lookup table formed
