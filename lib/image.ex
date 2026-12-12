@@ -2277,10 +2277,13 @@ defmodule Image do
 
     ### Options
 
-    * `:timeout` is a non-negative integer number of milliseconds upon which
-      the next chunk of the image stream is waited. If the timeout is
-      exceeded then an error is returned. The default is #{@default_req_timeout}
-      milliseconds.
+    * `:timeout` is a non-negative integer number of milliseconds to wait
+      for each chunk of the response body. If it is exceeded an error is
+      returned. The wait for the response itself is bounded by Req's own
+      timeouts and retries instead, so a request that fails after retrying
+      returns Req's error. Pass a `t:Req.Request.t/0` with `:retry` or
+      `:receive_timeout` set to change those. The default is
+      #{@default_req_timeout} milliseconds.
 
     ### Returns
 
@@ -2304,8 +2307,8 @@ defmodule Image do
       when the request fails, including partway through the body. The
       value is the exception where one is known, or the exit reason, or
 
-    * `{:error, %Image.Error{reason: :timed_out}}` when the next chunk
-      does not arrive within `:timeout`, or
+    * `{:error, %Image.Error{reason: :timed_out}}` when a chunk of the
+      body does not arrive within `:timeout`, or
 
     * `{:error, %Image.Error{reason: :not_started}}` when
       `Image.TaskSupervisor` is not running, or
@@ -2352,10 +2355,13 @@ defmodule Image do
 
     ### Options
 
-    * `:timeout` is a non-negative integer number of milliseconds upon which
-      the next chunk of the image stream is waited. If the timeout is
-      exceeded then an error is returned. The default is #{@default_req_timeout}
-      milliseconds.
+    * `:timeout` is a non-negative integer number of milliseconds to wait
+      for each chunk of the response body. If it is exceeded an error is
+      returned. The wait for the response itself is bounded by Req's own
+      timeouts and retries instead, so a request that fails after retrying
+      returns Req's error. Pass a `t:Req.Request.t/0` with `:retry` or
+      `:receive_timeout` set to change those. The default is
+      #{@default_req_timeout} milliseconds.
 
     ### Returns
 
@@ -2589,6 +2595,10 @@ defmodule Image do
       end
     end
 
+    # Waits for the response without the `:timeout`, which applies to the
+    # body chunks. Until the response arrives Req may still be retrying,
+    # and its own timeouts and retry limit bound the wait, so the caller
+    # gets the error Req ends with rather than a time-out.
     defp await_req_response({pid, monitor, tag} = worker, timeout) do
       receive do
         {^tag, :response, response} ->
@@ -2601,10 +2611,6 @@ defmodule Image do
         {:DOWN, ^monitor, :process, ^pid, reason} ->
           flush_req_messages(tag)
           {:error, req_failed(reason)}
-      after
-        timeout ->
-          stop_req_worker(worker)
-          {:error, req_timed_out(timeout)}
       end
     end
 

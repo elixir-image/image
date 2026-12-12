@@ -221,6 +221,35 @@ if Code.ensure_loaded?(Req) do
       end
     end
 
+    test "a request Req retries returns Req's result, not :timed_out" do
+      port = serve_each("HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n")
+      request = Req.new(url: "http://127.0.0.1:#{port}/a.jpg", retry_delay: fn _ -> 100 end)
+
+      assert {:error, %Image.Error{reason: :http_error, value: 503}} =
+               Image.from_req_stream(request, timeout: 50)
+
+      request = Req.new(url: "http://127.0.0.1:1/a.jpg", retry_delay: fn _ -> 100 end)
+
+      assert {:error, %Image.Error{reason: :request_failed, value: %Req.TransportError{}}} =
+               Image.from_req_stream(request, timeout: 50)
+    end
+
+    # Serves every connection with the given raw response.
+    defp serve_each(response) do
+      {:ok, listen} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])
+      {:ok, port} = :inet.port(listen)
+      spawn_link(fn -> serve_each_loop(listen, response) end)
+      port
+    end
+
+    defp serve_each_loop(listen, response) do
+      {:ok, socket} = :gen_tcp.accept(listen)
+      {:ok, _request} = :gen_tcp.recv(socket, 0, 5000)
+      :ok = :gen_tcp.send(socket, response)
+      :gen_tcp.close(socket)
+      serve_each_loop(listen, response)
+    end
+
     # Serves one connection with the given raw response, then closes it.
     defp serve_once(response) do
       {:ok, listen} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])

@@ -40,7 +40,7 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.from_req_stream/2` and `from_req_stream_with_response/2` return reason `:invalid_argument` for a source that is not an http or https URL or a `Req.Request`, and `:invalid_option` for a bad `:timeout`, instead of raising.
 
-* `Image.from_req_stream/2` and `from_req_stream_with_response/2` run the request in a task under the new `Image.Supervisor`, so a bad host, port or redirect, a pool timeout or a dropped connection returns an error instead of exiting the caller. Unknown options are rejected.
+* `Image.from_req_stream/2` and `from_req_stream_with_response/2` run the request in a task under the new `Image.Supervisor`, so a bad host, port or redirect, a pool timeout or a dropped connection returns an error instead of exiting the caller. `:timeout` applies to body chunks only, so a retried request returns Req's final error; unknown options are rejected.
 
 * `Image.flatten/2` returns `:invalid_argument` for options that are not a keyword list, and `Image.stream/2` and `Image.write/3` return `:invalid_option` with the value given for a `:suffix` that is not a string such as `".png"`.
 
