@@ -22,6 +22,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 ### Fixed
 
+* `Image.blur/2` weights color by opacity in an image with an alpha band, so the color hidden by transparent pixels no longer darkens the blurred edge. Blurred transparent images look different from 1.0.0.
+
 * `Image.mutate/2`, `Image.Draw` and the functions that change metadata no longer change the image they are given, or the binary it was made from, when it is already in memory.
   A drawn image is one such image, so drawing on it again changed the first result too.
 

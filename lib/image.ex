@@ -3914,6 +3914,10 @@ defmodule Image do
   @doc """
   Applies a gaussian blur to an image.
 
+  In an image with an alpha band, each pixel's color counts in
+  proportion to its opacity, so the color hidden by a transparent
+  pixel does not show at the blurred edge.
+
   ### Arguments
 
   * `image` is any `t:Vix.Vips.Image.t/0`.
@@ -3964,8 +3968,36 @@ defmodule Image do
 
   def blur(%Vimage{} = image, options \\ []) do
     with {:ok, options} <- Options.Blur.validate_options(options) do
-      do_blur(image, options)
+      if has_alpha?(image) do
+        blur_by_opacity(image, options)
+      else
+        do_blur(image, options)
+      end
     end
+  end
+
+  # Colour counts in proportion to its opacity, so the color that a
+  # transparent pixel hides does not spread into the pixels around it.
+  defp blur_by_opacity(%Vimage{} = image, options) do
+    format = Vimage.format(image)
+
+    with {:ok, premultiplied} <- Operation.premultiply(image),
+         {:ok, premultiplied} <- blurred_format(premultiplied, format, options),
+         {:ok, blurred} <- do_blur(premultiplied, options),
+         {:ok, unpremultiplied} <- Operation.unpremultiply(blurred) do
+      round_to_format(unpremultiplied, format)
+    end
+  end
+
+  # Premultiplying gives a float image. libvips blurs one with an integer
+  # mask about 20 times slower than 8-bit values, for a difference of two
+  # levels at most in what is seen, so only `:float` blurs it as it is.
+  defp blurred_format(premultiplied, format, %{precision: :integer}) do
+    round_to_format(premultiplied, format)
+  end
+
+  defp blurred_format(premultiplied, _format, %{precision: :float}) do
+    {:ok, premultiplied}
   end
 
   # Takes validated options so `feather/2` can blur without validating twice.
@@ -4062,6 +4094,10 @@ defmodule Image do
 
   @doc """
   Applies a gaussian blur to an image.
+
+  In an image with an alpha band, each pixel's color counts in
+  proportion to its opacity, so the color hidden by a transparent
+  pixel does not show at the blurred edge.
 
   ### Arguments
 

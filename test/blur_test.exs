@@ -33,6 +33,71 @@ defmodule Image.BlurTest do
     end
   end
 
+  describe "blur/2 of an image with an alpha band" do
+    # An opaque red square on transparent pixels that hide `hidden`.
+    defp red_square(hidden) do
+      40
+      |> Image.new!(40, color: hidden ++ [0], bands: 4)
+      |> Image.Draw.rect!(10, 10, 20, 20, color: [200, 0, 0, 255])
+    end
+
+    defp on(image, background) do
+      Image.flatten!(image, background: background)
+    end
+
+    test "does not show the color that transparent pixels hide" do
+      for options <- [[sigma: 3], [sigma: 3, precision: :float], [sigma: 9, precision: :float]] do
+        black = Image.blur!(red_square([0, 0, 0]), options)
+        green = Image.blur!(red_square([0, 255, 0]), options)
+
+        assert Image.to_list(black) == Image.to_list(green)
+
+        # Wherever something shows, it is the red of the square.
+        for x <- 0..39 do
+          [red, green, blue, alpha] = Image.get_pixel!(black, x, 20)
+          assert {green, blue} == {0, 0}
+          assert alpha < 10 or abs(red - 200) < 10
+        end
+      end
+    end
+
+    test "gives what blurring the image on an opaque background gives" do
+      cat = Image.open!(image_path("cat.png"), access: :random)
+
+      for background <- [[255, 255, 255], [0, 0, 0], [0, 90, 200]],
+          options <- [[sigma: 4], [sigma: 4, precision: :float, min_amplitude: 0.01]] do
+        blurred_then_flat = cat |> Image.blur!(options) |> on(background)
+        flat_then_blurred = cat |> on(background) |> Image.blur!(options)
+
+        assert largest_difference(blurred_then_flat, flat_then_blurred) <= 4
+      end
+    end
+
+    test "leaves the pixels of an opaque image as a blur without alpha does" do
+      photo = Image.open!(image_path("Kip_small.jpg"), access: :random)
+      opaque = Image.add_alpha!(photo, :opaque)
+
+      for options <- [[], [sigma: 1.5], [sigma: 20], [sigma: 2, precision: :float]] do
+        {colors, alpha} = opaque |> Image.blur!(options) |> Image.split_alpha()
+
+        assert Image.to_list(colors) == Image.to_list(Image.blur!(photo, options))
+        assert Image.to_list(alpha) == Image.to_list(elem(Image.split_alpha(opaque), 1))
+      end
+    end
+
+    test "keeps the shape, format and color space" do
+      for colorspace <- [:srgb, :bw, :rgb16, :scrgb, :lab],
+          precision <- [:integer, :float] do
+        image = Image.to_colorspace!(red_square([0, 0, 0]), colorspace)
+        blurred = Image.blur!(image, sigma: 2, precision: precision)
+
+        assert Image.shape(blurred) == Image.shape(image)
+        assert Image.band_format(blurred) == Image.band_format(image)
+        assert Image.colorspace(blurred) == colorspace
+      end
+    end
+  end
+
   describe "blur/2 with :precision" do
     test ":float spreads a pixel by the gaussian of :sigma" do
       for sigma <- [0.5, 1.0, 2.0] do
