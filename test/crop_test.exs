@@ -204,6 +204,26 @@ defmodule Image.Crop.Test do
       assert Image.shape(same) == {20, 200, 3}
       assert Image.get_pixel(same, 19, 0) == {:ok, [0, 0, 255]}
     end
+
+    test "a negative fraction that rounds to 0 pixels is flush with the far edge" do
+      image = Image.new!(100, 80, color: :red)
+      {:ok, right} = Image.Draw.rect(image, 90, 0, 10, 80, color: :blue)
+      {:ok, bottom} = Image.Draw.rect(image, 0, 70, 100, 10, color: :blue)
+
+      assert {:ok, cropped} = Image.crop(right, -0.004, 0, 10, 10)
+      assert Image.get_pixel(cropped, 0, 0) == {:ok, [0, 0, 255]}
+
+      assert {:ok, cropped} = Image.crop(bottom, 0, -0.004, 10, 10)
+      assert Image.get_pixel(cropped, 0, 0) == {:ok, [0, 0, 255]}
+    end
+
+    test "a negative fraction further out than the image is out of bounds" do
+      image = Image.new!(100, 80, color: :red)
+
+      for left <- [-0.95, -1.0] do
+        assert {:error, %Image.Error{reason: :out_of_bounds}} = Image.crop(image, left, 0, 10, 10)
+      end
+    end
   end
 
   describe "a fractional crop box" do

@@ -182,6 +182,16 @@ defmodule Image.Options.Crop do
     {near, far - near}
   end
 
+  defp far_fraction(position, extent, size) do
+    pixels = round(position * extent)
+
+    if pixels < 0 do
+      pixels
+    else
+      extent - size
+    end
+  end
+
   defp from_far_edge(position, extent, size) when position < 0 do
     extent + position - size
   end
@@ -238,6 +248,19 @@ defmodule Image.Options.Crop do
        when is_percent(top) and is_positive_percent(height) do
     {top, height} = fractional_span(top, height, h)
     resolve_box(dims, left, top, width, height)
+  end
+
+  # A negative fractional position with a size in pixels becomes a
+  # negative pixel position, except that a fraction rounding to 0 pixels
+  # (-0.004 of 100) is flush with the far edge, not the near edge.
+  defp resolve_box({w, _h} = dims, left, top, width, height)
+       when is_percent(left) and left < 0 and is_integer(width) do
+    resolve_box(dims, far_fraction(left, w, width), top, width, height)
+  end
+
+  defp resolve_box({_w, h} = dims, left, top, width, height)
+       when is_percent(top) and top < 0 and is_integer(height) do
+    resolve_box(dims, left, far_fraction(top, h, height), width, height)
   end
 
   defp resolve_box({w, _h} = dims, left, top, width, height) when is_percent(left) do

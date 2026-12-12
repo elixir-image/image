@@ -32,6 +32,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.crop/5` on a multi-page image (an animated GIF or WebP opened with `pages: :all`) resolves the box against one page, not the whole page strip, so fractional, negative and symbolic positions crop each page correctly.
 
+* `Image.crop/5` crops flush with the right or bottom edge for a negative fractional position that rounds to 0 pixels, such as `-0.004` of 100, instead of from the left or top edge.
+
 * `Image.crop/2` returns reason `:out_of_bounds` for a quadrilateral with a negative corner, instead of reading it as measured from the far edge and cropping the wrong region.
 
 * `Image.from_req_stream/2` and `from_req_stream_with_response/2` return reason `:invalid_argument` for a source that is not an http or https URL or a `Req.Request`, and `:invalid_option` for a bad `:timeout`, instead of raising.
