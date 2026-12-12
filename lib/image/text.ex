@@ -215,12 +215,14 @@ defmodule Image.Text do
     integer in `0..255` as the same value in 8-bit notation, or
     `:transparent` / `:opaque`. The default is `0.7`.
 
-  * `:width` is the maximum width of the generated text image in pixels.
+  * `:width` is the maximum width of the generated text image, a
+    positive integer number of pixels.
     Text is wrapped at words to fit, and a word wider than `:width`
     is broken between characters. The default is calculated by the
     rendering engine based upon the font and other options.
 
-  * `:height` is the maximum height of the generated text image in pixels. The
+  * `:height` is the maximum height of the generated text image, a
+    positive integer number of pixels. The
     default is calculated by the rendering engine based upon the font
     and other options. `:height` may only be specified if `:width` is
     also specified.
@@ -427,12 +429,14 @@ defmodule Image.Text do
     integer in `0..255` as the same value in 8-bit notation, or
     `:transparent` / `:opaque`. The default is `0.7`.
 
-  * `:width` is the maximum width of the generated text image in pixels.
+  * `:width` is the maximum width of the generated text image, a
+    positive integer number of pixels.
     Text is wrapped at words to fit, and a word wider than `:width`
     is broken between characters. The default is calculated by the
     rendering engine based upon the font and other options.
 
-  * `:height` is the maximum height of the generated text image in pixels. The
+  * `:height` is the maximum height of the generated text image, a
+    positive integer number of pixels. The
     default is calculated by the rendering engine based upon the font
     and other options. `:height` may only be specified if `:width` is
     also specified.
@@ -629,12 +633,14 @@ defmodule Image.Text do
     allowing text of more than one color. Text with no
     color set in the markup is rendered black.
 
-  * `:width` is the maximum width of the generated text image in pixels.
+  * `:width` is the maximum width of the generated text image, a
+    positive integer number of pixels.
     Text is wrapped at words to fit, and a word wider than `:width`
     is broken between characters. The default is calculated by the
     rendering engine based upon the font and other options.
 
-  * `:height` is the maximum height of the generated text image in pixels. The
+  * `:height` is the maximum height of the generated text image, a
+    positive integer number of pixels. The
     default is calculated by the rendering engine based upon the font
     and other options.
 
@@ -772,12 +778,14 @@ defmodule Image.Text do
     allowing text of more than one color. Text with no
     color set in the markup is rendered black.
 
-  * `:width` is the maximum width of the generated text image in pixels.
+  * `:width` is the maximum width of the generated text image, a
+    positive integer number of pixels.
     Text is wrapped at words to fit, and a word wider than `:width`
     is broken between characters. The default is calculated by the
     rendering engine based upon the font and other options.
 
-  * `:height` is the maximum height of the generated text image in pixels. The
+  * `:height` is the maximum height of the generated text image, a
+    positive integer number of pixels. The
     default is calculated by the rendering engine based upon the font
     and other options.
 

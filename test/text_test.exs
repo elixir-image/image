@@ -798,6 +798,20 @@ defmodule Image.TextTest do
     end
   end
 
+  describe "Image.Text :width and :height" do
+    test "zero or a negative number returns :invalid_option" do
+      for width <- [0, -5] do
+        assert {:error, %Image.Error{reason: :invalid_option, value: {:width, ^width}}} =
+                 Image.Text.text("a", width: width)
+      end
+
+      for height <- [0, -1] do
+        assert {:error, %Image.Error{reason: :invalid_option, value: {:height, ^height}}} =
+                 Image.Text.text("a", width: 100, height: height)
+      end
+    end
+  end
+
   describe "rendering against reference images" do
     @describetag :text
 

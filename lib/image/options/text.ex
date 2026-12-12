@@ -191,7 +191,7 @@ defmodule Image.Options.Text do
     {:cont, options}
   end
 
-  defp validate_option({:width, width}, options) when is_integer(width) and width >= 0 do
+  defp validate_option({:width, width}, options) when is_integer(width) and width > 0 do
     {:cont, options}
   end
 
@@ -199,7 +199,7 @@ defmodule Image.Options.Text do
     {:cont, options}
   end
 
-  defp validate_option({:height, height}, options) when is_integer(height) and height >= 0 do
+  defp validate_option({:height, height}, options) when is_integer(height) and height > 0 do
     {:cont, options}
   end
 
