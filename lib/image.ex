@@ -2560,21 +2560,50 @@ defmodule Image do
     # the boundary with them, so those are returned as errors here rather
     # than crashing the task with a logged report.
     defp request_in_worker(url_or_request, caller, tag) do
-      Req.get(url_or_request, into: &relay_req_chunk(&1, &2, caller, tag))
+      announced = :atomics.new(1, [])
+
+      request =
+        url_or_request
+        |> new_req_request()
+        |> Req.Request.prepend_error_steps(
+          image_no_retry_after_body: &stop_req_retry(&1, announced)
+        )
+
+      Req.get(request, into: &relay_req_chunk(&1, &2, caller, tag, announced))
     rescue
       exception -> {:error, exception}
     catch
       :exit, reason -> {:error, reason}
     end
 
+    defp new_req_request(%Req.Request{} = request) do
+      request
+    end
+
+    defp new_req_request(url) do
+      Req.new(url: url)
+    end
+
+    # Once part of the body has reached the caller, a retry would send the
+    # body again from the start, so the error that ended the body is
+    # returned instead of being retried.
+    defp stop_req_retry({request, exception}, announced) do
+      if :atomics.get(announced, 1) == 1 do
+        Req.Request.halt(request, exception)
+      else
+        {request, exception}
+      end
+    end
+
     defp relay_req_chunk(
            {:data, data},
            {request, %Req.Response{status: 200} = response},
            caller,
-           tag
+           tag,
+           announced
          ) do
       if Process.alive?(caller) do
-        response = announce_req_response(response, caller, tag)
+        announce_req_response(response, caller, tag, announced)
         send(caller, {tag, :data, data})
         {:cont, {request, response}}
       else
@@ -2582,16 +2611,14 @@ defmodule Image do
       end
     end
 
-    defp relay_req_chunk({:data, _data}, accumulator, _caller, _tag) do
+    defp relay_req_chunk({:data, _data}, accumulator, _caller, _tag, _announced) do
       {:cont, accumulator}
     end
 
-    defp announce_req_response(response, caller, tag) do
-      if Req.Response.get_private(response, :image_announced) do
-        response
-      else
+    defp announce_req_response(response, caller, tag, announced) do
+      if :atomics.get(announced, 1) == 0 do
+        :atomics.put(announced, 1, 1)
         send(caller, {tag, :response, %{response | body: nil}})
-        Req.Response.put_private(response, :image_announced, true)
       end
     end
 
@@ -2711,9 +2738,6 @@ defmodule Image do
 
         {^tag, :done, {:error, reason}} ->
           throw({:image_req_error, req_failed(reason)})
-
-        {^tag, :response, _response} ->
-          throw({:image_req_error, req_failed(:restarted)})
 
         {:DOWN, ^monitor, :process, ^pid, reason} ->
           throw({:image_req_error, req_failed(reason)})

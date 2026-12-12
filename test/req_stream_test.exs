@@ -223,15 +223,45 @@ if Code.ensure_loaded?(Req) do
 
     test "a request Req retries returns Req's result, not :timed_out" do
       port = serve_each("HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n")
-      request = Req.new(url: "http://127.0.0.1:#{port}/a.jpg", retry_delay: fn _ -> 100 end)
+
+      request =
+        Req.new(
+          url: "http://127.0.0.1:#{port}/a.jpg",
+          retry_delay: fn _ -> 100 end,
+          retry_log_level: false
+        )
 
       assert {:error, %Image.Error{reason: :http_error, value: 503}} =
                Image.from_req_stream(request, timeout: 50)
 
-      request = Req.new(url: "http://127.0.0.1:1/a.jpg", retry_delay: fn _ -> 100 end)
+      request =
+        Req.new(
+          url: "http://127.0.0.1:1/a.jpg",
+          retry_delay: fn _ -> 100 end,
+          retry_log_level: false
+        )
 
       assert {:error, %Image.Error{reason: :request_failed, value: %Req.TransportError{}}} =
                Image.from_req_stream(request, timeout: 50)
+    end
+
+    test "a body cut short is not retried and returns the transport error" do
+      port =
+        serve_each(
+          "HTTP/1.1 200 OK\r\ncontent-type: image/jpeg\r\ncontent-length: 100000\r\n\r\nshort"
+        )
+
+      request =
+        Req.new(
+          url: "http://127.0.0.1:#{port}/a.jpg",
+          retry_delay: fn _ -> 10 end,
+          retry_log_level: false
+        )
+
+      assert {:error, %Image.Error{reason: :request_failed, value: %{__exception__: true}}} =
+               Image.from_req_stream(request)
+
+      refute_received _
     end
 
     # Serves every connection with the given raw response.
