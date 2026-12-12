@@ -33,6 +33,32 @@ defmodule Image.Options.Text do
           | {:justify, boolean()}
         ]
 
+  # A map of options is trusted only when it is the map
+  # `validate_options/1` returns, which always holds every default key.
+  @doc false
+  defguard is_validated(options)
+           when is_map(options) and
+                  is_map_key(options, :font) and
+                  is_map_key(options, :font_size) and
+                  is_map_key(options, :max_lines) and
+                  is_map_key(options, :ellipsis) and
+                  is_map_key(options, :shorten_at) and
+                  is_map_key(options, :text_fill_color) and
+                  is_map_key(options, :text_stroke_width) and
+                  is_map_key(options, :font_weight) and
+                  is_map_key(options, :background_fill_color) and
+                  is_map_key(options, :background_stroke_color) and
+                  is_map_key(options, :background_stroke_width) and
+                  is_map_key(options, :background_stroke_opacity) and
+                  is_map_key(options, :background_fill_opacity) and
+                  is_map_key(options, :padding) and
+                  is_map_key(options, :letter_spacing) and
+                  is_map_key(options, :x) and
+                  is_map_key(options, :y) and
+                  is_map_key(options, :fontfile) and
+                  is_map_key(options, :align) and
+                  is_map_key(options, :justify)
+
   defp default_options do
     [
       font: "Helvetica",

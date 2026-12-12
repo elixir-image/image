@@ -233,11 +233,26 @@ defmodule Image.Error do
   end
 
   # For a function whose options are read directly rather than through an
-  # Options module: rejects the first option that is not one of `known`, so
-  # a misspelled option is an error instead of being ignored.
+  # Options module: rejects options that are not a keyword list, and the
+  # first option that is not one of `known`, so a misspelled option is an
+  # error instead of being ignored.
   @doc false
-  @spec check_known_options(Keyword.t(), [atom()], atom()) :: {:ok, Keyword.t()} | {:error, t()}
+  @spec check_known_options(term(), [atom()], atom()) :: {:ok, Keyword.t()} | {:error, t()}
   def check_known_options(options, known, operation) do
+    if Keyword.keyword?(options) do
+      find_unknown_option(options, known, operation)
+    else
+      {:error,
+       %__MODULE__{
+         reason: :invalid_argument,
+         operation: operation,
+         value: options,
+         message: "Expected options to be a keyword list. Found #{inspect(options)}"
+       }}
+    end
+  end
+
+  defp find_unknown_option(options, known, operation) do
     case Enum.find(options, fn {key, _value} -> key not in known end) do
       nil ->
         {:ok, options}

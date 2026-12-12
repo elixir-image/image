@@ -501,12 +501,26 @@ defmodule Image.Options.Write do
     end
   end
 
-  defp image_type_from("", suffix) when is_binary(suffix) and suffix != "" do
+  defp image_type_from("", "." <> extension = suffix) when extension != "" do
     {:ok, String.downcase(suffix)}
   end
 
   defp image_type_from(extname, _suffix) when is_binary(extname) and extname != "" do
     {:ok, String.downcase(extname)}
+  end
+
+  defp image_type_from(_extname, suffix) when not is_nil(suffix) do
+    message =
+      "Expected :suffix to be a file extension string such as \".png\". " <>
+        "Found #{inspect(suffix)}"
+
+    {:error,
+     %Image.Error{
+       reason: :invalid_option,
+       operation: :write,
+       value: {:suffix, suffix},
+       message: message
+     }}
   end
 
   defp image_type_from(_extname, _suffix) do

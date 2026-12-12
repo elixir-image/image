@@ -54,6 +54,7 @@ defmodule Image.Text do
   alias Image.Vips.Image, as: VipsImage
   alias Image.Vips.Operation
   alias Image.Options
+  require Image.Options.Text
 
   @span_params [:letter_spacing, :font_weight]
 
@@ -272,7 +273,7 @@ defmodule Image.Text do
   @spec text(Phoenix.HTML.safe() | String.t(), Options.Text.t()) ::
           {:ok, Vimage.t()} | {:error, Image.error()}
 
-  def text(string, options \\ []) when is_list(options) do
+  def text(string, options \\ []) do
     with {:ok, {image, _fit}} <- text_with_fit(string, options) do
       {:ok, image}
     end
@@ -547,7 +548,9 @@ defmodule Image.Text do
   @spec text_with_fit(Phoenix.HTML.safe() | String.t(), Options.Text.t()) ::
           {:ok, {Vimage.t(), fit()}} | {:error, Image.error()}
 
-  def text_with_fit(string, options \\ []) when is_list(options) do
+  def text_with_fit(string, options \\ [])
+
+  def text_with_fit(string, options) when is_list(options) do
     with {:ok, options} <- Options.Text.validate_options(options),
          {:ok, {text_layer, fit}} <- simple_text_with_fit(string, options),
          {:ok, with_background} <- add_background(text_layer, options),
@@ -555,6 +558,10 @@ defmodule Image.Text do
          {:ok, image} <- add_background_border(with_padding, options) do
       {:ok, {image, fit}}
     end
+  end
+
+  def text_with_fit(_string, options) do
+    {:error, invalid_options(options, :text)}
   end
 
   @doc """
@@ -713,10 +720,14 @@ defmodule Image.Text do
     end
   end
 
-  def simple_text(string, %{} = options) do
+  def simple_text(string, options) when Options.Text.is_validated(options) do
     with {:ok, {text_layer, _fit}} <- simple_text_with_fit(string, options) do
       {:ok, text_layer}
     end
+  end
+
+  def simple_text(_string, options) do
+    {:error, invalid_options(options, :text)}
   end
 
   defp simple_text_with_fit(string, options) do
@@ -907,14 +918,19 @@ defmodule Image.Text do
     Image.Error.put_operation(result, :add_background)
   end
 
+  # A no-op reads no other option, so a partial map is enough for it.
   def add_background(%Vimage{} = image, %{background_fill_color: :none} = _options) do
     {:ok, image}
   end
 
-  def add_background(%Vimage{} = image, %{} = options) do
+  def add_background(%Vimage{} = image, options) when Options.Text.is_validated(options) do
     with {:ok, background} <- render_background(image, options) do
       join_background(background, image, options)
     end
+  end
+
+  def add_background(image, options) do
+    {:error, invalid_background_arguments(image, options, :add_background)}
   end
 
   @doc """
@@ -1037,7 +1053,8 @@ defmodule Image.Text do
     Image.Error.put_operation(result, :add_background_padding)
   end
 
-  def add_background_padding(%Vimage{} = image, %{} = options) do
+  def add_background_padding(%Vimage{} = image, options)
+      when Options.Text.is_validated(options) do
     [padding_left, padding_top] = padding_from_options(image, options.padding)
 
     options =
@@ -1057,6 +1074,10 @@ defmodule Image.Text do
         background: Enum.map(rgba, &(&1 * 1.0))
       )
     end
+  end
+
+  def add_background_padding(image, options) do
+    {:error, invalid_background_arguments(image, options, :add_background_padding)}
   end
 
   defp ensure_alpha(image) do
@@ -1213,18 +1234,24 @@ defmodule Image.Text do
     Image.Error.put_operation(result, :add_background_border)
   end
 
-  def add_background_border(image, %{background_stroke_color: :none} = _options) do
+  # A no-op reads no other option, so a partial map is enough for it.
+  def add_background_border(%Vimage{} = image, %{background_stroke_color: :none} = _options) do
     {:ok, image}
   end
 
-  def add_background_border(image, %{padding: 0} = _options) do
+  def add_background_border(%Vimage{} = image, %{padding: 0} = _options) do
     {:ok, image}
   end
 
-  def add_background_border(image, %{} = options) do
+  def add_background_border(%Vimage{} = image, options)
+      when Options.Text.is_validated(options) do
     with {:ok, border} <- render_background_border(image, options) do
       Operation.composite2(image, border, :VIPS_BLEND_MODE_OVER)
     end
+  end
+
+  def add_background_border(image, options) do
+    {:error, invalid_background_arguments(image, options, :add_background_border)}
   end
 
   @doc """
@@ -1905,11 +1932,15 @@ defmodule Image.Text do
     Map.get(options, :text_fill_color) in [:transparent, nil]
   end
 
-  defp escape_html_text({:safe, string}) do
-    {:ok, string}
+  defp escape_html_text({:safe, markup} = text) do
+    if iodata?(markup) do
+      {:ok, IO.iodata_to_binary(markup)}
+    else
+      invalid_text(text)
+    end
   end
 
-  defp escape_html_text(string) when is_list(string) do
+  defp escape_html_text(string) when is_list(string) or is_tuple(string) do
     invalid_text(string)
   end
 
@@ -1924,6 +1955,63 @@ defmodule Image.Text do
 
       {:ok, string}
     end
+  end
+
+  defp iodata?(data) when is_binary(data) do
+    true
+  end
+
+  defp iodata?(data) when is_list(data) do
+    iolist?(data)
+  end
+
+  defp iodata?(_data) do
+    false
+  end
+
+  # An iolist may end in a binary tail as well as in [].
+  defp iolist?([]) do
+    true
+  end
+
+  defp iolist?(tail) when is_binary(tail) do
+    true
+  end
+
+  defp iolist?([byte | rest]) when is_integer(byte) and byte in 0..255 do
+    iolist?(rest)
+  end
+
+  defp iolist?([element | rest]) when is_binary(element) or is_list(element) do
+    iodata?(element) and iolist?(rest)
+  end
+
+  defp iolist?(_other) do
+    false
+  end
+
+  defp invalid_background_arguments(%Vimage{}, options, operation) do
+    invalid_options(options, operation)
+  end
+
+  defp invalid_background_arguments(image, _options, operation) do
+    %Image.Error{
+      reason: :invalid_argument,
+      operation: operation,
+      value: image,
+      message: "Expected an image. Found #{inspect(image, limit: 4)}"
+    }
+  end
+
+  defp invalid_options(options, operation) do
+    %Image.Error{
+      reason: :invalid_argument,
+      operation: operation,
+      value: options,
+      message:
+        "Expected a keyword list of options, or the map Image.Options.Text.validate_options/1 " <>
+          "returns. Found #{inspect(options, limit: 4)}"
+    }
   end
 
   defp invalid_text(text) do

@@ -141,6 +141,19 @@ if match?({:module, _module}, Code.ensure_compiled(Plug)) do
                Image.stream(image, suffix: ".nope")
     end
 
+    test "a :suffix that is not an extension string returns :invalid_option with its value" do
+      image = Image.new!(8, 8, color: :red)
+
+      for suffix <- [:png, "png", "", 7] do
+        assert {:error,
+                %Image.Error{reason: :invalid_option, value: {:suffix, ^suffix}, operation: :stream}} =
+                 Image.stream(image, suffix: suffix)
+
+        assert {:error, %Image.Error{reason: :invalid_option, value: {:suffix, ^suffix}}} =
+                 Image.write(image, :memory, suffix: suffix)
+      end
+    end
+
     test "Image.stream!/2 raises a structured error for invalid options" do
       image = Image.new!(8, 8, color: :red)
 

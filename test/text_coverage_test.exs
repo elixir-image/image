@@ -728,6 +728,52 @@ defmodule Image.TextCoverageTest do
     end
   end
 
+  describe "Image.Text invalid text and options" do
+    test "text that is not a string or safe markup returns :invalid_argument" do
+      for text <- [{1, 2}, {:a, :b, :c}, {:safe, 7}, {:safe, {1}}, {:safe, ["ok", 9_999_999]}] do
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^text}} =
+                 Image.Text.text(text)
+
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^text}} =
+                 Image.Text.simple_text(text)
+      end
+
+      assert {:ok, _image} = Image.Text.text({:safe, ["H", ?i, ["!" | "!"]]})
+    end
+
+    test "options that are not a keyword list or a validated map return :invalid_argument" do
+      for options <- [:nope, %{}, %{font: "Helvetica"}] do
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^options}} =
+                 Image.Text.text("Hi", options)
+
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^options}} =
+                 Image.Text.simple_text("Hi", options)
+      end
+    end
+
+    test "the background functions return :invalid_argument for a partial map" do
+      {:ok, image} = Image.Text.simple_text("Hi")
+
+      {:ok, validated} =
+        Image.Options.Text.validate_options(background_fill_color: :red, padding: 4)
+
+      for {function, operation} <- [
+            {&Image.Text.add_background/2, :add_background},
+            {&Image.Text.add_background_padding/2, :add_background_padding},
+            {&Image.Text.add_background_border/2, :add_background_border}
+          ] do
+        for options <- [%{background_fill_color: :red}, :nope] do
+          assert {:error,
+                  %Image.Error{reason: :invalid_argument, value: ^options, operation: ^operation}} =
+                   function.(image, options)
+        end
+
+        assert {:error, %Image.Error{reason: :invalid_argument, value: :x}} = function.(:x, [])
+        assert {:ok, _image} = function.(image, validated)
+      end
+    end
+  end
+
   defp opaque_colors(image) do
     {:ok, binary} = Vimage.write_to_binary(image)
 

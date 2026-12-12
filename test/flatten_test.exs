@@ -47,4 +47,15 @@ defmodule Image.FlattenTest do
     assert {:error, %Image.Error{reason: :invalid_option}} =
              Image.flatten(image, backgroud: :white)
   end
+
+  test "Image.flatten/2 returns an error for options that are not a keyword list" do
+    image = Image.new!(5, 5, color: [0, 255, 0, 255])
+
+    for options <- [:nope, [:background], %{background: :white}, "white"] do
+      assert {:error, %Image.Error{reason: :invalid_argument, value: ^options, operation: :flatten}} =
+               Image.flatten(image, options)
+    end
+
+    assert_raise Image.Error, fn -> Image.flatten!(image, :nope) end
+  end
 end
