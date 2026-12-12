@@ -42,13 +42,13 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.from_req_stream/2` and `from_req_stream_with_response/2` run the request in a task under the new `Image.Supervisor`, so a bad host, port or redirect, a pool timeout or a dropped connection returns an error instead of exiting the caller. `:timeout` applies to body chunks only, so a retried request returns Req's final error, and a body cut short is not retried; unknown options are rejected.
 
-* `Image.flatten/2` returns `:invalid_argument` for options that are not a keyword list, and `Image.stream/2` and `Image.write/3` return `:invalid_option` with the value given for a `:suffix` that is not a string such as `".png"`.
+* `Image.flatten/2` returns `:invalid_argument` for options that are not a keyword list, and `Image.stream/2` and `Image.write/3` return `:invalid_option` with the value given for a `:suffix` that is not an extension string such as `".png"`; `suffix: nil` is treated as not given.
 
 * `Image.Text` functions return `:invalid_argument`, instead of raising, for `nil`, a list, or a tuple other than `{:safe, iodata}` as text, for options that are not a keyword list (or, for `simple_text/2` and the `add_background*` functions, the map `Image.Options.Text.validate_options/1` returns), and `:invalid_option` for a `:width`, `:height` or `:dpi` of 0 or an unknown `:font_weight`. Text that is not valid UTF-8 is rejected too.
 
 * `Image.Draw.image/5` and `image!/5` document their `:mode` option instead of a `:color` option they reject, and `Image.CombineMode.validate/1` rejects `:last`, libvips' end-of-list marker, which crashed `mode: :last`.
 
-* The `Image.Draw.image/5` and `Image.Draw.circle/5` option types include `mode: :set | :add` and `:stroke_width`, so Dialyzer no longer rejects callers that pass them.
+* The `Image.Draw.image/5` option type includes `mode: :set | :add` and the `Image.Draw.circle/5` option type includes `:stroke_width`, so Dialyzer no longer rejects callers that pass them.
 
 * `Image.Draw` functions and `Image.mutate/2` return an error for an image that cannot be read into memory (a truncated file, for example) instead of killing the caller.
 

@@ -138,7 +138,7 @@ defmodule Image.Options.Write do
   @doc false
   def validate_options(%Vimage{} = image, options, :require_suffix) when is_list(options) do
     case Keyword.fetch(options, :suffix) do
-      {:ok, _options} ->
+      {:ok, suffix} when not is_nil(suffix) ->
         validate_options(image, "", options)
 
       _other ->
@@ -154,9 +154,10 @@ defmodule Image.Options.Write do
 
   def validate_options(%Vimage{} = image, path, options)
       when is_binary(path) and is_list(options) do
-    # A nil `:background` means "unset". Leave it out so the format's own
-    # flatten (onto black) applies, rather than trying to resolve nil.
-    options = Enum.reject(options, &match?({:background, nil}, &1))
+    # A nil `:background` or `:suffix` means "unset". Leave it out so the
+    # format's own flatten (onto black) applies and the type comes from
+    # the path, rather than trying to resolve nil.
+    options = Enum.reject(options, &(match?({:background, nil}, &1) or match?({:suffix, nil}, &1)))
 
     with {:ok, image_type} <- image_type_from(Path.extname(path), options[:suffix]),
          {:ok, options} <- merge_image_type_options(options, image_type) do

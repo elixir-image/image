@@ -477,4 +477,20 @@ defmodule Image.WriteTest do
       assert Enum.all?(chunks, &(byte_size(&1) == 1))
     end
   end
+
+  describe "a nil :suffix" do
+    test "is treated as not given" do
+      image = Image.new!(2, 2)
+      Temp.track!()
+      path = Temp.path!(suffix: ".png")
+
+      assert {:ok, _image} = Image.write(image, path, suffix: nil)
+
+      assert {:error, %Image.Error{reason: :missing_option, value: :suffix}} =
+               Image.write(image, :memory, suffix: nil)
+
+      assert {:error, %Image.Error{reason: :missing_option, value: :suffix}} =
+               Image.stream(image, suffix: nil)
+    end
+  end
 end
