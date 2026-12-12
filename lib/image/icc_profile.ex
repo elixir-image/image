@@ -30,9 +30,14 @@ defmodule Image.ICCProfile do
   values of the image, not an sRGB color. To use them as a color option,
   convert the image to sRGB first with `Image.to_colorspace/2`.
 
-  A CMYK profile, and one that converts by a table, is not used for a
-  single color. The color is then written with the values it would have
-  without the profile, which is an approximation.
+  A list of four inks for a CMYK image, or five numbers where it has an
+  alpha band, is written as it is given. `:black` is converted by the
+  profile, as a black image is, and so is usually a mix of inks: use
+  `[0, 0, 0, 255]` for black ink alone.
+
+  A few profiles, with only the newer kinds of table (`mAB` and `mBA`), are
+  not used for a single color. The color is then written with the values it
+  would have without the profile, which is an approximation.
 
   ## What "built-in" means
 
@@ -383,8 +388,8 @@ defmodule Image.ICCProfile do
   end
 
   @doc false
-  # The same for a mutable image, whose interpretation is not known. One of
-  # three color bands is taken to be RGB and one of a single band to be grey.
+  # The same for a mutable image, whose interpretation is not known. It is taken
+  # to be of the kind its profile is for when it has as many color bands.
   @spec required(MutableImage.t(), pos_integer()) :: binary() | nil
   def required(%MutableImage{} = image, color_bands) do
     case VipsMutableImage.get(image, @field) do
@@ -393,7 +398,8 @@ defmodule Image.ICCProfile do
     end
   end
 
-  defp if_fits(profile, space, color_bands) when {space, color_bands} in [rgb: 3, grey: 1] do
+  defp if_fits(profile, space, color_bands)
+       when {space, color_bands} in [rgb: 3, grey: 1, cmyk: 4] do
     if changes_colors?(profile, space) do
       profile
     end
@@ -602,8 +608,8 @@ defmodule Image.ICCProfile do
 
   @doc false
   # The values in a profile, at 8 or 16 bits, of a color that `Color.new/1`
-  # takes. The color library reads no profile of CMYK, nor one that converts by
-  # a table.
+  # takes. The color library does not read a profile that has only `mAB` and
+  # `mBA` tables.
   @spec encode(binary(), Color.input(), 8 | 16) ::
           {:ok, [non_neg_integer()]} | {:error, Exception.t()}
   def encode(profile, color, depth) do

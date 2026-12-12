@@ -308,7 +308,8 @@ defmodule Image.Pixel do
     bands
   end
 
-  # A list of inks, one for each band of a CMYK image, is not an sRGB color.
+  # A list of inks, one for each band of a CMYK image, is not an sRGB color. A
+  # mutable image has four color bands only when it is in CMYK.
   defp profile_for(%Vimage{} = image, color, _color_bands) do
     if Image.colorspace(image) == :cmyk and encoded_for?(image, color) do
       nil
@@ -317,8 +318,12 @@ defmodule Image.Pixel do
     end
   end
 
-  defp profile_for(%MutableImage{} = image, _color, color_bands) do
-    ICCProfile.required(image, color_bands)
+  defp profile_for(%MutableImage{} = image, color, color_bands) do
+    if color_bands == 4 and encoded_for?(image, color) do
+      nil
+    else
+      ICCProfile.required(image, color_bands)
+    end
   end
 
   # A list that fits the bands of an image holds numbers in the range of the

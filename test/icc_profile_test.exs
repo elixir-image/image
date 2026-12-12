@@ -605,6 +605,34 @@ defmodule Image.ICCProfileTest do
       end
     end
 
+    test "is the inks that a CMYK image of it has" do
+      cmyk = Image.to_colorspace!(Image.new!(8, 8, color: :white), :cmyk)
+
+      for color <- [:red, :black, :white, "#808080", @red, 128] do
+        {:ok, drawn} = Image.Draw.rect(cmyk, 0, 0, 8, 8, color: color)
+        converted = Image.to_colorspace!(Image.new!(8, 8, color: color), :cmyk)
+
+        assert Image.colorspace(drawn) == :cmyk
+        assert_color(drawn, Image.get_pixel!(converted, 0, 0))
+      end
+    end
+
+    test "is in inks when drawn on a mutable CMYK image" do
+      cmyk = Image.to_colorspace!(Image.new!(8, 8, color: :white), :cmyk)
+      {:ok, red} = Pixel.to_pixel(cmyk, :red)
+
+      for {image, alpha} <- [{cmyk, []}, {Image.add_alpha!(cmyk, 255), [255]}],
+          {color, inks} <- [{:red, red}, {[10, 20, 30, 40] ++ alpha, [10, 20, 30, 40]}] do
+        {:ok, drawn} =
+          Image.mutate(image, fn mutable ->
+            {:ok, _mutable} = Image.Draw.rect(mutable, 0, 0, 8, 8, color: color)
+            :ok
+          end)
+
+        assert Image.get_pixel!(drawn, 0, 0) == inks ++ alpha
+      end
+    end
+
     test "is four inks, or three Lab floats, as they are given" do
       cmyk = Image.to_colorspace!(Image.new!(8, 8, color: @red), :cmyk)
       assert Pixel.to_pixel(cmyk, [10, 20, 30, 40]) == {:ok, [10, 20, 30, 40]}

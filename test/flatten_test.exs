@@ -112,12 +112,16 @@ defmodule Image.FlattenTest do
       assert Image.get_pixel!(flattened, 6, 6) == [0, 0, 0, 0]
     end
 
-    test "an explicit :black forces full-K black even on CMYK" do
+    test "an explicit background is converted by the profile of a CMYK image, and inks are not" do
       base = Image.new!(8, 8, color: [200, 100, 50]) |> Image.to_colorspace!(:cmyk)
       {:ok, transparent} = Image.add_alpha(base, :transparent)
       {:ok, cmyk} = Image.Draw.rect(transparent, 0, 0, 3, 3, color: [255, 0, 0, 255, 255])
 
+      black = Image.to_colorspace!(Image.new!(1, 1, color: :black), :cmyk)
       {:ok, flattened} = Image.flatten(cmyk, background: :black)
+      assert Image.get_pixel!(flattened, 6, 6) == Image.get_pixel!(black, 0, 0)
+
+      {:ok, flattened} = Image.flatten(cmyk, background: [0, 0, 0, 255, 255])
       assert Image.get_pixel!(flattened, 6, 6) == [0, 0, 0, 255]
     end
   end
