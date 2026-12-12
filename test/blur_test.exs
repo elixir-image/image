@@ -1,7 +1,17 @@
 defmodule Image.BlurTest do
   use ExUnit.Case, async: true
 
+  import Image.TestSupport
+
   alias Vix.Vips.Image, as: Vimage
+  alias Vix.Vips.Operation
+
+  defp largest_difference(left, right) do
+    {:ok, difference} = Operation.subtract(left, right)
+    {:ok, size} = Operation.abs(difference)
+    {:ok, {largest, _}} = Operation.max(size)
+    largest
+  end
 
   # A white pixel on black, blurred, is the mask itself.
   defp impulse(options) do
@@ -55,6 +65,68 @@ defmodule Image.BlurTest do
         assert Image.band_format(blurred) == format
         assert blurred |> Image.get_pixel!(6, 6) |> Enum.map(&round/1) == [100, 101, 102]
       end
+    end
+
+    # From a sigma of 8 the blur is computed on a reduced image. libvips at
+    # full size is the reference.
+    test "a strong :float blur matches one computed at full size, edges included" do
+      photo = Image.open!(image_path("Kip_small.jpg"), access: :random)
+
+      blocks =
+        201
+        |> Image.new!(133, color: :black)
+        |> Image.Draw.rect!(0, 0, 40, 133, color: :white)
+        |> Image.Draw.rect!(150, 90, 51, 43, color: :white)
+
+      strip = Image.crop!(photo, 0, 10, Image.width(photo), 5)
+
+      for image <- [photo, blocks, strip, Image.to_colorspace!(blocks, :scrgb)],
+          sigma <- [7.9, 8, 11.3, 25, 60],
+          min_amplitude <- [0.01, 0.05, 0.06, 0.2] do
+        options = [sigma: sigma, precision: :float, min_amplitude: min_amplitude]
+        blurred = Image.blur!(image, options)
+
+        {:ok, reference} =
+          Operation.gaussblur(image, sigma,
+            "min-ampl": min_amplitude,
+            precision: :VIPS_PRECISION_FLOAT
+          )
+
+        {_, white} = Image.range(image)
+
+        assert Image.shape(blurred) == Image.shape(image)
+        assert Image.band_format(blurred) == Image.band_format(image)
+        assert largest_difference(blurred, reference) / white * 255 < 1.6
+      end
+    end
+
+    test "a strong :float blur reads an image opened for sequential access" do
+      path = image_path("Kip_small.jpg")
+      options = [sigma: 30, precision: :float, min_amplitude: 0.01]
+
+      assert path
+             |> Image.open!(access: :sequential)
+             |> Image.blur!(options)
+             |> Image.to_list() ==
+               path |> Image.open!(access: :random) |> Image.blur!(options) |> Image.to_list()
+    end
+
+    test "a strong :float blur of one pixel is that pixel" do
+      image = Image.new!(1, 1, color: [10, 20, 30])
+
+      blurred = Image.blur!(image, sigma: 1000, precision: :float, min_amplitude: 0.01)
+
+      assert Image.get_pixel!(blurred, 0, 0) == [10, 20, 30]
+    end
+
+    test "a :float :sigma over 1000 is an error" do
+      image = Image.new!(4, 4, color: :red)
+
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:sigma, 1001}}} =
+               Image.blur(image, sigma: 1001, precision: :float)
+
+      assert {:error, %Image.Error{operation: :feather}} =
+               Image.feather(image, sigma: 1.0e300, precision: :float)
     end
 
     test "feather/2 takes it too" do

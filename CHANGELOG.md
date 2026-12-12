@@ -10,7 +10,7 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.unsharp_mask/2` sharpens by the difference from a gaussian or box average, with `:sigma`, `:radius`, `:amount` and `:threshold`.
 
-* `Image.blur/2` and `Image.feather/2` take `precision: :float`, for a mask that is not rounded to whole numbers, which is coarse at a small `:sigma`.
+* `Image.blur/2` and `Image.feather/2` take `precision: :float`, for a mask that is not rounded to whole numbers, which is coarse at a small `:sigma`. With a `:min_amplitude` up to `0.05` a strong blur is computed on a reduced image.
 
 * `Image.stream/2` returns `{:ok, stream}`, or an error for invalid options instead of raising like `Image.stream!/2`.
 

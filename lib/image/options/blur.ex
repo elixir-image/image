@@ -20,6 +20,7 @@ defmodule Image.Options.Blur do
   @type blur_options :: [blur_option()]
 
   @default_blur_sigma 5
+  @max_float_sigma 1000
 
   @doc false
   def default_blur_sigma do
@@ -59,8 +60,20 @@ defmodule Image.Options.Blur do
         Image.Error.put_operation({:error, value}, :blur)
 
       options ->
-        {:ok, Map.new(options)}
+        options
+        |> Map.new()
+        |> check_float_sigma()
     end
+  end
+
+  # libvips refuses a mask that is too large, which a float blur does not
+  # build, so the size is limited here.
+  defp check_float_sigma(%{precision: :float, sigma: sigma}) when sigma > @max_float_sigma do
+    Image.Error.put_operation({:error, invalid_option({:sigma, sigma})}, :blur)
+  end
+
+  defp check_float_sigma(options) do
+    {:ok, options}
   end
 
   defp validate_option({:sigma, sigma}, options) when is_number(sigma) and sigma > 0 do

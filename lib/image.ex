@@ -20,6 +20,7 @@ defmodule Image do
   alias Image.Vips.MutableImage, as: VipsMutableImage
   alias Image.Vips.Image, as: VipsImage
   alias Vix.Vips.Image, as: Vimage
+  alias Vix.Vips.Interpolate
 
   alias Image.{
     Exif,
@@ -247,6 +248,12 @@ defmodule Image do
   # The default sigma applied to a gaussian blur.
   # Used by blur/3 and feather/2
   @default_blur_sigma Options.Blur.default_blur_sigma()
+
+  # The `:sigma` a strong float blur is brought down to, in pixels of the
+  # reduced image, and the coarsest mask that is done for. With these the
+  # result is within about one level in 255 of a blur at full size.
+  @reduced_blur_sigma 4
+  @reduced_blur_min_amplitude 0.05
 
   # if the ratio between width and height differs
   # by less than this amount, consider the image
@@ -3930,7 +3937,11 @@ defmodule Image do
     rounds the mask to whole numbers, which is faster but
     coarse for a `:sigma` below about `3.0`. `:float` does
     not. For a true gaussian use `:float` with a
-    `:min_amplitude` of `0.01`. The default is `:integer`.
+    `:min_amplitude` of `0.01`. With `:float`, `:sigma` is at
+    most `1000`, and one of `8` or more with a `:min_amplitude`
+    up to `0.05` is computed on a reduced image, which is much
+    faster and within about one level in 255. The default is
+    `:integer`.
 
   ### Returns
 
@@ -3963,11 +3974,77 @@ defmodule Image do
   end
 
   defp do_blur(%Vimage{} = image, %{precision: :float} = options) do
-    blur_options = ["min-ampl": options.min_amplitude, precision: :VIPS_PRECISION_FLOAT]
-
-    with {:ok, blurred} <- Operation.gaussblur(image, options.sigma, blur_options) do
+    with {:ok, blurred} <- float_blur(image, options, reduction(options)) do
       round_to_format(blurred, Vimage.format(image))
     end
+  end
+
+  # A coarse mask is cut off where the blur is still strong, which does not
+  # scale down to whole pixels, so it is applied at full size.
+  defp reduction(%{sigma: sigma, min_amplitude: min_amplitude})
+       when min_amplitude <= @reduced_blur_min_amplitude do
+    floor(sigma / @reduced_blur_sigma)
+  end
+
+  defp reduction(_options) do
+    1
+  end
+
+  defp float_blur(image, options, factor) when factor < 2 do
+    blur_options = ["min-ampl": options.min_amplitude, precision: :VIPS_PRECISION_FLOAT]
+    Operation.gaussblur(image, options.sigma, blur_options)
+  end
+
+  # The cost of a float mask grows with `:sigma`, so a strong blur is
+  # computed on an image reduced by `factor`, which loses nothing that the
+  # blur would leave, and enlarged again. The edges are first extended past
+  # the reach of the mask to a multiple of `factor`, so that every reduced
+  # pixel is the average of a whole square and lies on its centre.
+  defp float_blur(image, %{sigma: sigma} = options, factor) do
+    format = Vimage.format(image)
+    margin = next_multiple(4 * sigma, factor)
+    width = next_multiple(width(image) + 2 * margin, factor)
+    height = next_multiple(height(image) + 2 * margin, factor)
+
+    # Averaging squares blurs a little by itself, with this variance.
+    variance = (factor * factor - 1) / 12
+    options = %{options | sigma: :math.sqrt(sigma * sigma - variance) / factor}
+    extend = [extend: :VIPS_EXTEND_COPY]
+
+    with {:ok, extended} <- Operation.embed(image, margin, margin, width, height, extend),
+         {:ok, extended} <- Operation.cast(extended, float_format(format)),
+         {:ok, reduced} <- Operation.shrink(extended, factor, factor),
+         {:ok, blurred} <- float_blur(reduced, options, 1) do
+      enlarge(blurred, factor, [margin, margin, width(image), height(image)])
+    end
+  end
+
+  # `Operation.resize/3` moves the image it enlarges by half a pixel, so
+  # the enlargement is an affine transform that puts centre on centre.
+  defp enlarge(image, factor, area) do
+    offset = (factor - 1) / 2
+
+    with {:ok, bicubic} <- Interpolate.new("bicubic") do
+      Operation.affine(image, [factor / 1, 0.0, 0.0, factor / 1],
+        interpolate: bicubic,
+        odx: offset,
+        ody: offset,
+        oarea: area,
+        extend: :VIPS_EXTEND_COPY
+      )
+    end
+  end
+
+  defp next_multiple(size, factor) do
+    factor * ceil(size / factor)
+  end
+
+  defp float_format(:VIPS_FORMAT_DOUBLE) do
+    :VIPS_FORMAT_DOUBLE
+  end
+
+  defp float_format(_format) do
+    :VIPS_FORMAT_FLOAT
   end
 
   # A float mask gives a float image. libvips truncates when it casts one
@@ -4009,7 +4086,11 @@ defmodule Image do
     rounds the mask to whole numbers, which is faster but
     coarse for a `:sigma` below about `3.0`. `:float` does
     not. For a true gaussian use `:float` with a
-    `:min_amplitude` of `0.01`. The default is `:integer`.
+    `:min_amplitude` of `0.01`. With `:float`, `:sigma` is at
+    most `1000`, and one of `8` or more with a `:min_amplitude`
+    up to `0.05` is computed on a reduced image, which is much
+    faster and within about one level in 255. The default is
+    `:integer`.
 
   ### Returns
 
@@ -4481,7 +4562,11 @@ defmodule Image do
     rounds the mask to whole numbers, which is faster but
     coarse for a `:sigma` below about `3.0`. `:float` does
     not. For a true gaussian use `:float` with a
-    `:min_amplitude` of `0.01`. The default is `:integer`.
+    `:min_amplitude` of `0.01`. With `:float`, `:sigma` is at
+    most `1000`, and one of `8` or more with a `:min_amplitude`
+    up to `0.05` is computed on a reduced image, which is much
+    faster and within about one level in 255. The default is
+    `:integer`.
 
   ### Returns
 
@@ -4593,7 +4678,11 @@ defmodule Image do
     rounds the mask to whole numbers, which is faster but
     coarse for a `:sigma` below about `3.0`. `:float` does
     not. For a true gaussian use `:float` with a
-    `:min_amplitude` of `0.01`. The default is `:integer`.
+    `:min_amplitude` of `0.01`. With `:float`, `:sigma` is at
+    most `1000`, and one of `8` or more with a `:min_amplitude`
+    up to `0.05` is computed on a reduced image, which is much
+    faster and within about one level in 255. The default is
+    `:integer`.
 
   ### Returns
 
