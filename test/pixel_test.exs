@@ -308,10 +308,35 @@ defmodule Image.PixelTest do
       {:ok, image: image}
     end
 
-    test "named red collapses to a single luma channel", %{image: image} do
-      assert {:ok, [gray]} = Pixel.to_pixel(image, :red)
-      # Red has a Lab L* around 53, so the gray should be near 53/100 * 255 ≈ 135
-      assert_in_delta gray, 135, 5
+    test "a grey keeps its value", %{image: image} do
+      for value <- 0..255 do
+        hex = "#" <> String.duplicate(Base.encode16(<<value>>), 3)
+
+        for color <- [value, [value, value, value], hex] do
+          assert Pixel.to_pixel(image, color) == {:ok, [value]}
+        end
+      end
+
+      assert Pixel.to_pixel(image, 0.5) == {:ok, [128]}
+      assert Pixel.to_pixel(image, [0.5, 0.5, 0.5]) == {:ok, [128]}
+    end
+
+    test "a color becomes the grey that libvips converts it to", %{image: image} do
+      for color <- [:red, :lime, :blue, :yellow, :teal, :crimson, "#804020", "#c8c832"] do
+        converted =
+          1
+          |> Image.new!(1, color: color)
+          |> Image.to_colorspace!(:bw)
+          |> Image.get_pixel!(0, 0)
+
+        assert {:ok, [grey]} = Pixel.to_pixel(image, color)
+        assert_in_delta grey, hd(converted), 1
+      end
+    end
+
+    test "a color outside the range of the image is clamped", %{image: image} do
+      assert Pixel.to_pixel(image, %Color.Lab{l: 120.0, a: 0.0, b: 0.0}) == {:ok, [255]}
+      assert Pixel.to_pixel(image, %Color.Lab{l: -5.0, a: 0.0, b: 0.0}) == {:ok, [0]}
     end
 
     test "white is 255, black is 0", %{image: image} do
@@ -478,13 +503,18 @@ defmodule Image.PixelTest do
   end
 
   describe "to_pixel/3 interpretation targets" do
-    test "a 1-band grey16 image encodes to a single ushort luma value" do
-      image = Image.new!(2, 2, color: :black) |> Image.to_colorspace!(:grey16)
+    test "a 1-band grey16 image encodes to a single ushort luminance value" do
+      image =
+        2
+        |> Image.new!(2, color: :black)
+        |> Image.to_colorspace!(:grey16)
 
-      assert {:ok, [luma]} = Pixel.to_pixel(image, :red)
-      assert is_integer(luma)
-      assert luma in 0..65_535
-      assert luma == 34_891
+      assert Pixel.to_pixel(image, :red) == {:ok, [32_670]}
+      assert Pixel.to_pixel(image, 0.5) == {:ok, [32_768]}
+
+      for value <- 0..255 do
+        assert Pixel.to_pixel(image, value) == {:ok, [value * 257]}
+      end
     end
 
     test "a 1-band lab image truncates the pixel to the band count" do

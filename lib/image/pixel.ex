@@ -108,8 +108,8 @@ defmodule Image.Pixel do
     lch: {Color.LCHab, :float_lch},
     cmyk: {Color.CMYK, :uchar_cmyk},
     hsv: {Color.HSV, :uchar_hsv},
-    bw: {Color.SRGB, :uchar_grey},
-    grey16: {Color.SRGB, :ushort_grey},
+    bw: {Color.RGB, :uchar_grey},
+    grey16: {Color.RGB, :ushort_grey},
     multiband: {Color.SRGB, :uchar_rgb},
     xyz: {Color.XYZ, :float_xyz},
     yxy: {Color.XyY, :float_yxy},
@@ -210,9 +210,11 @@ defmodule Image.Pixel do
     Alpha is appended when the image has an alpha band, and stripped
     when it does not.
 
-  * 1-band `:bw` and `:grey16` images receive a single luminance
-    channel computed from the perceptually-uniform `Color.Lab` `L*`,
-    as does any other interpretation that arrives with one band.
+  * 1-band `:bw` and `:grey16` images receive the luminance of the
+    color with the sRGB transfer function applied, as
+    `Image.to_colorspace/2` gives them, so a grey keeps its value:
+    `128` is `128`. So does one band tagged `:srgb`, `:rgb`, `:rgb16`
+    or `:multiband`.
 
   * 1-band `:scrgb` is the exception: it holds linear light, so it
     receives relative luminance computed from `Color.XYZ` `Y`.
@@ -877,11 +879,11 @@ defmodule Image.Pixel do
 
   defp target_for(interpretation, 1)
        when interpretation in [:srgb, :rgb, :multiband, :bw] do
-    {:ok, {Color.SRGB, :uchar_grey}}
+    {:ok, {Color.RGB, :uchar_grey}}
   end
 
   defp target_for(interpretation, 1) when interpretation in [:rgb16, :grey16] do
-    {:ok, {Color.SRGB, :ushort_grey}}
+    {:ok, {Color.RGB, :ushort_grey}}
   end
 
   defp target_for(interpretation, _bands) do
@@ -974,24 +976,32 @@ defmodule Image.Pixel do
     {:ok, [scale(h, 255), scale(s, 255), scale(v, 255)]}
   end
 
-  # 1-band greyscale: use Color.Lab L* as a perceptually-correct luma.
-  # We get here with a Color.SRGB struct (target_for/1 picks SRGB for
-  # :bw and :grey16) so we have to do the SRGB → Lab hop ourselves.
-  defp encode(:uchar_grey, %Color.SRGB{} = srgb) do
-    with {:ok, %Color.Lab{l: l}} <- Color.convert(srgb, Color.Lab) do
-      {:ok, [scale(l / 100.0, 255)]}
+  defp encode(:uchar_grey, %Color.RGB{} = rgb) do
+    with {:ok, grey} <- encoded_luminance(rgb) do
+      {:ok, [scale(grey, 255)]}
     end
   end
 
-  defp encode(:ushort_grey, %Color.SRGB{} = srgb) do
-    with {:ok, %Color.Lab{l: l}} <- Color.convert(srgb, Color.Lab) do
-      {:ok, [scale(l / 100.0, 65_535)]}
+  defp encode(:ushort_grey, %Color.RGB{} = rgb) do
+    with {:ok, grey} <- encoded_luminance(rgb) do
+      {:ok, [scale(grey, 65_535)]}
     end
   end
 
   defp encode(encoder, struct) do
     {:error,
      "Image.Pixel encoder #{inspect(encoder)} cannot encode a #{inspect(struct.__struct__)}"}
+  end
+
+  # A grey image holds the luminance with the sRGB transfer function applied,
+  # as libvips converts to it, so a grey keeps its value. The error of the
+  # conversion, about 1.0e-16, is rounded off: it would turn a half, as 0.5 is
+  # in both 8 and 16 bits, down.
+  defp encoded_luminance(%Color.RGB{} = rgb) do
+    with {:ok, %Color.XYZ{y: y}} <- Color.RGB.to_xyz(rgb),
+         {:ok, %Color.SRGB{r: grey}} <- Color.convert(%{rgb | r: y, g: y, b: y}, Color.SRGB) do
+      {:ok, Float.round(grey, 12)}
+    end
   end
 
   defp scale(value, max) when is_number(value) do

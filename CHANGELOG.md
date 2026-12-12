@@ -30,6 +30,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.if_then_else/4` and `Image.replace_color/2` encode a color for the image it goes into. A 16-bit image got black instead of the color, and the result of a `:scrgb`, `:lab`, `:hsv` or `:cmyk` image was marked `:srgb`.
 
+* A color on a greyscale image keeps its grey value, so `200` draws `200`, not `206`, and `replace_color/2`, `trim/2` and `chroma_key/2` match it. `Image.Pixel.to_pixel/3` gives the grey that `Image.to_colorspace/2` does.
+
 * `Image.rounded/2`, `Image.squircle/2`, `Image.circle/2` and `Image.chroma_key/2` write the alpha band in the range of the image, so a 16-bit image no longer comes out almost transparent.
 
 * The `:threshold` of `Image.chroma_mask/2`, `Image.chroma_key/2`, `Image.replace_color/2`, `Image.trim/2` and `Image.find_trim/2` counts 8-bit levels for 16-bit and `:scrgb` images too. It was near zero for the first and matched everything in the second.
