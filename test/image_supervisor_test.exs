@@ -15,15 +15,18 @@ if Code.ensure_loaded?(Req) do
     end
 
     test "a host can own the supervision by listing Image.Supervisor in its own tree" do
-      :ok = Supervisor.terminate_child(Image.Supervisor, Image.TaskSupervisor)
-      on_exit(fn -> Supervisor.restart_child(Image.Supervisor, Image.TaskSupervisor) end)
+      # As with `runtime: false`: the :image application is not running,
+      # so nothing but the host's tree starts Image.Supervisor.
+      :ok = Application.stop(:image)
+      on_exit(fn -> {:ok, _} = Application.ensure_all_started(:image) end)
 
-      start_supervised!({Image.Supervisor, name: :host_owned_image_supervisor})
+      assert {:error, %Image.Error{reason: :not_started}} =
+               Image.from_req_stream("http://127.0.0.1:1/image.jpg")
+
+      start_supervised!(Image.Supervisor)
 
       assert {:ok, %Vix.Vips.Image{}} =
                Image.from_req_stream("http://127.0.0.1:#{serve_image_once()}/image.jpg")
-
-      :ok = stop_supervised(Image.Supervisor)
     end
 
     defp serve_image_once do

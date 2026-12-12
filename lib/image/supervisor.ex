@@ -29,6 +29,16 @@ defmodule Image.Supervisor do
   Only the `from_req_stream` functions need it. Without it running they
   return `{:error, %Image.Error{reason: :not_started}}`.
 
+  ### Start order
+
+  The `from_req_stream` functions also need the `:req` application
+  started before they are called, since Req's connection pool runs in
+  it. The default form starts `:req` before `:image`. With
+  `runtime: false` Mix starts neither `:image` nor the applications it
+  depends on that the host does not, so the host depends on `:req`
+  itself or lists it in `:extra_applications`. Without `:req` started a
+  request returns `{:error, %Image.Error{reason: :request_failed}}`.
+
   """
 
   use Supervisor

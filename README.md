@@ -253,6 +253,8 @@ children = [
 ]
 ```
 
+With `runtime: false` Mix starts neither `:image` nor the applications it depends on that your own application does not. `Image.from_req_stream/2` needs `:req` started before it is called, so depend on `:req` yourself or add it to `:extra_applications`; otherwise the request returns `{:error, %Image.Error{reason: :request_failed}}`.
+
 See [`Image.Supervisor`](https://hexdocs.pm/image/Image.Supervisor.html) for details.
 
 ## Configuring libvips
