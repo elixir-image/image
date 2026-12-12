@@ -246,6 +246,12 @@ defmodule Image do
   # scaling
   @pixelate_scale 0.05
 
+  # The samples along a side of a block in `pixelate/2`, at least, and the
+  # most times a pixel is repeated to reach them, which bounds the time taken
+  # for blocks of a few pixels.
+  @block_samples 64
+  @max_pixel_repeats 8
+
   # The default sigma applied to a gaussian blur.
   # Used by blur/3 and feather/2
   @default_blur_sigma Options.Blur.default_blur_sigma()
@@ -6848,14 +6854,17 @@ defmodule Image do
     )
   end
 
-  # Each page of an animation is resized on its own, so that its height stays
-  # a whole number of rows and no page shows at the edge of the next.
   defp resize_pages(image, scale, options) do
-    resizer = &resize_bands(&1, scale, options)
+    resizer = fn page -> premultiplied(page, &Operation.resize(&1, scale, options)) end
+    each_page(image, :resize, resizer)
+  end
 
-    case page_layout(image, :resize) do
+  # Each page of an animation is sized on its own, so that its height stays
+  # a whole number of rows and no page shows at the edge of the next.
+  defp each_page(image, operation, resizer) do
+    case page_layout(image, operation) do
       {:ok, {count, _page_height} = layout} when count > 1 ->
-        with {:ok, pages} <- page_failure(map_pages(image, layout, resizer), :resize),
+        with {:ok, pages} <- page_failure(map_pages(image, layout, resizer), operation),
              {:ok, joined} <- join(pages, across: 1) do
           put_page_headers(joined, count, div(height(joined), count))
         end
@@ -6865,20 +6874,20 @@ defmodule Image do
     end
   end
 
-  defp resize_bands(image, scale, options) do
+  # Pre-multiply the alpha so that resizing does not bleed the colour of
+  # transparent pixels into the others, then un-premultiply and recast to
+  # the image's band format.
+  defp premultiplied(image, resizer) do
     if has_alpha?(image) do
-      # Pre-multiply the alpha so the resize doesn't bleed
-      # transparent edges into the colour bands; un-premultiply
-      # and recast back to the source's band format afterwards.
       band_format = Vix.Vips.Image.format(image)
 
       with {:ok, premultiplied} <- Operation.premultiply(image),
-           {:ok, resized} <- Operation.resize(premultiplied, scale, options),
+           {:ok, resized} <- resizer.(premultiplied),
            {:ok, unpremultiplied} <- Operation.unpremultiply(resized) do
         Operation.cast(unpremultiplied, band_format)
       end
     else
-      Operation.resize(image, scale, options)
+      resizer.(image)
     end
   end
 
@@ -6956,6 +6965,7 @@ defmodule Image do
 
   Pixelation is the process of reducing the image
   resolution while retaining the image dimensions.
+  Each block has the mean color of the pixels it covers.
 
   ### Arguments
 
@@ -6999,7 +7009,9 @@ defmodule Image do
     columns = block_count(width, scale)
     rows = block_count(height, scale)
 
-    with {:ok, small} <- resize(image, columns / width, vertical_scale: rows / height) do
+    averager = fn page -> premultiplied(page, &average_blocks(&1, columns, rows)) end
+
+    with {:ok, small} <- each_page(image, :pixelate, averager) do
       small
       |> enlarge_blocks(width / columns, height / rows)
       |> GainMap.carry(image, &pixelate_gain_map(&1, &2, columns, rows))
@@ -7024,6 +7036,40 @@ defmodule Image do
     max(round(side * scale), 1)
   end
 
+  # One pixel for each block, with the mean colour of the block. The kernels
+  # of `resize/3` also weigh in the pixels around a block, and a libvips
+  # shrink is a mean only over a whole number of pixels. So each side is
+  # first enlarged, by repeating pixels, to a whole number for each block.
+  defp average_blocks(image, columns, rows) do
+    width_samples = block_samples(width(image), columns)
+    height_samples = block_samples(height(image), rows)
+
+    with {:ok, wide} <- repeat_pixels(image, columns * width_samples, height(image)),
+         {:ok, narrow} <- Operation.shrinkh(wide, width_samples),
+         {:ok, tall} <- repeat_pixels(narrow, columns, rows * height_samples) do
+      Operation.shrinkv(tall, height_samples)
+    end
+  end
+
+  # A block of a fractional number of pixels needs enough samples to weigh
+  # the pixels at its edges by the part of them it covers.
+  defp block_samples(side, count) when rem(side, count) == 0 do
+    div(side, count)
+  end
+
+  defp block_samples(side, count) do
+    block = side / count
+    repeats = ceil(@block_samples / block)
+    ceil(block) * min(repeats, @max_pixel_repeats)
+  end
+
+  defp repeat_pixels(image, width, height) do
+    Operation.resize(image, width / width(image),
+      vscale: height / height(image),
+      kernel: :VIPS_KERNEL_NEAREST
+    )
+  end
+
   defp enlarge_blocks(small, horizontal_scale, vertical_scale) do
     resize(small, horizontal_scale, vertical_scale: vertical_scale, interpolate: :nearest)
   end
@@ -7034,11 +7080,9 @@ defmodule Image do
     height = height(gain_map)
     columns = min(columns, width)
     rows = min(rows, height)
-    small_options = [vscale: rows / height, kernel: :VIPS_KERNEL_LINEAR]
-    block_options = [vscale: height / rows, kernel: :VIPS_KERNEL_NEAREST]
 
-    with {:ok, small} <- Operation.resize(gain_map, columns / width, small_options) do
-      Operation.resize(small, width / columns, block_options)
+    with {:ok, small} <- average_blocks(gain_map, columns, rows) do
+      repeat_pixels(small, width, height)
     end
   end
 
@@ -7047,6 +7091,7 @@ defmodule Image do
 
   Pixelation is the process of reducing the image
   resolution while retaining the image dimensions.
+  Each block has the mean color of the pixels it covers.
 
   ### Arguments
 

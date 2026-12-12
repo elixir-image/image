@@ -37,6 +37,57 @@ defmodule Image.PixelateTest do
       assert block_widths(Enum.map(rows, &hd/1)) == [20, 20, 20]
     end
 
+    test "gives each block the mean color of its pixels" do
+      image = noise(96, 60)
+      pixels = pixels(image)
+
+      # Whole blocks of 12 pixels, then blocks of 96 / 7 = 13.7 by 60 / 4.
+      for {columns, rows, scale, tolerance} <- [{8, 5, 1 / 12, 1.0}, {7, 4, 1 / 14, 5.0}] do
+        blocks = pixels(Image.pixelate!(image, scale))
+
+        for column <- 0..(columns - 1), row <- 0..(rows - 1) do
+          {left, right} = {column * 96 / columns, (column + 1) * 96 / columns}
+          {top, bottom} = {row * 60 / rows, (row + 1) * 60 / rows}
+          [color | _] = at(blocks, (left + right) / 2, (top + bottom) / 2)
+          assert_in_delta color, mean(pixels, {left, right}, {top, bottom}), tolerance
+        end
+      end
+    end
+
+    test "takes no color from outside a block" do
+      {:ok, halves} = Image.join([Image.new!(40, 40, color: 0), Image.new!(40, 40, color: 255)])
+
+      assert Image.pixelate!(halves, 1 / 20)
+             |> pixels()
+             |> Enum.concat()
+             |> Enum.uniq()
+             |> Enum.sort() == [[0, 0, 0], [255, 255, 255]]
+    end
+
+    test "weighs colors by their opacity" do
+      {:ok, halves} =
+        Image.join(
+          [
+            Image.new!(10, 20, color: [200, 0, 0, 255]),
+            Image.new!(10, 20, color: [0, 0, 250, 0])
+          ],
+          across: 2
+        )
+
+      [red, 0, 0, alpha] = Image.get_pixel!(Image.pixelate!(halves, 1 / 20), 10, 10)
+      assert_in_delta red, 200, 1
+      assert_in_delta alpha, 127.5, 1
+    end
+
+    test "pixelates an image opened for sequential access" do
+      path = image_path("Hong-Kong-2015-07-1998.jpg")
+      sequential = Image.pixelate!(Image.open!(path, access: :sequential), 1 / 30)
+      random = Image.pixelate!(Image.open!(path), 1 / 30)
+
+      assert Image.write!(sequential, :memory, suffix: ".png") ==
+               Image.write!(random, :memory, suffix: ".png")
+    end
+
     test "leaves the pixels alone at a scale of 1 or more" do
       image = gradient(90, 60)
 
@@ -76,6 +127,36 @@ defmodule Image.PixelateTest do
     {:ok, bands} = Operation.linear(positions, [2.0, 3.0], [10.0, 10.0])
     {:ok, gradient} = Operation.cast(bands, :VIPS_FORMAT_UCHAR)
     gradient
+  end
+
+  defp noise(width, height) do
+    {:ok, noise} = Operation.gaussnoise(width, height, sigma: 60.0, mean: 128.0, seed: 7)
+    {:ok, noise} = Operation.cast(noise, :VIPS_FORMAT_UCHAR)
+    noise
+  end
+
+  defp at(rows, x, y) do
+    rows
+    |> Enum.at(trunc(y))
+    |> Enum.at(trunc(x))
+  end
+
+  # The mean of the first band, each pixel weighted by the part of it inside.
+  defp mean(rows, {left, right}, {top, bottom}) do
+    weighted =
+      for {row, y} <- Enum.with_index(rows),
+          {[value | _], x} <- Enum.with_index(row),
+          weight = overlap(x, left, right) * overlap(y, top, bottom),
+          weight > 0 do
+        {value * weight, weight}
+      end
+
+    {values, weights} = Enum.unzip(weighted)
+    Enum.sum(values) / Enum.sum(weights)
+  end
+
+  defp overlap(position, from, to) do
+    max(min(position + 1, to) - max(position, from), 0)
   end
 
   defp pixels(image) do
