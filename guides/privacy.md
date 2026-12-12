@@ -64,7 +64,7 @@ Data after the end of an image is reported with its format when it is recognised
 
 ## Removing what the scan finds
 
-The simplest way is `strip_metadata: true` when writing. It removes the IPTC, EXIF and XMP, the EXIF thumbnail and the PNG text. An UltraHDR gain map is kept, and so is an ICC colour profile that is not sRGB, as the image would be shown in the wrong colours without it.
+The simplest way is `strip_metadata: true` when writing. It removes the IPTC, EXIF and XMP, the EXIF thumbnail and the PNG text. An UltraHDR gain map is kept, and so is an ICC colour profile that is not sRGB, as the image would be shown in the wrong colours without it. The orientation is removed, so turn a photo upright with `Image.autorotate/1` first.
 
 ```elixir
 iex> image = Image.open!("test/support/images/gain_map.jpg")
@@ -89,9 +89,9 @@ The other choices are:
 
 * **`Image.remove_metadata(image, :xmp)`** — removes the XMP.
 
-* **`Image.remove_metadata/1`** — with no list of fields, removes all of it.
+* **`Image.remove_metadata/1`** — with no list of fields, removes all of it. What the image needs to be shown as it is stays: the frames of an animation, the orientation, a gain map and an ICC colour profile that is not sRGB.
 
-* **`Image.minimize_metadata/1`** — removes everything except the EXIF artist and copyright.
+* **`Image.minimize_metadata/1`** — does the same, and keeps the EXIF artist and copyright.
 
 ```elixir
 iex> image = Image.open!("test/support/images/Kip_small.jpg")

@@ -348,6 +348,9 @@ defmodule Image do
 
   @metadata_names Map.keys(@metadata_fields)
 
+  # The frames of an animation and how long each is shown.
+  @animation_fields ["page-height", "n-pages", "delay", "loop"]
+
   @y_band 1
   @x_band 0
 
@@ -1894,7 +1897,8 @@ defmodule Image do
     `Image.GainMap.remove/1` to save without it. An ICC profile
     that the image needs to be shown in the right colors, such as
     one of Display P3, is kept too. Use `Image.to_colorspace/2`
-    to convert to `:srgb` and save without it.
+    to convert to `:srgb` and save without it. The orientation is
+    removed, so turn a photo upright with `Image.autorotate/1` first.
 
   * `:background` is the background color used to fill
     any transparent areas of the image when saving to a
@@ -7752,21 +7756,21 @@ defmodule Image do
 
   defp do_avatar(image, size, :square) do
     with {:ok, squared} <- center_crop(image, size, size) do
-      remove_metadata(squared)
+      remove_avatar_metadata(squared)
     end
   end
 
   defp do_avatar(image, size, :squircle) do
     with {:ok, squared} <- center_crop(image, size, size),
          {:ok, image} <- squircle(squared) do
-      remove_metadata(image)
+      remove_avatar_metadata(image)
     end
   end
 
   defp do_avatar(image, size, :circle) do
     with {:ok, squared} <- center_crop(image, size, size),
          {:ok, image} <- circle(squared) do
-      remove_metadata(image)
+      remove_avatar_metadata(image)
     end
   end
 
@@ -10544,6 +10548,11 @@ defmodule Image do
   >
   > the minimized metadata is only materialized when the minimized image is saved.
 
+  What the image needs to be shown as it is stays, as for
+  `remove_metadata/2`: the frames and timing of an animation, the
+  orientation, the gain map of an UltraHDR image and an ICC profile
+  that is not sRGB.
+
   ### Arguments
 
   * `image` is any `t:Vix.Vips.Image.t/0`.
@@ -10572,8 +10581,8 @@ defmodule Image do
           put_copyright_and_artist(cleaned, exif)
         end
 
-      # No exif data (or unreadable exif data) means there is nothing
-      # to preserve, so all metadata is removed.
+      # No exif data (or unreadable exif data) means there is none to
+      # preserve.
       {:error, _no_exif} ->
         remove_metadata(image)
     end
@@ -10641,8 +10650,8 @@ defmodule Image do
           put_kept_metadata(cleaned, exif, keep)
         end
 
-      # No exif data (or unreadable exif data) means there is nothing
-      # to preserve, so all metadata is removed.
+      # No exif data (or unreadable exif data) means there is none to
+      # preserve.
       {:error, _no_exif} ->
         remove_metadata(image)
     end
@@ -10748,8 +10757,9 @@ defmodule Image do
   * `image` is any `t:Vix.Vips.Image.t/0`.
 
   * `fields` is a list of metadata field names
-    as strings. The default is all known
-    field names. There are some special field
+    as strings. The default is all that the image
+    does not need to be shown as it is, see the notes
+    below. There are some special field
     names interpreted by `Image` to simplify
     metadata removal these are:
 
@@ -10767,10 +10777,11 @@ defmodule Image do
 
   ## Notes
 
-  * An ICC profile that the image needs to be shown in the right
-    colors, such as one of Display P3, is kept by default. See
-    `Image.ICCProfile.required?/1`. Convert the image to sRGB first
-    with `Image.to_colorspace/2` to be rid of it.
+  * What the image needs to be shown as it is stays by default: the
+    frames and timing of an animation, the orientation, the gain map
+    of an UltraHDR image and an ICC profile that is not sRGB. To be
+    rid of them too, use `Image.autorotate/1`,
+    `Image.GainMap.remove/1` and `Image.to_colorspace/2` first.
 
   * The available field names (ie. metadata fields)
     in an image can be returned with a call to
@@ -10808,24 +10819,51 @@ defmodule Image do
 
   def remove_metadata(image, []) do
     with {:ok, fields} <- VipsImage.header_field_names(image) do
-      remove_metadata(image, removable_fields(fields, image))
+      fields
+      |> Enum.reject(&shows_image?(&1, image))
+      |> remove_fields(image)
     end
   end
 
   def remove_metadata(%Vimage{} = image, fields) when is_list(fields) do
-    fields = Enum.flat_map(fields, &metadata_field_names(image, &1))
+    fields
+    |> Enum.flat_map(&metadata_field_names(image, &1))
+    |> remove_fields(image)
+  end
 
+  defp remove_fields(fields, image) do
     VipsImage.mutate(image, fn mut_img ->
       Enum.each(fields, &VipsMutableImage.remove(mut_img, &1))
     end)
   end
 
-  # An image whose colors depend on its ICC profile keeps it.
-  defp removable_fields(fields, image) do
-    if ICCProfile.required?(image) do
-      List.delete(fields, "icc-profile-data")
-    else
-      fields
+  # Whether an image would look different without a field.
+  defp shows_image?("orientation", _image) do
+    true
+  end
+
+  defp shows_image?("gainmap" <> _name, _image) do
+    true
+  end
+
+  defp shows_image?("icc-profile-data", image) do
+    ICCProfile.required?(image)
+  end
+
+  defp shows_image?(field, image) when field in @animation_fields do
+    match?({:ok, {pages, _page_height}} when pages > 1, page_layout(image, :remove_metadata))
+  end
+
+  defp shows_image?(_field, _image) do
+    false
+  end
+
+  # An avatar is one picture cut from the image, so it has no frames, and no
+  # gain map either.
+  defp remove_avatar_metadata(image) do
+    with {:ok, image} <- GainMap.remove(image),
+         {:ok, image} <- remove_metadata(image, @animation_fields) do
+      remove_metadata(image)
     end
   end
 
@@ -10866,8 +10904,9 @@ defmodule Image do
   * `image` is any `t:Vix.Vips.Image.t/0`.
 
   * `fields` is a list of metadata field names
-    as strings. The default is all known
-    field names. There are some special field
+    as strings. The default is all that the image
+    does not need to be shown as it is, see the notes
+    below. There are some special field
     names interpreted by `Image` to simplify
     metadata removal these are:
 
@@ -10885,10 +10924,11 @@ defmodule Image do
 
   ## Notes
 
-  * An ICC profile that the image needs to be shown in the right
-    colors, such as one of Display P3, is kept by default. See
-    `Image.ICCProfile.required?/1`. Convert the image to sRGB first
-    with `Image.to_colorspace/2` to be rid of it.
+  * What the image needs to be shown as it is stays by default: the
+    frames and timing of an animation, the orientation, the gain map
+    of an UltraHDR image and an ICC profile that is not sRGB. To be
+    rid of them too, use `Image.autorotate/1`,
+    `Image.GainMap.remove/1` and `Image.to_colorspace/2` first.
 
   * The available field names (ie. metadata fields)
     in an image can be returned with a call to

@@ -129,6 +129,9 @@ defmodule Image.Social do
   # Other names for a platform, and the platform each names.
   @platform_aliases %{twitter: :x}
 
+  # The frames of an animation and how long each is shown.
+  @animation_fields ["page-height", "n-pages", "delay", "loop"]
+
   @doc """
   Return the map of social media image
   sizes.
@@ -390,7 +393,7 @@ defmodule Image.Social do
          {:ok, size} <- image_size(platform, usage, Image.aspect(image)),
          {:ok, resized} <- Image.thumbnail(image, size, options),
          {:ok, srgb} <- Image.to_colorspace(resized, :srgb) do
-      Image.minimize_metadata(srgb)
+      minimize_metadata(srgb)
     end
   end
 
@@ -401,6 +404,15 @@ defmodule Image.Social do
   defp do_resize(other, _platform, _options) do
     {:error,
      social_error(:invalid_argument, :resize, other, "Expected an image, got #{inspect(other)}")}
+  end
+
+  # The result is one picture cut to size, so it has no frames, and no gain map
+  # either.
+  defp minimize_metadata(image) do
+    with {:ok, image} <- Image.GainMap.remove(image),
+         {:ok, image} <- Image.remove_metadata(image, @animation_fields) do
+      Image.minimize_metadata(image)
+    end
   end
 
   defp resolve_usage(platform, :default) do

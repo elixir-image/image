@@ -64,6 +64,91 @@ defmodule Image.RemoveMetadataTest do
     end
   end
 
+  describe "removing all metadata, checked in the saved file" do
+    # Every way of removing it by default.
+    defp removals do
+      [
+        &Image.remove_metadata/1,
+        &Image.minimize_metadata/1,
+        &Image.minimize_metadata(&1, keep: [])
+      ]
+    end
+
+    test "keeps the frames and timing of an animation" do
+      for name <- ["animated.gif", "animated.webp"], suffix <- [".gif", ".webp"] do
+        image = Image.open!(image_path(name), pages: :all)
+        expected = animation(save(image, suffix))
+        assert {pages, _height, delays, _loop} = expected
+        assert pages > 1 and length(delays) == pages
+
+        for remove <- removals() do
+          {:ok, removed} = remove.(image)
+          assert animation(removed) == animation(image)
+          assert animation(save(removed, suffix)) == expected
+        end
+      end
+    end
+
+    test "keeps the frames that were opened" do
+      image = Image.open!(image_path("animated.gif"), pages: 3)
+
+      for remove <- removals() do
+        {:ok, removed} = remove.(image)
+        assert Image.pages(save(removed, ".gif")) == 3
+      end
+    end
+
+    test "keeps the orientation" do
+      image = Image.open!(image_path("Kip_small_rotated.jpg"))
+
+      for remove <- removals() do
+        {:ok, removed} = remove.(image)
+        assert {:ok, 3} = Vix.Vips.Image.header_value(save(removed), "orientation")
+      end
+    end
+
+    @tag :gain_map
+    test "keeps a gain map, as it was opened and transformed" do
+      image = Image.open!(image_path("gain_map.jpg"))
+
+      for image <- [image, Image.crop!(image, 0, 0, 200, 100)], remove <- removals() do
+        {:ok, removed} = remove.(image)
+        {:ok, gain_map} = Image.GainMap.gain_map(save(removed))
+        {:ok, expected} = Image.GainMap.gain_map(save(image))
+
+        assert Image.shape(gain_map) == Image.shape(expected)
+      end
+    end
+
+    test "drops the frames of an image that is opened at one of them" do
+      image = Image.open!(image_path("animated.gif"))
+
+      for remove <- removals() do
+        {:ok, removed} = remove.(image)
+        assert {:error, _none} = Vix.Vips.Image.header_value(removed, "n-pages")
+        assert {:error, _none} = Vix.Vips.Image.header_value(removed, "delay")
+      end
+    end
+
+    test "removes a field that is named" do
+      image = Image.open!(image_path("Kip_small_rotated.jpg"))
+      {:ok, removed} = Image.remove_metadata(image, ["orientation"])
+
+      assert {:error, _none} = Vix.Vips.Image.header_value(removed, "orientation")
+    end
+
+    # A frame height left from the animation would cut these into frames.
+    test "leaves an avatar and a social image of an animation as one picture" do
+      image = Image.open!(image_path("animated.gif"), pages: :all)
+      {:ok, avatar} = Image.avatar(image, size: 574, shape: :square)
+      {:ok, social} = Image.Social.resize(image, :instagram)
+
+      for picture <- [avatar, social] do
+        assert Image.pages(save(picture, ".gif")) == 1
+      end
+    end
+  end
+
   describe "minimize_metadata/1 checked in the saved file" do
     test "keeps only the EXIF artist" do
       {:ok, minimized} = Image.minimize_metadata(Image.open!(image_path("Kip_small.jpg")))
@@ -122,6 +207,20 @@ defmodule Image.RemoveMetadataTest do
   defp save(image) do
     {:ok, binary} = Image.write(image, :memory, suffix: ".jpg")
     Image.open!(binary)
+  end
+
+  defp save(image, suffix) do
+    {:ok, binary} = Image.write(image, :memory, suffix: suffix)
+    Image.open!(binary, pages: :all)
+  end
+
+  defp animation(image) do
+    ["n-pages", "page-height", "delay", "loop"]
+    |> Enum.map(fn field ->
+      {:ok, value} = Vix.Vips.Image.header_value(image, field)
+      value
+    end)
+    |> List.to_tuple()
   end
 
   defp roundtrip_exif(image) do
