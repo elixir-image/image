@@ -197,16 +197,19 @@ Then set `VIX_COMPILATION_MODE=PLATFORM_PROVIDED_LIBVIPS` at compile time and at
 
 ## Installing FFmpeg (for `Image.Video`)
 
-`Image.Video` is powered by [Xav](https://hex.pm/packages/xav), which wraps the FFmpeg C libraries as a NIF. FFmpeg itself is not bundled — you need to install the FFmpeg development packages (version 6, 7 or 8; FFmpeg 8 needs Xav 0.12, which Image requires) on the system where `:image` is compiled *and* where it runs.
+`Image.Video` is powered by [Xav](https://hex.pm/packages/xav), which wraps the FFmpeg C libraries as a NIF. FFmpeg itself is not bundled — you need to install the FFmpeg development packages (version 6, 7 or 8; Xav 0.12 does not compile against FFmpeg 9) on the system where `:image` is compiled *and* where it runs.
 
 `Image.Video` and the `:xav` optional dependency only compile when these libraries are present. Projects that don't use video don't need to install anything here.
 
 ```bash
 # macOS (Apple Silicon)
-brew install pkg-config ffmpeg
+brew install pkg-config ffmpeg@8
+export PKG_CONFIG_PATH="$(brew --prefix ffmpeg@8)/lib/pkgconfig"
 
 # macOS (Intel)
-brew install ffmpeg
+brew install ffmpeg@8
+export CPATH="$(brew --prefix ffmpeg@8)/include"
+export LIBRARY_PATH="$(brew --prefix ffmpeg@8)/lib"
 
 # Debian / Ubuntu
 apt install libavcodec-dev libavformat-dev libavutil-dev \
@@ -215,6 +218,8 @@ apt install libavcodec-dev libavformat-dev libavutil-dev \
 # Fedora / RHEL
 dnf install pkg-config ffmpeg-devel ffmpeg-libs
 ```
+
+On macOS, Homebrew's `ffmpeg` is now version 9, so install `ffmpeg@8` and set the variables above in the shell that compiles Xav. If Xav has already failed to compile, run `mix deps.compile xav --force` there.
 
 Note: Fedora's default repositories don't ship FFmpeg. Enable [RPM Fusion](https://rpmfusion.org/) first with `dnf install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm` before installing `ffmpeg-devel`.
 

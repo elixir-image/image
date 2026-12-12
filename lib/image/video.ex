@@ -23,7 +23,7 @@ if Image.xav_configured?() do
 
     This module is only available if the optional dependency
     [Xav](https://hex.pm/packages/xav) is in your `mix.exs`. Xav
-    in turn requires FFmpeg ≥ 6.0 to be installed on the system.
+    in turn requires FFmpeg 6, 7 or 8 to be installed on the system.
 
     ## Migration from the eVision-backed implementation
 

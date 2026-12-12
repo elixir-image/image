@@ -156,7 +156,7 @@ CI runs the suite against every Elixir from 1.17 to 1.20 on each OTP release it 
 
 ### xav fails to compile
 
-`xav` binds to the ffmpeg installed on your machine, and ffmpeg removes and renames symbols between major versions. A failure naming an undeclared identifier, such as `FF_PROFILE_UNKNOWN`, means the installed ffmpeg is newer than the `xav` version in `mix.lock` expects.
+`xav` binds to the ffmpeg installed on your machine, and ffmpeg removes and renames symbols between major versions. A failure naming an undeclared identifier or a missing struct member, such as `sample_fmts` with ffmpeg 9, means the installed ffmpeg is newer than the `xav` version in `mix.lock` expects.
 
 `xav` is optional and only `Image.Video` needs it, so `mix compile --no-deps-check` will get you a working build while it is broken. Updating `xav` is the real fix.
 
