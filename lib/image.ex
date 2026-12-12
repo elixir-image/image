@@ -3237,8 +3237,8 @@ defmodule Image do
            Image.Error.put_operation(Pixel.to_pixel(target, if_color), :if_then_else),
          {:ok, else_pixel} <-
            Image.Error.put_operation(Pixel.to_pixel(target, else_color), :if_then_else),
-         {:ok, if_image} <- new(width, height, color: if_pixel, bands: bands(target)),
-         {:ok, else_image} <- new(width, height, color: else_pixel, bands: bands(target)) do
+         {:ok, if_image} <- color_image(target, if_pixel, width, height),
+         {:ok, else_image} <- color_image(target, else_pixel, width, height) do
       if_then_else(condition_image, if_image, else_image, options)
     end
   end
@@ -3256,7 +3256,7 @@ defmodule Image do
 
     with {:ok, if_color} <-
            Image.Error.put_operation(Pixel.to_pixel(target, if_color), :if_then_else),
-         {:ok, if_image} <- new(target, color: if_color) do
+         {:ok, if_image} <- color_image(target, if_color, width(target), height(target)) do
       if_then_else(condition_image, if_image, else_image_or_color, options)
     end
   end
@@ -3271,13 +3271,28 @@ defmodule Image do
 
     with {:ok, else_color} <-
            Image.Error.put_operation(Pixel.to_pixel(target, else_color), :if_then_else),
-         {:ok, else_image} <- new(target, color: else_color) do
+         {:ok, else_image} <- color_image(target, else_color, width(target), height(target)) do
       if_then_else(condition_image, if_image_or_color, else_image, options)
     end
   end
 
   def if_then_else(condition_image, if_image_or_color, else_image_or_color, _options) do
     {:error, invalid_branch(condition_image, if_image_or_color, else_image_or_color)}
+  end
+
+  # An image of one color in the colorspace and band format of `target`, for
+  # which `pixel` is already encoded. `new/3` would make it 8-bit sRGB.
+  defp color_image(target, pixel, width, height) do
+    with {:ok, black} <- Operation.black(1, 1, bands: length(pixel)),
+         {:ok, color} <- Image.Math.add(black, pixel),
+         {:ok, color} <- Operation.cast(color, Vimage.format(target)),
+         {:ok, image} <- Operation.embed(color, 0, 0, width, height, extend: :VIPS_EXTEND_COPY) do
+      Operation.copy(image,
+        interpretation: Vimage.interpretation(target),
+        xres: Vimage.xres(target),
+        yres: Vimage.yres(target)
+      )
+    end
   end
 
   # The argument `if_then_else/4` cannot use: a condition that is not an
@@ -3536,9 +3551,9 @@ defmodule Image do
   from an image and returning the remaining content as an alpha
   mask.
 
-  The masking is done in the LCh color space since it's perceptually
-  more uniform.  The returned mask in reverted to the interpretation
-  of the original image.
+  Colors are compared band by band in the image's own colorspace.
+  To match colors as the eye does, call it on an image converted
+  to `:lab`.
 
   ### Arguments
 
@@ -3568,8 +3583,9 @@ defmodule Image do
     pixels of the image is used.
 
   * `:threshold` is a positive integer to indicate the
-    threshold around `:color` when calculating the mask.
-    The default is `20`.
+    threshold around `:color` when calculating the mask,
+    in 8-bit levels whatever the format of the image. The
+    default is `20`.
 
   #### Color range strategy
 
@@ -3629,6 +3645,7 @@ defmodule Image do
 
     with {:ok, color} <- maybe_calculate_color(image, color),
          color = Pixel.strip_alpha(color, image),
+         {:ok, {color_image, color}} <- to_8_bit_levels(color_image, color),
          {:ok, difference} <- Math.subtract(color_image, color),
          {:ok, squared} <- Math.pow(difference, 2),
          {:ok, mean} <- Operation.bandmean(squared) do
@@ -3649,6 +3666,45 @@ defmodule Image do
          {:ok, mask} <- Operation.bandbool(color_mask, :VIPS_OPERATION_BOOLEAN_AND) do
       Operation.invert(mask)
     end
+  end
+
+  # The thresholds of `chroma_mask/2` and `trim/2` count 8-bit levels, which
+  # 16-bit and linear values are not, so such an image (without alpha) is
+  # compared as its 8-bit counterpart. `color` is encoded for the image.
+  defp to_8_bit_levels(image, color) do
+    case interpretation_8_bit(Vimage.interpretation(image)) do
+      {:ok, interpretation} ->
+        with {:ok, pixel} <- color_image(image, color, 1, 1),
+             {:ok, pixel} <- Operation.colourspace(pixel, interpretation),
+             {:ok, color} <- get_pixel(pixel, 0, 0),
+             {:ok, image} <- Operation.colourspace(image, interpretation) do
+          {:ok, {image, color}}
+        end
+
+      :error ->
+        {:ok, {image, color}}
+    end
+  end
+
+  # The alpha band of `image`, scaled to 0..255.
+  defp alpha_to_8_bit_levels(alpha, image) do
+    case Pixel.alpha_for(image, :opaque) do
+      {:ok, opaque} when opaque != 255 -> Operation.linear(alpha, [255 / opaque], [0.0])
+      _other -> {:ok, alpha}
+    end
+  end
+
+  defp interpretation_8_bit(:VIPS_INTERPRETATION_GREY16) do
+    {:ok, :VIPS_INTERPRETATION_B_W}
+  end
+
+  defp interpretation_8_bit(interpretation)
+       when interpretation in [:VIPS_INTERPRETATION_RGB16, :VIPS_INTERPRETATION_scRGB] do
+    {:ok, :VIPS_INTERPRETATION_sRGB}
+  end
+
+  defp interpretation_8_bit(_interpretation) do
+    :error
   end
 
   defp maybe_calculate_color(image, :auto) do
@@ -3695,8 +3751,9 @@ defmodule Image do
     pixels of the image is used.
 
   * `:threshold` is a positive integer to indicate the
-    threshold around `:color` when calculating the mask.
-    The default is `20`.
+    threshold around `:color` when calculating the mask,
+    in 8-bit levels whatever the format of the image. The
+    default is `20`.
 
   #### Color range strategy
 
@@ -3780,8 +3837,9 @@ defmodule Image do
     pixels of the image is used.
 
   * `:threshold` is a positive integer to indicate the
-    threshold around `:color` when calculating the mask.
-    The default is `20`.
+    threshold around `:color` when calculating the mask,
+    in 8-bit levels whatever the format of the image. The
+    default is `20`.
 
   #### Color range strategy
 
@@ -3824,8 +3882,9 @@ defmodule Image do
   def chroma_key(%Vimage{} = image, options \\ []) do
     with {:ok, options} <- Options.ChromaKey.validate_options(image, options),
          {:ok, mask} <- do_chroma_mask(image, options),
-         {:ok, flattened} <- flatten(image) do
-      Operation.bandjoin([flattened, mask])
+         {:ok, flattened} <- flatten(image),
+         {:ok, alpha} <- mask_to_alpha(mask, flattened) do
+      Operation.bandjoin([flattened, alpha])
     end
   end
 
@@ -3869,8 +3928,9 @@ defmodule Image do
     pixels of the image is used.
 
   * `:threshold` is a positive integer to indicate the
-    threshold around `:color` when calculating the mask.
-    The default is `20`.
+    threshold around `:color` when calculating the mask,
+    in 8-bit levels whatever the format of the image. The
+    default is `20`.
 
   #### Color range strategy
 
@@ -8133,8 +8193,9 @@ defmodule Image do
     pixels of the image is used.
 
   * `:threshold` is a positive integer to indicate the
-    threshold around `:color` when calculating the mask.
-    The default is `20`.
+    threshold around `:color` when calculating the mask,
+    in 8-bit levels whatever the format of the image. The
+    default is `20`.
 
   #### Color range strategy
 
@@ -8183,7 +8244,8 @@ defmodule Image do
          chroma_mask = chroma_mask(image, options),
          {:ok, chroma_mask} <- Image.Error.put_operation(chroma_mask, :replace_color),
          {:ok, inverted} <- Operation.invert(chroma_mask),
-         {:ok, blend} <- if_then_else(inverted, to_color, image, blend: blend) do
+         {:ok, color} <- color_image(image, to_color, width(image), height(image)),
+         {:ok, blend} <- if_then_else(inverted, color, image, blend: blend) do
       Operation.copy(blend, xres: xres, yres: yres)
     end
   end
@@ -8233,8 +8295,9 @@ defmodule Image do
     pixels of the image is used.
 
   * `:threshold` is a positive integer to indicate the
-    threshold around `:color` when calculating the mask.
-    The default is `20`.
+    threshold around `:color` when calculating the mask,
+    in 8-bit levels whatever the format of the image. The
+    default is `20`.
 
   #### Color range strategy
 
@@ -8308,7 +8371,8 @@ defmodule Image do
 
   * `:threshold` is the integer threshold (or color
     similarity) that is applied when determining the
-    bounds of the non-background area. The default is
+    bounds of the non-background area, in 8-bit levels
+    whatever the format of the image. The default is
     `10`. The default value means only a small color
     background color range is considered.  Increasing
     the threshold value maybe required.
@@ -8383,7 +8447,8 @@ defmodule Image do
 
   * `:threshold` is the integer threshold (or color
     similarity) that is applied when determining the
-    bounds of the non-background area. The default is
+    bounds of the non-background area, in 8-bit levels
+    whatever the format of the image. The default is
     `10`. The default value means only a small color
     background color range is considered.  Increasing
     the threshold value maybe required.
@@ -8447,7 +8512,8 @@ defmodule Image do
 
   * `:threshold` is the integer threshold (or color
     similarity) that is applied when determining the
-    bounds of the non-background area. The default is
+    bounds of the non-background area, in 8-bit levels
+    whatever the format of the image. The default is
     `10`. The default value means only a small color
     background color range is considered.  Increasing
     the threshold value maybe required.
@@ -8491,7 +8557,8 @@ defmodule Image do
 
   defp find_trim_to_color(image, options) do
     with {:ok, options} <- Options.Trim.validate_options(image, options),
-         {:ok, background} <- maybe_calculate_color(image, options.background) do
+         {:ok, background} <- maybe_calculate_color(image, options.background),
+         {:ok, {image, background}} <- to_8_bit_levels(image, background) do
       threshold = options.threshold
 
       case Operation.find_trim(image, background: background, threshold: threshold) do
@@ -8513,13 +8580,14 @@ defmodule Image do
     |> find_trim_to_alpha(image, options)
   end
 
-  defp find_trim_to_alpha({_other_bands, alpha}, _image, options) when not is_nil(alpha) do
+  defp find_trim_to_alpha({_other_bands, alpha}, image, options) when not is_nil(alpha) do
     # find_trim runs against the (1-band) alpha channel itself, so the
     # background must be encoded for that single-band image, not the
     # original multi-band one.
     options = Keyword.put(options, :background, :black)
 
-    with {:ok, options} <- Options.Trim.validate_options(alpha, options) do
+    with {:ok, options} <- Options.Trim.validate_options(alpha, options),
+         {:ok, alpha} <- alpha_to_8_bit_levels(alpha, image) do
       case Operation.find_trim(alpha,
              background: options.background,
              threshold: options.threshold
@@ -8575,7 +8643,8 @@ defmodule Image do
 
   * `:threshold` is the integer threshold (or color
     similarity) that is applied when determining the
-    bounds of the non-background area. The default is
+    bounds of the non-background area, in 8-bit levels
+    whatever the format of the image. The default is
     `10`. The default value means only a small color
     background color range is considered.  Increasing
     the threshold value maybe required.
@@ -9862,21 +9931,46 @@ defmodule Image do
     end
   end
 
-  # Applies an 8-bit shape mask as the image's alpha. An image without
-  # alpha takes the mask as it is. An existing alpha is scaled by the
-  # mask, so the shape's antialiased edge is kept and so is the image's
-  # own transparency, in the alpha's own format.
+  # Applies an 8-bit shape mask as the image's alpha. An existing alpha is
+  # scaled by the mask, so the shape's antialiased edge is kept and so is the
+  # image's own transparency, in the alpha's own format.
   defp apply_shape_mask(image, mask) do
     case split_alpha(image) do
       {base_image, nil} ->
-        Operation.bandjoin([base_image, mask])
+        with {:ok, alpha} <- mask_to_alpha(mask, base_image) do
+          Operation.bandjoin([base_image, alpha])
+        end
 
       {base_image, alpha} ->
         with {:ok, product} <- Math.multiply(alpha, mask),
-             {:ok, scaled} <- Operation.linear(product, [1 / 255], [0.5]),
+             {:ok, scaled} <- Operation.linear(product, [1 / 255], [rounding(alpha)]),
              {:ok, alpha} <- Operation.cast(scaled, Vimage.format(alpha)) do
           Operation.bandjoin([base_image, alpha])
         end
+    end
+  end
+
+  # An 8-bit mask as the alpha band of `image`, whose opaque value is 65535 in
+  # a 16-bit image and 1.0 in a linear one. An image of no known colorspace
+  # takes the mask as it is.
+  defp mask_to_alpha(mask, image) do
+    case Pixel.alpha_for(image, :opaque) do
+      {:ok, opaque} when opaque != 255 ->
+        with {:ok, scaled} <- Operation.linear(mask, [opaque / 255], [0.0]) do
+          Operation.cast(scaled, Vimage.format(image))
+        end
+
+      _other ->
+        {:ok, mask}
+    end
+  end
+
+  # What to add before a cast, which truncates, to round to the image's format.
+  defp rounding(image) do
+    if Vimage.format(image) in [:VIPS_FORMAT_FLOAT, :VIPS_FORMAT_DOUBLE] do
+      0.0
+    else
+      0.5
     end
   end
 

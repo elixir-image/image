@@ -5,6 +5,8 @@ defmodule Image.RoundedTest do
 
   alias Vix.Vips.Image, as: Vimage
 
+  @opaque_alpha [srgb: 255, rgb16: 65_535, grey16: 65_535, scrgb: 1.0, lab: 255.0]
+
   describe "Image.rounded/2, Image.squircle/2 and Image.circle/2" do
     test "rounded/2 returns an error for an invalid radius" do
       image = Image.new!(40, 40, color: :red)
@@ -143,5 +145,67 @@ defmodule Image.RoundedTest do
     test "circle!/2 returns an image" do
       assert %Vimage{} = Image.circle!(Image.new!(20, 20, color: :red))
     end
+  end
+
+  describe "the alpha band of an image that is not 8-bit" do
+    test "is in the range of its colorspace" do
+      image = Image.new!(60, 40, color: :blue)
+
+      for {colorspace, opaque} <- @opaque_alpha, shape <- [:rounded, :squircle, :circle] do
+        shaped = shape(Image.to_colorspace!(image, colorspace), shape)
+
+        assert Image.colorspace(shaped) == colorspace
+        assert alpha(shaped, 0, 0) == 0
+        assert alpha(shaped, div(Image.width(shaped), 2), 20) == opaque
+      end
+    end
+
+    test "is kept when the image has one" do
+      image = Image.new!(60, 40, color: :blue)
+
+      for {colorspace, opaque} <- @opaque_alpha, shape <- [:rounded, :squircle, :circle] do
+        shaped =
+          image
+          |> Image.to_colorspace!(colorspace)
+          |> Image.add_alpha!(:opaque)
+          |> shape(shape)
+
+        assert alpha(shaped, 0, 0) == 0
+        assert_in_delta alpha(shaped, div(Image.width(shaped), 2), 20), opaque, 0.0001
+      end
+    end
+
+    test "has the same antialiased edge as the 8-bit image" do
+      image = Image.new!(60, 40, color: :blue)
+      expected = Image.to_list(Image.rounded!(image, radius: 15))
+
+      for colorspace <- [:rgb16, :scrgb, :lab] do
+        rounded =
+          image
+          |> Image.to_colorspace!(colorspace)
+          |> Image.rounded!(radius: 15)
+          |> Image.to_colorspace!(:srgb)
+
+        assert Image.to_list(rounded) == expected
+      end
+    end
+  end
+
+  defp shape(image, :rounded) do
+    Image.rounded!(image, radius: 10)
+  end
+
+  defp shape(image, :squircle) do
+    Image.squircle!(image)
+  end
+
+  defp shape(image, :circle) do
+    Image.circle!(image)
+  end
+
+  defp alpha(image, x, y) do
+    image
+    |> Image.get_pixel!(x, y)
+    |> List.last()
   end
 end

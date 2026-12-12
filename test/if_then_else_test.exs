@@ -137,4 +137,51 @@ defmodule Image.IfThenElseTest do
                Image.if_then_else(nil, :red, :blue)
     end
   end
+
+  describe "Image.if_then_else/4 with a color and an image that is not 8-bit sRGB" do
+    test "encodes the color for the image, in either branch" do
+      condition = Image.new!(4, 4, color: 255, bands: 1)
+      otherwise = Image.new!(4, 4, color: 0, bands: 1)
+      image = Image.new!(4, 4, color: [10, 20, 30])
+
+      for colorspace <- [:srgb, :rgb16, :scrgb, :lab, :hsv] do
+        converted = Image.to_colorspace!(image, colorspace)
+
+        for {:ok, result} <- [
+              Image.if_then_else(condition, "#804020", converted),
+              Image.if_then_else(otherwise, converted, "#804020")
+            ] do
+          assert Image.colorspace(result) == colorspace
+          assert Image.band_format(result) == Image.band_format(converted)
+
+          for {value, expected} <- Enum.zip(srgb_pixel(result), [128, 64, 32]) do
+            assert_in_delta value, expected, 2
+          end
+        end
+      end
+    end
+
+    test "writes a 16-bit file in the color" do
+      condition = Image.new!(4, 4, color: 255, bands: 1)
+      image = Image.to_colorspace!(Image.new!(4, 4, color: :blue), :rgb16)
+      {:ok, result} = Image.if_then_else(condition, "#804020", image)
+      {:ok, png} = Image.write(result, :memory, suffix: ".png")
+
+      assert srgb_pixel(Image.open!(png)) == [128, 64, 32]
+    end
+
+    test "keeps 16 bits for two colors and a 16-bit condition" do
+      condition = Image.to_colorspace!(Image.new!(4, 4, color: :white), :rgb16)
+      {:ok, result} = Image.if_then_else(condition, "#804020", :black)
+
+      assert Image.colorspace(result) == :rgb16
+      assert Image.get_pixel!(result, 0, 0) == [128 * 257, 64 * 257, 32 * 257]
+    end
+  end
+
+  defp srgb_pixel(image) do
+    image
+    |> Image.to_colorspace!(:srgb)
+    |> Image.get_pixel!(0, 0)
+  end
 end

@@ -223,4 +223,52 @@ defmodule Image.ChromaKey.Test do
       assert %Vimage{} = Image.chroma_mask!(image)
     end
   end
+
+  describe "an image that is not 8-bit" do
+    setup do
+      image =
+        100
+        |> Image.new!(40, color: [40, 160, 90])
+        |> Image.Draw.rect!(50, 0, 50, 40, color: [52, 170, 98])
+
+      {:ok, image: image}
+    end
+
+    test "chroma_key/2 writes an alpha band for the format", %{image: image} do
+      for {colorspace, opaque} <- [srgb: 255, rgb16: 65_535, scrgb: 1.0] do
+        keyed =
+          image
+          |> Image.to_colorspace!(colorspace)
+          |> Image.chroma_key!(threshold: 5)
+
+        assert Image.colorspace(keyed) == colorspace
+        assert List.last(Image.get_pixel!(keyed, 10, 20)) == 0
+        assert List.last(Image.get_pixel!(keyed, 90, 20)) == opaque
+      end
+    end
+
+    # The two halves are about 10 levels apart.
+    test "the threshold counts 8-bit levels", %{image: image} do
+      for colorspace <- [:srgb, :rgb16, :scrgb, :bw, :grey16],
+          color <- [:auto, "#28a05a"],
+          {threshold, right_half} <- [{5, [255]}, {20, [0]}],
+          colorspace in [:srgb, :rgb16, :scrgb] or color == :auto do
+        converted = Image.to_colorspace!(image, colorspace)
+        mask = Image.chroma_mask!(converted, color: color, threshold: threshold)
+
+        assert Image.get_pixel!(mask, 10, 20) == [0]
+        assert Image.get_pixel!(mask, 90, 20) == right_half
+      end
+    end
+
+    test "a color given as numbers is in the encoding of the image", %{image: image} do
+      mask =
+        image
+        |> Image.to_colorspace!(:rgb16)
+        |> Image.chroma_mask!(color: [40 * 257, 160 * 257, 90 * 257], threshold: 5)
+
+      assert Image.get_pixel!(mask, 10, 20) == [0]
+      assert Image.get_pixel!(mask, 90, 20) == [255]
+    end
+  end
 end

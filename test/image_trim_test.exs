@@ -62,4 +62,45 @@ defmodule Image.Trim.Test do
       assert height == 20
     end
   end
+
+  describe "find_trim/2 on an image that is not 8-bit" do
+    # The edge is 4 levels from the background and the center far from it.
+    setup do
+      image =
+        80
+        |> Image.new!(60, color: [40, 160, 90])
+        |> Image.Draw.rect!(10, 10, 60, 40, color: [44, 164, 94])
+        |> Image.Draw.rect!(20, 20, 40, 20, color: [200, 80, 60])
+
+      {:ok, image: image}
+    end
+
+    test "the threshold counts 8-bit levels", %{image: image} do
+      for colorspace <- [:srgb, :rgb16, :scrgb], background <- [:auto, "#28a05a"] do
+        converted = Image.to_colorspace!(image, colorspace)
+
+        assert Image.find_trim(converted, background: background) == {:ok, {20, 20, 40, 20}}
+
+        assert Image.find_trim(converted, background: background, threshold: 2) ==
+                 {:ok, {10, 10, 60, 40}}
+      end
+    end
+
+    test "trims to the alpha band, and returns the image in its own format", %{image: image} do
+      mask = Image.Draw.rect!(Image.new!(80, 60, color: 0, bands: 1), 20, 20, 40, 20, color: 255)
+
+      for colorspace <- [:srgb, :rgb16, :scrgb, :grey16] do
+        converted =
+          image
+          |> Image.add_alpha!(mask)
+          |> Image.to_colorspace!(colorspace)
+
+        trimmed = Image.trim!(converted, background: :alpha)
+
+        assert {Image.width(trimmed), Image.height(trimmed)} == {40, 20}
+        assert Image.colorspace(trimmed) == colorspace
+        assert Image.band_format(trimmed) == Image.band_format(converted)
+      end
+    end
+  end
 end

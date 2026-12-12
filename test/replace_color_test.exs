@@ -72,4 +72,62 @@ defmodule Image.ReplaceColor.Test do
       assert %Vimage{} = Image.replace_color!(image)
     end
   end
+
+  describe "Image.replace_color/2 on an image that is not 8-bit sRGB" do
+    setup do
+      image =
+        100
+        |> Image.new!(40, color: [40, 160, 90])
+        |> Image.Draw.rect!(50, 0, 50, 40, color: [200, 80, 60])
+
+      {:ok, image: image}
+    end
+
+    test "replaces what it replaces in the 8-bit image", %{image: image} do
+      for colorspace <- [:rgb16, :scrgb, :lab],
+          options <- [[], [color: "#28a05a"], [color: "#28a05a", threshold: 5]] do
+        converted = Image.to_colorspace!(image, colorspace)
+        replaced = Image.replace_color!(converted, [replace_with: "#804020"] ++ options)
+
+        assert Image.colorspace(replaced) == colorspace
+        assert Image.band_format(replaced) == Image.band_format(converted)
+        assert srgb_pixel(replaced, 10) == [128, 64, 32]
+        assert srgb_pixel(replaced, 90) == [200, 80, 60]
+      end
+    end
+
+    test "keeps the alpha band", %{image: image} do
+      for colorspace <- [:srgb, :rgb16, :scrgb, :lab] do
+        replaced =
+          image
+          |> Image.add_alpha!(:opaque)
+          |> Image.to_colorspace!(colorspace)
+          |> Image.replace_color!(replace_with: "#804020")
+
+        assert Image.colorspace(replaced) == colorspace
+        assert srgb_pixel(replaced, 10) == [128, 64, 32, 255]
+        assert srgb_pixel(replaced, 90) == [200, 80, 60, 255]
+      end
+    end
+
+    test "keeps a greyscale image greyscale" do
+      image = Image.Draw.rect!(Image.new!(100, 40, color: :black), 50, 0, 50, 40, color: :silver)
+
+      for {colorspace, format} <- [bw: {:u, 8}, grey16: {:u, 16}] do
+        grey = Image.to_colorspace!(image, colorspace)
+        replaced = Image.replace_color!(grey, replace_with: :white)
+
+        assert Image.colorspace(replaced) == colorspace
+        assert Image.band_format(replaced) == format
+        assert Image.Pixel.to_pixel(grey, :white) == Image.get_pixel(replaced, 10, 20)
+        assert Image.get_pixel(replaced, 90, 20) == Image.get_pixel(grey, 90, 20)
+      end
+    end
+  end
+
+  defp srgb_pixel(image, x) do
+    image
+    |> Image.to_colorspace!(:srgb)
+    |> Image.get_pixel!(x, 20)
+  end
 end
