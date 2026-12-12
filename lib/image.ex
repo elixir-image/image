@@ -2268,6 +2268,9 @@ defmodule Image do
   if Code.ensure_loaded?(Req) do
     @default_req_timeout 5000
 
+    # `:timeout`, and the options of `open/2`.
+    @req_stream_options [:timeout, :access, :fail_on, :gain_map, :page, :pages, :scale, :shrink]
+
     @doc """
     Opens an image as a stream from a URL that will be retrieved
     by [Req](https://github.com/wojtekmach/req) request.
@@ -2297,6 +2300,11 @@ defmodule Image do
       `:receive_timeout` set to change those. The default is
       #{@default_req_timeout} milliseconds.
 
+    * Any option of `Image.open/2`, with the same default. For example,
+      `fail_on: :truncated` refuses a JPEG, PNG or GIF that is cut short
+      at its source, which otherwise opens with part of it missing. The
+      error may be returned here, or by whatever first reads the pixels.
+
     ### Returns
 
     * `{:ok, image}`, or
@@ -2310,7 +2318,7 @@ defmodule Image do
 
     * `{:error, %Image.Error{reason: :invalid_option}}` when
       `:timeout` is not a non-negative integer or `:infinity`, or an
-      option is unknown, or
+      option is unknown or has an invalid value, or
 
     * `{:error, %Image.Error{reason: :http_error, value: status}}` when
       the response status is not 200, or is 200 with an empty body, or
@@ -2376,6 +2384,11 @@ defmodule Image do
       `:receive_timeout` set to change those. The default is
       #{@default_req_timeout} milliseconds.
 
+    * Any option of `Image.open/2`, with the same default. For example,
+      `fail_on: :truncated` refuses a JPEG, PNG or GIF that is cut short
+      at its source, which otherwise opens with part of it missing. The
+      error may be returned here, or by whatever first reads the pixels.
+
     ### Returns
 
     * `{:ok, image, response}` where `response` is the
@@ -2414,10 +2427,30 @@ defmodule Image do
     # it, so any failure is returned as an error.
     defp req_stream(url_or_request, options) do
       with {:ok, url_or_request} <- validate_req_source(url_or_request),
-           {:ok, options} <- Image.Error.check_known_options(options, [:timeout], :from_req_stream),
+           {:ok, options} <-
+             Image.Error.check_known_options(options, @req_stream_options, :from_req_stream),
            {:ok, timeout} <- validate_req_timeout(options),
+           {:ok, open_options} <- validate_req_open_options(options),
            {:ok, worker} <- start_req_worker(url_or_request) do
-        await_req_response(worker, timeout)
+        await_req_response(worker, timeout, open_options)
+      end
+    end
+
+    # Checked before the request is made, so that a wrong option costs none.
+    # The options are returned as given, since `open/2` validates them again.
+    defp validate_req_open_options(options) do
+      options
+      |> Keyword.delete(:timeout)
+      |> check_open_options()
+      |> Image.Error.put_operation(:from_req_stream)
+    end
+
+    defp check_open_options(open_options) do
+      {gain_map, loader_options} = Keyword.pop(open_options, :gain_map, :keep)
+
+      with {:ok, _gain_map} <- validate_gain_map_option(gain_map),
+           {:ok, _loader_options} <- Options.Open.validate_options(loader_options) do
+        {:ok, open_options}
       end
     end
 
@@ -2628,10 +2661,10 @@ defmodule Image do
     # body chunks. Until the response arrives Req may still be retrying,
     # and its own timeouts and retry limit bound the wait, so the caller
     # gets the error Req ends with rather than a time-out.
-    defp await_req_response({pid, monitor, tag} = worker, timeout) do
+    defp await_req_response({pid, monitor, tag} = worker, timeout, open_options) do
       receive do
         {^tag, :response, response} ->
-          await_req_body(worker, response, timeout)
+          await_req_body(worker, response, timeout, open_options)
 
         {^tag, :done, result} ->
           stop_req_worker(worker)
@@ -2645,10 +2678,10 @@ defmodule Image do
 
     # Waits for the first chunk before the stream is opened, so that an
     # empty body is reported as one and not as an image libvips cannot read.
-    defp await_req_body(worker, response, timeout) do
+    defp await_req_body(worker, response, timeout, open_options) do
       case next_req_event(worker, timeout) do
         {:data, data} ->
-          open_req_stream(worker, response, data, timeout)
+          open_req_stream(worker, response, data, timeout, open_options)
 
         :done ->
           stop_req_worker(worker)
@@ -2726,7 +2759,7 @@ defmodule Image do
       %Image.Error{message: message, reason: :timed_out, operation: :from_req_stream}
     end
 
-    defp open_req_stream(worker, response, first_chunk, timeout) do
+    defp open_req_stream(worker, response, first_chunk, timeout, open_options) do
       body_stream =
         Stream.resource(
           fn -> {:first, first_chunk, worker} end,
@@ -2734,13 +2767,25 @@ defmodule Image do
           &finish_req_stream/1
         )
 
-      case VipsImage.new_from_enum(body_stream) do
+      case open_req_body(body_stream, open_options) do
         {:ok, image} -> {:ok, image, response}
         {:error, _reason} = error -> error
       end
     catch
       {:image_req_error, error} ->
         {:error, error}
+    end
+
+    # With no options the error says why libvips could not read the image,
+    # which `open/2` does not.
+    defp open_req_body(body_stream, []) do
+      VipsImage.new_from_enum(body_stream)
+    end
+
+    defp open_req_body(body_stream, open_options) do
+      body_stream
+      |> open(open_options)
+      |> Image.Error.put_operation(:from_req_stream)
     end
 
     defp next_req_chunk({:first, data, worker}, _timeout) do

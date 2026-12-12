@@ -227,6 +227,77 @@ if Code.ensure_loaded?(Req) do
                Image.from_req_stream("http://127.0.0.1:1/image.jpg", nope: 1)
     end
 
+    test "takes the options of Image.open/2", %{base_url: base_url} do
+      url = base_url <> "/animated.gif"
+
+      assert {:ok, first} = Image.from_req_stream(url)
+      assert {:ok, all} = Image.from_req_stream(url, pages: :all, timeout: 4000)
+      assert Image.pages(all) == 19
+      assert Image.height(all) == 19 * Image.height(first)
+
+      assert {:ok, third, %Req.Response{}} = Image.from_req_stream_with_response(url, page: 2)
+      expected = Image.open!(image_path("animated.gif"), page: 2)
+      assert Image.to_list(third) == Image.to_list(expected)
+
+      gain_map_url = base_url <> "/gain_map.jpg"
+      assert {:ok, kept} = Image.from_req_stream(gain_map_url)
+      assert Image.GainMap.gain_map?(kept)
+      assert {:ok, dropped} = Image.from_req_stream(gain_map_url, gain_map: :drop)
+      refute Image.GainMap.gain_map?(dropped)
+
+      assert {:messages, []} = Process.info(self(), :messages)
+    end
+
+    test "an invalid option of Image.open/2 returns an error without a request" do
+      # Nothing listens on port 1, so a request would return :request_failed.
+      url = "http://127.0.0.1:1/image.jpg"
+
+      for option <- [fail_on: :never, access: :backwards, pages: 0, gain_map: :burn, shrink: 99] do
+        assert {:error,
+                %Image.Error{
+                  reason: :invalid_option,
+                  value: ^option,
+                  operation: :from_req_stream
+                }} = Image.from_req_stream(url, [option])
+
+        assert {:error,
+                %Image.Error{
+                  reason: :invalid_option,
+                  value: ^option,
+                  operation: :from_req_stream_with_response
+                }} = Image.from_req_stream_with_response(url, [option])
+      end
+    end
+
+    test "fail_on: :truncated refuses an image cut short at its source" do
+      {:ok, noise} = Vix.Vips.Operation.gaussnoise(400, 300, sigma: 40.0, mean: 128.0)
+      {:ok, image} = Vix.Vips.Operation.cast(noise, :VIPS_FORMAT_UCHAR)
+
+      for suffix <- [".jpg", ".png", ".gif"] do
+        whole = Image.write!(image, :memory, suffix: suffix)
+        cut = binary_part(whole, 0, div(byte_size(whole) * 7, 10))
+
+        # It opens, with part of it missing, unless asked to refuse it.
+        assert {:ok, _binary} = stream_and_write(cut, [])
+
+        assert {:error, %Image.Error{}} = stream_and_write(cut, fail_on: :truncated)
+
+        assert {:ok, _binary} = stream_and_write(whole, fail_on: :truncated)
+      end
+    end
+
+    defp stream_and_write(body, options) do
+      port =
+        serve_once([
+          "HTTP/1.1 200 OK\r\ncontent-length: #{byte_size(body)}\r\nconnection: close\r\n\r\n",
+          body
+        ])
+
+      with {:ok, image} <- Image.from_req_stream("http://127.0.0.1:#{port}/image", options) do
+        Image.write(image, :memory, suffix: ".png")
+      end
+    end
+
     test "a :timeout that is not a non-negative integer returns :invalid_option" do
       for timeout <- [:x, -1, 1.5, "1"] do
         assert {:error, %Image.Error{reason: :invalid_option, value: {:timeout, ^timeout}}} =
