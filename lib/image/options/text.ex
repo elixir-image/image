@@ -159,10 +159,18 @@ defmodule Image.Options.Text do
   # if :width is specified and :left if not.
   defp merge(defaults, options) do
     defaults =
-      if options[:height], do: defaults, else: Keyword.put(defaults, :y, :top)
+      if options[:height] do
+        defaults
+      else
+        Keyword.put(defaults, :y, :top)
+      end
 
     defaults =
-      if options[:width], do: defaults, else: Keyword.put(defaults, :x, :left)
+      if options[:width] do
+        defaults
+      else
+        Keyword.put(defaults, :x, :left)
+      end
 
     Keyword.merge(defaults, options)
   end
@@ -356,7 +364,13 @@ defmodule Image.Options.Text do
   end
 
   defp validate_option({:justify, justify}, options) do
-    justify = if justify, do: true, else: false
+    justify =
+      if justify do
+        true
+      else
+        false
+      end
+
     {:cont, Keyword.put(options, :justify, justify)}
   end
 

@@ -1665,7 +1665,11 @@ defmodule Image.Text do
   end
 
   defp font_size(options) do
-    if options.font_size > 0, do: " #{inspect(options.font_size)}", else: ""
+    if options.font_size > 0 do
+      " #{inspect(options.font_size)}"
+    else
+      ""
+    end
   end
 
   defp maybe_add_height(options, nil), do: options

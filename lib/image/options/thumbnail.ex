@@ -182,7 +182,11 @@ defmodule Image.Options.Thumbnail do
     current_crop = Keyword.get(options, :crop, :VIPS_INTERESTING_NONE)
 
     crop =
-      if current_crop == :VIPS_INTERESTING_NONE, do: :VIPS_INTERESTING_CENTRE, else: current_crop
+      if current_crop == :VIPS_INTERESTING_NONE do
+        :VIPS_INTERESTING_CENTRE
+      else
+        current_crop
+      end
 
     options =
       options

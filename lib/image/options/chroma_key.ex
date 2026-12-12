@@ -57,7 +57,12 @@ defmodule Image.Options.ChromaKey do
           Image.Error.put_operation({:error, value}, :chroma_key)
 
         options ->
-          {:ok, options |> Map.new() |> Map.put(:strategy, strategy)}
+          options =
+            options
+            |> Map.new()
+            |> Map.put(:strategy, strategy)
+
+          {:ok, options}
       end
     end
   end

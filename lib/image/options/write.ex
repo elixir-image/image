@@ -158,7 +158,7 @@ defmodule Image.Options.Write do
     # flatten (onto black) applies, rather than trying to resolve nil.
     options = Enum.reject(options, &match?({:background, nil}, &1))
 
-    with {:ok, image_type} <- path |> Path.extname() |> image_type_from(options[:suffix]),
+    with {:ok, image_type} <- image_type_from(Path.extname(path), options[:suffix]),
          {:ok, options} <- merge_image_type_options(options, image_type) do
       case Enum.reduce_while(options, options, &validate_option(&1, &2, image, image_type)) do
         {:error, value} ->

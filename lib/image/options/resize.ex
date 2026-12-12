@@ -51,7 +51,13 @@ defmodule Image.Options.Resize do
   end
 
   defp validate_option({:center, center}, options) do
-    center = if center, do: true, else: false
+    center =
+      if center do
+        true
+      else
+        false
+      end
+
     options = Keyword.put(options, :center, center)
     {:cont, options}
   end

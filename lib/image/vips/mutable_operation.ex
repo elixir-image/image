@@ -8,8 +8,12 @@ defmodule Image.Vips.MutableOperation do
   for {name, arity} <- Vix.Vips.MutableOperation.__info__(:functions) do
     args = Macro.generate_arguments(arity, __MODULE__)
 
-    if name |> Atom.to_string() |> String.ends_with?("!") do
-      base_name = name |> Atom.to_string() |> String.trim_trailing("!") |> String.to_atom()
+    if String.ends_with?(Atom.to_string(name), "!") do
+      base_name =
+        name
+        |> Atom.to_string()
+        |> String.trim_trailing("!")
+        |> String.to_atom()
 
       def unquote(name)(unquote_splicing(args)) do
         Vix.Vips.MutableOperation.unquote(name)(unquote_splicing(args))

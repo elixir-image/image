@@ -5510,14 +5510,14 @@ defmodule Image do
   end
 
   defp headline_location(image, text) do
-    x = ((width(image) - width(text)) / 2) |> round()
-    y = (height(image) * @headline_distance_from_top) |> round()
+    x = round((width(image) - width(text)) / 2)
+    y = round(height(image) * @headline_distance_from_top)
     [x: x, y: y]
   end
 
   defp text_location(image, text) do
-    x = ((width(image) - width(text)) / 2) |> round()
-    y = (height(image) - height(text) - height(image) * @text_distance_from_bottom) |> round()
+    x = round((width(image) - width(text)) / 2)
+    y = round(height(image) - height(text) - height(image) * @text_distance_from_bottom)
     [x: x, y: y]
   end
 
@@ -9434,8 +9434,14 @@ defmodule Image do
 
   defp put_copyright_and_artist(image, exif) do
     VipsImage.mutate(image, fn mut_img ->
-      if exif[:copyright], do: Exif.put_metadata(mut_img, :copyright, exif[:copyright])
-      if exif[:artist], do: Exif.put_metadata(mut_img, :artist, exif[:artist])
+      if exif[:copyright] do
+        Exif.put_metadata(mut_img, :copyright, exif[:copyright])
+      end
+
+      if exif[:artist] do
+        Exif.put_metadata(mut_img, :artist, exif[:artist])
+      end
+
       :ok
     end)
   end
@@ -10601,7 +10607,7 @@ defmodule Image do
          <<"GIF", _version::binary-size(3), _w::16-little, _h::16-little, packed::8, _bg::8,
            _aspect::8, rest::binary>>
        ) do
-    gct_flag = Bitwise.bsr(packed, 7) |> Bitwise.band(1)
+    gct_flag = Bitwise.band(Bitwise.bsr(packed, 7), 1)
     gct_size_code = Bitwise.band(packed, 0x07)
 
     if gct_flag == 1 do
@@ -12500,7 +12506,15 @@ defmodule Image do
           # A constant-color band has coincident percentiles. There is
           # nothing to expand so the band is scaled by 1.0 rather than
           # dividing by zero.
-          scale = for {h, l} <- Enum.zip(high, low), do: if(h == l, do: 1.0, else: 255.0 / (h - l))
+          scale =
+            for {h, l} <- Enum.zip(high, low) do
+              if h == l do
+                1.0
+              else
+                255.0 / (h - l)
+              end
+            end
+
           scaled = (image - low) * scale
 
           Operation.cast(scaled, band_format)
@@ -13526,7 +13540,11 @@ defmodule Image do
   @spec fade(image :: Vimage.t(), options :: Keyword.t()) ::
           {:ok, Vimage.t()} | {:error, error()}
   def fade(%Vimage{} = image, options \\ []) do
-    edges = options |> Keyword.get(:edges, :bottom) |> normalise_fade_edges()
+    edges =
+      options
+      |> Keyword.get(:edges, :bottom)
+      |> normalise_fade_edges()
+
     length_opt = Keyword.get(options, :length, 0.2)
 
     with :ok <- validate_fade_edges(edges),
@@ -13929,7 +13947,13 @@ defmodule Image do
       row
       |> Enum.with_index()
       |> Enum.map(fn {value, j} ->
-        identity = if i == j, do: 1.0, else: 0.0
+        identity =
+          if i == j do
+            1.0
+          else
+            0.0
+          end
+
         inv * identity + strength * value
       end)
     end)
@@ -16545,7 +16569,11 @@ defmodule Image do
   end
 
   defp ensure_alpha(image) do
-    if has_alpha?(image), do: {:ok, image}, else: add_alpha(image, :opaque)
+    if has_alpha?(image) do
+      {:ok, image}
+    else
+      add_alpha(image, :opaque)
+    end
   end
 
   # The mask becomes the highlight's alpha band, so it must be zero

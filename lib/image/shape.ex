@@ -1074,7 +1074,7 @@ defmodule Image.Shape do
       end
     end)
     |> case do
-      {:ok, numbers} -> {:ok, numbers |> Enum.reverse() |> Enum.chunk_every(2)}
+      {:ok, numbers} -> {:ok, Enum.chunk_every(Enum.reverse(numbers), 2)}
       {:error, reason} -> {:error, reason}
     end
   end

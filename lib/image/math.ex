@@ -2715,8 +2715,19 @@ defmodule Image.Math do
         _other, acc -> acc
       end)
 
-    extreme = if match?({:u, _}, Image.band_format(image)), do: trunc(extreme), else: extreme
-    overflow = if Kernel.==(length(coordinates), n), do: :maybe_overflow, else: nil
+    extreme =
+      if match?({:u, _}, Image.band_format(image)) do
+        trunc(extreme)
+      else
+        extreme
+      end
+
+    overflow =
+      if Kernel.==(length(coordinates), n) do
+        :maybe_overflow
+      else
+        nil
+      end
 
     {extreme, coordinates, overflow}
   end

@@ -342,7 +342,13 @@ defmodule Image.Pixel do
   defp do_to_pixel(interpretation, bands, has_alpha, color, options) do
     intent = Keyword.get(options, :intent, :relative_colorimetric)
     explicit_opacity = fetch_opacity(options)
-    color_bands = if has_alpha, do: bands - 1, else: bands
+
+    color_bands =
+      if has_alpha do
+        bands - 1
+      else
+        bands
+      end
 
     with {:ok, source_struct} <- resolve(color),
          {:ok, {target_module, encoder}} <- target_for(interpretation, color_bands),
@@ -666,7 +672,13 @@ defmodule Image.Pixel do
 
   defp encoded_alpha(image, opacity) do
     bands = Vimage.bands(image)
-    color_bands = if Vimage.has_alpha?(image), do: bands - 1, else: bands
+
+    color_bands =
+      if Vimage.has_alpha?(image) do
+        bands - 1
+      else
+        bands
+      end
 
     with {:ok, unit} <- opacity_fraction(opacity),
          {:ok, {_target_module, encoder}} <- target_for(Image.colorspace(image), color_bands) do
@@ -805,7 +817,12 @@ defmodule Image.Pixel do
   defp color_result(result, _color), do: result
 
   defp invalid_color(value, reason) do
-    message = if is_exception(reason), do: Exception.message(reason), else: to_string(reason)
+    message =
+      if is_exception(reason) do
+        Exception.message(reason)
+      else
+        to_string(reason)
+      end
 
     %Image.Error{reason: :invalid_color, value: value, message: message}
   end
@@ -1008,7 +1025,12 @@ defmodule Image.Pixel do
   end
 
   defp fit_bands(base_pixel, alpha_value, bands, has_alpha) do
-    pixel = if has_alpha and alpha_value != nil, do: base_pixel ++ [alpha_value], else: base_pixel
+    pixel =
+      if has_alpha and not is_nil(alpha_value) do
+        base_pixel ++ [alpha_value]
+      else
+        base_pixel
+      end
 
     cond do
       length(pixel) == bands ->
