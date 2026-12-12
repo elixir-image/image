@@ -1,4 +1,4 @@
-defmodule Image.SocialCoverageTest do
+defmodule Image.SocialTest do
   use ExUnit.Case, async: true
 
   describe "media_sizes/0" do

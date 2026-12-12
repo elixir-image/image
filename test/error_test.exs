@@ -1,4 +1,4 @@
-defmodule Image.ErrorCoverageTest do
+defmodule Image.ErrorTest do
   use ExUnit.Case, async: true
 
   alias Image.Error

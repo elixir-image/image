@@ -1,4 +1,4 @@
-defmodule Image.ShapeCoverage.Test do
+defmodule Image.ShapeTest do
   use ExUnit.Case, async: true
   doctest Image.Shape
 

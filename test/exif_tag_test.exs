@@ -1,4 +1,4 @@
-defmodule Image.ExifTagCoverageTest do
+defmodule Image.Exif.TagTest do
   use ExUnit.Case, async: true
 
   alias Image.Exif.Tag
