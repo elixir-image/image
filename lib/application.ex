@@ -9,10 +9,6 @@ defmodule Image.Application do
   # exporting it or calling `Vix.Vips.block_untrusted_set/1`.
   @doc false
   def start(_type, _args) do
-    Supervisor.start_link(
-      [],
-      strategy: :one_for_one,
-      name: Image.Supervisor
-    )
+    Image.Supervisor.start_link()
   end
 end

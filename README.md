@@ -239,6 +239,22 @@ Windows is not currently supported by Xav. See the [Xav installation guide](http
 
 Each is detected at compile time; the corresponding `Image` module is conditionally compiled. Add only the deps you actually use.
 
+## Supervision
+
+Image starts one supervised process, `Image.TaskSupervisor`, under which `Image.from_req_stream/2` runs each HTTP request so that a failing request returns an error instead of exiting the caller. The `:image` application starts it by default. To own the supervision yourself, set the dependency to `runtime: false` and add `Image.Supervisor` to your own supervision tree:
+
+```elixir
+# mix.exs
+{:image, "~> 1.1", runtime: false}
+
+# application.ex
+children = [
+  Image.Supervisor
+]
+```
+
+See [`Image.Supervisor`](https://hexdocs.pm/image/Image.Supervisor.html) for details.
+
 ## Configuring libvips
 
 `libvips` exposes several environment variables that control debugging, concurrency, memory leak detection, and security. Each has a sensible default; the most commonly tuned ones:

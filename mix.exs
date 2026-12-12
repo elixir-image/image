@@ -211,6 +211,7 @@ defmodule Image.MixProject do
   defp groups_for_modules do
     [
       Errors: [Image.Error],
+      Supervision: [Image.Supervisor],
       Pixels: [Image.Pixel, Image.ICCProfile, Image.Pixels],
       Drawing: [Image.Draw, Image.Shape],
       Text: [Image.Text],

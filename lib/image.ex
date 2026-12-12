@@ -2258,10 +2258,13 @@ defmodule Image do
     Opens an image as a stream from a URL that will be retrieved
     by [Req](https://github.com/wojtekmach/req) request.
 
-    The URL is retrieved by `Req.get(url, into: :self)`, and the
-    response body is wrapped in a `Stream.resource/3` and opened as a
-    streaming image. Only the messages Req tags with that response are
-    received, so the caller's other messages stay in its mailbox.
+    The request runs in a task under `Image.TaskSupervisor` (see
+    `Image.Supervisor`), which relays the response body to the caller,
+    where it is opened as a streaming image. A request that fails
+    inside Req or Finch, such as a redirect to a location they cannot
+    request, returns an error instead of exiting the caller. Only the
+    messages the task sends are received, so the caller's other
+    messages stay in its mailbox.
 
     ### Arguments
 
@@ -2285,19 +2288,25 @@ defmodule Image do
       `url_or_request` is not an http or https URL or a
       `t:Req.Request.t/0`, or its host or port cannot be connected
       to (a host other than an IP address or ASCII letters, digits,
-      `.`, `-`, `_` and `~`, or a port outside `0..65535`), or
+      `.`, `-`, `_` and `~`, or a port outside `0..65535`), or when
+      `options` is not a keyword list, or
 
     * `{:error, %Image.Error{reason: :invalid_option}}` when
-      `:timeout` is not a non-negative integer, or
+      `:timeout` is not a non-negative integer, or an option is
+      unknown, or
 
     * `{:error, %Image.Error{reason: :http_error, value: status}}` when
       the response status is not 200, or
 
     * `{:error, %Image.Error{reason: :request_failed, value: exception}}`
-      when the request fails, or
+      when the request fails, including partway through the body. The
+      value is the exception where one is known, or the exit reason, or
 
     * `{:error, %Image.Error{reason: :timed_out}}` when the next chunk
       does not arrive within `:timeout`, or
+
+    * `{:error, %Image.Error{reason: :not_started}}` when
+      `Image.TaskSupervisor` is not running, or
 
     * `{:error, reason}` when the image cannot be opened.
 
@@ -2376,88 +2385,94 @@ defmodule Image do
       |> Image.Error.put_operation(:from_req_stream_with_response)
     end
 
+    # The request runs in a task under `Image.TaskSupervisor`, not in the
+    # caller, because Req and Finch can exit the process that makes the
+    # request: a redirect to a malformed location, or a pool timeout,
+    # crashes a process linked to it. The task relays the body to the
+    # caller as messages tagged with a reference, and the caller monitors
+    # it, so any failure is returned as an error.
     defp req_stream(url_or_request, options) do
       with {:ok, url_or_request} <- validate_req_source(url_or_request),
-           {:ok, timeout} <- validate_req_timeout(options) do
-        url_or_request
-        |> Req.get(into: :self)
-        |> handle_req_response(timeout)
+           {:ok, options} <- Image.Error.check_known_options(options, [:timeout], :from_req_stream),
+           {:ok, timeout} <- validate_req_timeout(options),
+           {:ok, worker} <- start_req_worker(url_or_request) do
+        await_req_response(worker, timeout)
       end
     end
 
-    # Req raises ArgumentError for a URL it cannot request, and Finch
-    # exits the calling process for a host or port it cannot connect
-    # to, so the source is checked before Req is called. A request's
-    # base URL is resolved first, so the URL checked is the one Req
-    # will request.
+    # A string, URI or request whose scheme, host or port Req cannot use
+    # is reported as an invalid argument before any request is made.
+    # Anything that fails once the request is under way is reported as
+    # :request_failed by the task.
+    defp validate_req_source(%Req.Request{url: %URI{scheme: scheme} = url} = request)
+         when is_binary(scheme) do
+      check_req_uri(url, request)
+    end
+
     defp validate_req_source(%Req.Request{options: options} = request) do
-      if valid_req_base_url?(options) do
-        request
-        |> Req.Steps.put_base_url()
-        |> check_req_request(request)
-      else
-        {:error, invalid_req_source(request)}
-      end
+      options
+      |> Map.get(:base_url)
+      |> check_req_base_url(request)
     end
 
-    # URI.parse/1 leaves the port nil when it cannot parse it, and
-    # URI.to_string/1 would then drop it, so a nil port is refused.
-    defp validate_req_source(%URI{port: port} = url) when is_integer(port) do
-      url
-      |> URI.to_string()
-      |> check_req_url(url)
+    defp validate_req_source(%URI{} = url) do
+      check_req_uri(url, url)
     end
 
+    # URI.parse/1 accepts whitespace and control characters, which are
+    # never valid in a URL, so they are refused first.
     defp validate_req_source(url) when is_binary(url) do
-      check_req_url(url, url)
+      if Regex.match?(~r/[\s\x00-\x1f\x7f]/u, url) do
+        {:error, invalid_req_source(url)}
+      else
+        url
+        |> URI.parse()
+        |> check_req_uri(url)
+      end
     end
 
     defp validate_req_source(other) do
       {:error, invalid_req_source(other)}
     end
 
-    defp valid_req_base_url?(%{base_url: base_url}) do
-      is_binary(base_url) or is_struct(base_url, URI) or is_function(base_url, 0) or
-        match?(
-          {module, function, arguments}
-          when is_atom(module) and is_atom(function) and is_list(arguments),
-          base_url
-        )
+    # A base URL given as a function or {module, function, arguments} is
+    # resolved by Req, in the task.
+    defp check_req_base_url(base_url, request) when is_binary(base_url) do
+      base_url
+      |> URI.parse()
+      |> check_req_uri(request)
     end
 
-    defp valid_req_base_url?(_options) do
-      true
+    defp check_req_base_url(%URI{} = base_url, request) do
+      check_req_uri(base_url, request)
     end
 
-    defp check_req_request(%Req.Request{url: url} = resolved, request) do
-      case validate_req_source(url) do
-        {:ok, url} -> {:ok, %{resolved | url: url}}
-        {:error, _reason} -> {:error, invalid_req_source(request)}
-      end
+    defp check_req_base_url(base_url, request)
+         when is_function(base_url, 0) or is_tuple(base_url) do
+      {:ok, request}
     end
 
-    defp check_req_url(url_string, url) do
-      case URI.new(url_string) do
-        {:ok, uri} -> check_req_uri(uri, url)
-        {:error, _invalid} -> {:error, invalid_req_source(url)}
-      end
+    defp check_req_base_url(_base_url, request) do
+      {:error, invalid_req_source(request)}
     end
 
-    defp check_req_uri(%URI{scheme: scheme, host: host, port: port} = uri, url)
+    # URI.parse/1 leaves the port nil when it cannot read it, so a nil
+    # port is refused along with one out of range.
+    defp check_req_uri(%URI{scheme: scheme, host: host, port: port}, source)
          when scheme in ["http", "https"] and is_binary(host) and port in 0..65_535 do
       if valid_req_host?(host) do
-        {:ok, uri}
+        {:ok, source}
       else
-        {:error, invalid_req_source(url)}
+        {:error, invalid_req_source(source)}
       end
     end
 
-    defp check_req_uri(_uri, url) do
-      {:error, invalid_req_source(url)}
+    defp check_req_uri(_uri, source) do
+      {:error, invalid_req_source(source)}
     end
 
     # A host name of ASCII letters, digits, `.`, `-`, `_` and `~`, or an
-    # IP address. Anything else makes the connection exit the caller.
+    # IP address.
     defp valid_req_host?(host) do
       Regex.match?(~r/\A[A-Za-z0-9._~-]+\z/, host) or
         match?({:ok, _address}, :inet.parse_address(String.to_charlist(host)))
@@ -2494,99 +2509,229 @@ defmodule Image do
        }}
     end
 
-    defp handle_req_response(response, timeout) do
-      case response do
-        {:ok, %Req.Response{status: 200, body: %Req.Response.Async{}} = resp} ->
-          open_req_stream(resp, timeout)
+    defp start_req_worker(url_or_request) do
+      if is_nil(Process.whereis(Image.TaskSupervisor)) do
+        {:error, req_not_started()}
+      else
+        caller = self()
+        tag = make_ref()
 
-        {:ok, %Req.Response{status: status} = resp} ->
-          cancel_req_response(resp)
-          message = "Expected HTTP status 200 for the image stream, got #{status}"
-
-          {:error,
-           %Image.Error{
-             message: message,
-             reason: :http_error,
-             value: status,
-             operation: :from_req_stream
-           }}
-
-        {:error, exception} ->
-          {:error,
-           %Image.Error{
-             message: Exception.message(exception),
-             reason: :request_failed,
-             value: exception,
-             operation: :from_req_stream
-           }}
+        Image.TaskSupervisor
+        |> Task.Supervisor.start_child(fn -> run_req_worker(url_or_request, caller, tag) end)
+        |> monitor_req_worker(tag)
       end
     end
 
-    defp open_req_stream(resp, timeout) do
+    defp monitor_req_worker({:ok, pid}, tag) do
+      {:ok, {pid, Process.monitor(pid), tag}}
+    end
+
+    defp monitor_req_worker({:error, reason}, _tag) do
+      {:error, req_failed(reason)}
+    end
+
+    defp req_not_started do
+      %Image.Error{
+        reason: :not_started,
+        operation: :from_req_stream,
+        message:
+          "Image.TaskSupervisor is not running. Start the :image application, " <>
+            "or add Image.Supervisor to your supervision tree"
+      }
+    end
+
+    # Runs in the task. The response is announced with the first chunk of
+    # a 200 body; any other status is reported only when the request ends.
+    defp run_req_worker(url_or_request, caller, tag) do
+      result = request_in_worker(url_or_request, caller, tag)
+      send(caller, {tag, :done, result})
+    end
+
+    # Req and Finch raise or exit for requests they cannot make, such as
+    # an invalid option or a pool that has no connection to give. This is
+    # the boundary with them, so those are returned as errors here rather
+    # than crashing the task with a logged report.
+    defp request_in_worker(url_or_request, caller, tag) do
+      Req.get(url_or_request, into: &relay_req_chunk(&1, &2, caller, tag))
+    rescue
+      exception -> {:error, exception}
+    catch
+      :exit, reason -> {:error, reason}
+    end
+
+    defp relay_req_chunk(
+           {:data, data},
+           {request, %Req.Response{status: 200} = response},
+           caller,
+           tag
+         ) do
+      if Process.alive?(caller) do
+        response = announce_req_response(response, caller, tag)
+        send(caller, {tag, :data, data})
+        {:cont, {request, response}}
+      else
+        {:halt, {request, response}}
+      end
+    end
+
+    defp relay_req_chunk({:data, _data}, accumulator, _caller, _tag) do
+      {:cont, accumulator}
+    end
+
+    defp announce_req_response(response, caller, tag) do
+      if Req.Response.get_private(response, :image_announced) do
+        response
+      else
+        send(caller, {tag, :response, %{response | body: nil}})
+        Req.Response.put_private(response, :image_announced, true)
+      end
+    end
+
+    defp await_req_response({pid, monitor, tag} = worker, timeout) do
+      receive do
+        {^tag, :response, response} ->
+          open_req_stream(worker, response, timeout)
+
+        {^tag, :done, result} ->
+          stop_req_worker(worker)
+          req_result_error(result)
+
+        {:DOWN, ^monitor, :process, ^pid, reason} ->
+          flush_req_messages(tag)
+          {:error, req_failed(reason)}
+      after
+        timeout ->
+          stop_req_worker(worker)
+          {:error, req_timed_out(timeout)}
+      end
+    end
+
+    defp req_result_error({:ok, %Req.Response{status: 200} = response}) do
+      message = "The image stream returned HTTP status 200 with an empty body"
+
+      {:error,
+       %Image.Error{
+         message: message,
+         reason: :http_error,
+         value: response.status,
+         operation: :from_req_stream
+       }}
+    end
+
+    defp req_result_error({:ok, %Req.Response{status: status}}) do
+      message = "Expected HTTP status 200 for the image stream, got #{status}"
+
+      {:error,
+       %Image.Error{
+         message: message,
+         reason: :http_error,
+         value: status,
+         operation: :from_req_stream
+       }}
+    end
+
+    defp req_result_error({:error, reason}) do
+      {:error, req_failed(reason)}
+    end
+
+    defp req_failed(reason) do
+      exception = req_exception(reason)
+
+      %Image.Error{
+        message: req_failure_message(exception),
+        reason: :request_failed,
+        value: exception,
+        operation: :from_req_stream
+      }
+    end
+
+    # An exit reason that carries a stacktrace is turned into the exception
+    # it stands for, so `:value` is an exception wherever one is known.
+    defp req_exception({%{__exception__: true} = exception, _stacktrace}) do
+      exception
+    end
+
+    defp req_exception({reason, [_ | _] = stacktrace}) do
+      Exception.normalize(:error, reason, stacktrace)
+    end
+
+    defp req_exception(reason) do
+      reason
+    end
+
+    defp req_failure_message(%{__exception__: true} = exception) do
+      Exception.message(exception)
+    end
+
+    defp req_failure_message(reason) do
+      "The image request failed: #{inspect(reason)}"
+    end
+
+    defp req_timed_out(timeout) do
+      message = "Timed out after #{timeout}ms waiting for the image stream"
+      %Image.Error{message: message, reason: :timed_out, operation: :from_req_stream}
+    end
+
+    defp open_req_stream(worker, response, timeout) do
       body_stream =
         Stream.resource(
-          fn -> resp end,
-          fn
-            {:done, resp} ->
-              {:halt, resp}
-
-            resp ->
-              next_req_chunks(resp, timeout)
-          end,
-          &cancel_req_response/1
+          fn -> {:streaming, worker} end,
+          &next_req_chunk(&1, timeout),
+          &finish_req_stream/1
         )
 
       case VipsImage.new_from_enum(body_stream) do
-        {:ok, image} -> {:ok, image, %{resp | body: nil}}
+        {:ok, image} -> {:ok, image, response}
         {:error, _reason} = error -> error
       end
     catch
-      {:image_req_timeout, timeout} ->
-        message = "Timed out after #{timeout}ms waiting for the image stream"
-        {:error, %Image.Error{message: message, reason: :timed_out, operation: :from_req_stream}}
-
-      {:image_req_error, reason} ->
-        {:error, Image.Error.wrap(reason, operation: :from_req_stream)}
+      {:image_req_error, error} ->
+        {:error, error}
     end
 
-    # Cancelling also removes the response's remaining messages from the
-    # mailbox.
-    defp cancel_req_response(%Req.Response{body: %Req.Response.Async{}} = resp) do
-      Req.cancel_async_response(resp)
+    defp next_req_chunk({:done, _worker} = state, _timeout) do
+      {:halt, state}
     end
 
-    defp cancel_req_response(_resp) do
-      :ok
-    end
-
-    # Receives only the messages Req tags with this response's ref, so
-    # the caller's other messages stay in its mailbox, in order.
-    defp next_req_chunks(%Req.Response{body: %Req.Response.Async{ref: ref}} = resp, timeout) do
+    defp next_req_chunk({:streaming, {pid, monitor, tag} = worker}, timeout) do
       receive do
-        {^ref, _event} = message ->
-          parse_req_message(resp, message)
+        {^tag, :data, data} ->
+          {[data], {:streaming, worker}}
+
+        {^tag, :done, {:ok, _response}} ->
+          {:halt, {:done, worker}}
+
+        {^tag, :done, {:error, reason}} ->
+          throw({:image_req_error, req_failed(reason)})
+
+        {^tag, :response, _response} ->
+          throw({:image_req_error, req_failed(:restarted)})
+
+        {:DOWN, ^monitor, :process, ^pid, reason} ->
+          throw({:image_req_error, req_failed(reason)})
       after
         timeout ->
-          throw({:image_req_timeout, timeout})
+          throw({:image_req_error, req_timed_out(timeout)})
       end
     end
 
-    defp parse_req_message(resp, message) do
-      case Req.parse_message(resp, message) do
-        {:ok, events} ->
-          data = for {:data, binary} <- events, do: binary
+    defp finish_req_stream({_state, worker}) do
+      stop_req_worker(worker)
+    end
 
-          if :done in events do
-            {data, {:done, resp}}
-          else
-            {data, resp}
-          end
+    # Stops the task if it is still running and removes its remaining
+    # messages from the caller's mailbox.
+    defp stop_req_worker({pid, monitor, tag}) do
+      Process.demonitor(monitor, [:flush])
+      Process.exit(pid, :kill)
+      flush_req_messages(tag)
+    end
 
-        {:error, reason} ->
-          throw({:image_req_error, reason})
-
-        :unknown ->
-          {[], resp}
+    defp flush_req_messages(tag) do
+      receive do
+        {^tag, _event, _payload} -> flush_req_messages(tag)
+      after
+        0 -> :ok
       end
     end
   end

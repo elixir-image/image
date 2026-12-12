@@ -159,11 +159,82 @@ if Code.ensure_loaded?(Req) do
       assert {:ok, %Vix.Vips.Image{}} = Image.from_req_stream(request)
     end
 
+    test "a URL with brackets in its query is requested as Req would" do
+      body = File.read!(image_path("Kip_small.jpg"))
+
+      port =
+        serve_once(
+          "HTTP/1.1 200 OK\r\ncontent-type: image/jpeg\r\n" <>
+            "content-length: #{byte_size(body)}\r\n\r\n" <> body
+        )
+
+      assert {:ok, %Vix.Vips.Image{}} =
+               Image.from_req_stream("http://127.0.0.1:#{port}/image.jpg?x=[1]")
+    end
+
+    test "a redirect to a location Req cannot request returns an error and the caller survives" do
+      for location <- ["http://bad host/x", "http://exämple.com/x", "ftp://example.com/x"] do
+        port =
+          serve_once("HTTP/1.1 302 Found\r\nlocation: #{location}\r\ncontent-length: 0\r\n\r\n")
+
+        request = Req.new(url: "http://127.0.0.1:#{port}/image.jpg", retry: false)
+
+        assert {:error, %Image.Error{reason: :request_failed, operation: :from_req_stream}} =
+                 Image.from_req_stream(request)
+
+        assert {:messages, []} = Process.info(self(), :messages)
+      end
+    end
+
+    test "a body cut short returns :request_failed with the transport exception" do
+      body = binary_part(File.read!(image_path("Kip_small.jpg")), 0, 2000)
+
+      port =
+        serve_once(
+          "HTTP/1.1 200 OK\r\ncontent-type: image/jpeg\r\ncontent-length: 100000\r\n\r\n" <>
+            body
+        )
+
+      request = Req.new(url: "http://127.0.0.1:#{port}/image.jpg", retry: false)
+
+      assert {:error, %Image.Error{reason: :request_failed, value: %{__exception__: true}} = error} =
+               Image.from_req_stream(request)
+
+      assert is_atom(error.reason)
+      assert {:messages, []} = Process.info(self(), :messages)
+    end
+
+    test "options that are not a keyword list, or an unknown option, return an error" do
+      for options <- [:nope, %{timeout: 1}, [1, 2]] do
+        assert {:error, %Image.Error{reason: :invalid_argument, value: ^options}} =
+                 Image.from_req_stream("http://127.0.0.1:1/image.jpg", options)
+      end
+
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:nope, 1}}} =
+               Image.from_req_stream("http://127.0.0.1:1/image.jpg", nope: 1)
+    end
+
     test "a :timeout that is not a non-negative integer returns :invalid_option" do
       for timeout <- [:x, -1, 1.5, "1"] do
         assert {:error, %Image.Error{reason: :invalid_option, value: {:timeout, ^timeout}}} =
                  Image.from_req_stream("http://127.0.0.1:1/image.jpg", timeout: timeout)
       end
+    end
+
+    # Serves one connection with the given raw response, then closes it.
+    defp serve_once(response) do
+      {:ok, listen} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])
+      {:ok, port} = :inet.port(listen)
+
+      spawn_link(fn ->
+        {:ok, socket} = :gen_tcp.accept(listen)
+        {:ok, _request} = :gen_tcp.recv(socket, 0, 5000)
+        :ok = :gen_tcp.send(socket, response)
+        :gen_tcp.close(socket)
+        :gen_tcp.close(listen)
+      end)
+
+      port
     end
   end
 end
