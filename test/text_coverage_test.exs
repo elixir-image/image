@@ -713,6 +713,16 @@ defmodule Image.TextCoverageTest do
       end
     end
 
+    test "a text fill color with alpha makes the text that transparent" do
+      assert {:ok, image} = Image.Text.text("Hi", font_size: 40, text_fill_color: [255, 0, 0, 128])
+      {_bands, alpha} = Image.split_alpha(image)
+      assert {:ok, 128.0} = Image.Math.max(alpha)
+
+      assert {:ok, opaque} = Image.Text.text("Hi", font_size: 40, text_fill_color: [255, 0, 0])
+      {_bands, alpha} = Image.split_alpha(opaque)
+      assert {:ok, 255.0} = Image.Math.max(alpha)
+    end
+
     test "height without width is an error" do
       assert {:error, _} = Image.Options.Text.validate_options(height: 50, width: nil)
     end

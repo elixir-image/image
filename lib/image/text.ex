@@ -1661,16 +1661,27 @@ defmodule Image.Text do
     options
   end
 
-  # An RGBA render is already a complete four band image. A coverage mask
-  # becomes the alpha band of a layer filled with the text color.
+  # An RGBA render is already a complete four band image. A coverage mask,
+  # scaled by the text color's own alpha, becomes the alpha band of a
+  # layer filled with the text color.
   defp colorize_text(rendered, :markup) do
     {:ok, rendered}
   end
 
   defp colorize_text(text_mask, text_fill_color) do
-    with {:ok, color_layer} <- Image.new(text_mask, color: text_fill_color, bands: 3) do
-      Operation.bandjoin([color_layer, text_mask])
+    with {:ok, [red, green, blue | alpha]} <- Image.Pixel.to_srgb(text_fill_color),
+         {:ok, color_layer} <- Image.new(text_mask, color: [red, green, blue], bands: 3),
+         {:ok, text_alpha} <- text_alpha(text_mask, alpha) do
+      Operation.bandjoin([color_layer, text_alpha])
     end
+  end
+
+  defp text_alpha(text_mask, [alpha]) when alpha < 255 do
+    Operation.linear(text_mask, [alpha / 255], [0.0], uchar: true)
+  end
+
+  defp text_alpha(text_mask, _opaque) do
+    {:ok, text_mask}
   end
 
   # If the text starts with a span then we assume the user is
