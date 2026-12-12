@@ -15,7 +15,7 @@ defmodule Image.Equalize.Test do
     image = Image.open!(image_path, access: :random)
     {:ok, levelled} = Image.equalize(image, :each)
 
-    # {:ok, _image} = Image.write(levelled, validate_path)
+    # {:ok, _image} = Image.write(levelled, validate_path, quality: 95)
     assert_images_equal(levelled, validate_path, 4.6)
   end
 
@@ -46,6 +46,56 @@ defmodule Image.Equalize.Test do
       assert {:ok, equalized} = Image.equalize(image, :luminance)
       assert Image.shape(equalized) == Image.shape(image)
       assert Image.colorspace(equalized) == Image.colorspace(image)
+    end
+
+    test "leaves an image of one color as it is" do
+      for color <- [[200, 30, 30], [128, 128, 128], [0, 0, 0], [255, 255, 255], [90, 160, 10, 120]],
+          bands <- [:luminance, :each] do
+        image = Image.new!(8, 8, color: color)
+        equalized = Image.equalize!(image, bands)
+
+        assert {color, bands, Image.get_pixel!(equalized, 4, 4)} == {color, bands, color}
+      end
+    end
+
+    test "stretches each band to both ends of the range" do
+      {:ok, halves} =
+        Image.join(
+          [Image.new!(8, 8, color: [100, 60, 30]), Image.new!(8, 8, color: [200, 90, 30])],
+          across: 2
+        )
+
+      equalized = Image.equalize!(halves, :each)
+
+      # The last band has one level, so there is nothing to stretch.
+      assert Image.get_pixel!(equalized, 2, 2) == [0, 0, 30]
+      assert Image.get_pixel!(equalized, 12, 2) == [255, 255, 30]
+    end
+
+    test "stretches a 16-bit image to the range of 16 bits" do
+      {:ok, halves} =
+        Image.join([
+          Image.new!(8, 8, color: [100, 100, 100]),
+          Image.new!(8, 8, color: [200, 200, 200])
+        ])
+
+      equalized =
+        halves
+        |> Image.to_colorspace!(:rgb16)
+        |> Image.equalize!(:each)
+
+      assert Image.band_format(equalized) == {:u, 16}
+      assert {:ok, {65_535.0, _position}} = Image.Vips.Operation.max(equalized)
+    end
+
+    test "ignores the few pixels outside the trimmed range of a band" do
+      {:ok, ramp} = Image.Vips.Operation.identity(bands: 3)
+      {:ok, ramp} = Image.Vips.Operation.linear(ramp, [0.5], [60.0], uchar: true)
+      {:ok, ramp} = Image.Vips.Operation.copy(ramp, interpretation: :VIPS_INTERPRETATION_sRGB)
+      {:ok, ramp} = Image.Vips.Operation.replicate(ramp, 1, 40)
+      {:ok, speck} = Image.Draw.rect(ramp, 0, 0, 2, 2, color: :white)
+
+      assert Image.get_pixel!(Image.equalize!(speck, :each), 255, 20) == [255, 255, 255]
     end
 
     test "default is :all" do

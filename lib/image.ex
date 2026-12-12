@@ -13518,29 +13518,20 @@ defmodule Image do
   def equalize(%Vimage{} = image, :each) do
     use Image.Math
 
-    band_format = Vix.Vips.Image.format(image)
-
     without_alpha_band(image, fn image ->
       with_colorspace(image, :srgb, fn image ->
         with {:ok, histogram} <- Operation.hist_find(image),
              bands = split_bands(histogram),
              {:ok, low} <- band_levels(bands, @level_trim_percent),
              {:ok, high} <- band_levels(bands, 100 - @level_trim_percent) do
-          # A constant-color band has coincident percentiles. There is
-          # nothing to expand so the band is scaled by 1.0 rather than
-          # dividing by zero.
-          scale =
-            for {h, l} <- Enum.zip(high, low) do
-              if h == l do
-                1.0
-              else
-                255.0 / (h - l)
-              end
-            end
+          {offsets, scales} =
+            low
+            |> Enum.zip_with(high, &level_stretch/2)
+            |> Enum.unzip()
 
-          scaled = (image - low) * scale
+          scaled = (image - offsets) * scales
 
-          Operation.cast(scaled, band_format)
+          Operation.cast(scaled, Vix.Vips.Image.format(image))
         end
       end)
     end)
@@ -13589,13 +13580,25 @@ defmodule Image do
     use Image.Math
 
     with {:ok, cumulative} <- Operation.hist_cum(hist),
-         {:ok, norm} <- Operation.hist_norm(cumulative),
-         {:ok, {_c, r}} <- Operation.profile(norm > width(norm) * percentage / 100) do
+         {:ok, {pixels, _position}} <- Operation.max(cumulative),
+         {:ok, {_c, r}} <- Operation.profile(cumulative > pixels * percentage / 100) do
       Operation.avg(r)
     end
   end
 
-  defp normalize_if_possible(lab_image, luminance, min, max) when abs(max - min) >= 1 do
+  # What to subtract from a band and then multiply it by, to stretch it from
+  # `low` and `high` to the full range. A band of one level stays as it is.
+  defp level_stretch(level, level) do
+    {0.0, 1.0}
+  end
+
+  defp level_stretch(low, high) do
+    {low, 255.0 / (high - low)}
+  end
+
+  # The levels are whole numbers, so an image of one lightness can have two of
+  # them, one apart. It has nothing to stretch.
+  defp normalize_if_possible(lab_image, luminance, min, max) when abs(max - min) > 1 do
     f = 100.0 / (max - min)
     a = -(min * f)
 
