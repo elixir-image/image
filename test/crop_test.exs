@@ -485,6 +485,56 @@ defmodule Image.Crop.Test do
     end
   end
 
+  describe "smart_crop/3 and smart_crop!/3" do
+    test "cuts the area libvips' attention measure picks, without resizing", %{image: image} do
+      for {width, height} <- [{500, 200}, {120, 400}, {33, 33}] do
+        {:ok, {expected, _point}} =
+          Vix.Vips.Operation.smartcrop(image, width, height,
+            interesting: :VIPS_INTERESTING_ATTENTION
+          )
+
+        assert {:ok, cropped} = Image.smart_crop(image, width, height)
+        assert Image.shape(cropped) == {width, height, 3}
+
+        assert Vix.Vips.Image.write_to_binary(cropped) ==
+                 Vix.Vips.Image.write_to_binary(expected)
+      end
+    end
+
+    test "takes a size as a fraction of the image" do
+      image = Image.new!(200, 100, color: :white)
+
+      assert {:ok, cropped} = Image.smart_crop(image, 0.5, 0.25)
+      assert Image.shape(cropped) == {100, 25, 3}
+    end
+
+    test "returns an error when larger than the image" do
+      image = Image.new!(100, 100, color: :white)
+
+      assert {:error, %Image.Error{operation: :smart_crop}} = Image.smart_crop(image, 200, 50)
+      assert {:error, %Image.Error{}} = Image.smart_crop(image, 0, 50)
+      assert {:error, %Image.Error{}} = Image.smart_crop(image, :wide, 50)
+    end
+
+    test "crops every page of an animated image at one place" do
+      {:ok, image} = Image.open(image_path("animated.webp"), pages: :all)
+
+      assert {:ok, cropped} = Image.smart_crop(image, 20, 20)
+      assert Image.width(cropped) == 20
+      assert Image.height(cropped) == 20 * 12
+    end
+
+    test "smart_crop!/3 returns an image, or raises" do
+      image = Image.new!(100, 100, color: :white)
+
+      assert Image.shape(Image.smart_crop!(image, 40, 20)) == {40, 20, 3}
+
+      assert_raise Image.Error, fn ->
+        Image.smart_crop!(image, 200, 200)
+      end
+    end
+  end
+
   describe "crop on multi-page images" do
     test "crops each page of an animated image" do
       {:ok, image} = Image.open(image_path("animated.webp"), pages: :all)

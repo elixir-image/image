@@ -18,6 +18,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.shift_color/2` moves the pixels near `:color` to `:replace_with` and keeps their shading, where `Image.replace_color/2` paints one flat color. `:threshold` sets how near, in Lab units.
 
+* `Image.smart_crop/3` and `smart_crop!/3` crop to the area most likely to draw attention without resizing, by libvips' attention measure, and carry the gain map as `Image.crop/5` does.
+
 * `Image.stream/2` returns `{:ok, stream}`, or an error for invalid options instead of raising like `Image.stream!/2`.
 
 * `Image.ICCProfile` has `embedded/1`, `put/2` and `remove/1` for the profile of an image, `required?/1` for whether its colors depend on it, and `match/3`, which converts an image to the profile of another.

@@ -56,6 +56,29 @@ defmodule Image.GainMap.Operations.Test do
       assert_marker_moved(saved, {18, 20, 120, 80}, {170, 110, 120, 80})
     end
 
+    test "smart_crop/3 cuts the gain map where it cuts the image", %{image: image} do
+      {:ok, {_area, point}} =
+        Operation.smartcrop(image, 300, 200, interesting: :VIPS_INTERESTING_ATTENTION)
+
+      left =
+        (point[:"attention-x"] - 150)
+        |> min(Image.width(image) - 300)
+        |> max(0)
+
+      top =
+        (point[:"attention-y"] - 100)
+        |> min(Image.height(image) - 200)
+        |> max(0)
+
+      {:ok, smart} = Image.smart_crop(image, 300, 200)
+      {:ok, cropped} = Image.crop(image, left, top, 300, 200)
+      {:ok, smart_map} = Image.GainMap.gain_map(smart)
+      {:ok, cropped_map} = Image.GainMap.gain_map(cropped)
+
+      assert Vix.Vips.Image.write_to_binary(smart_map) ==
+               Vix.Vips.Image.write_to_binary(cropped_map)
+    end
+
     test "an odd-dimension gain map covers the whole crop" do
       image = Image.open!(image_path("gain_map_odd_dimensions.jpg"))
       {:ok, cropped} = Image.crop(image, 1, 1, 127, 95)

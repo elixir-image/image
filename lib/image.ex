@@ -8336,6 +8336,143 @@ defmodule Image do
   end
 
   @doc """
+  Crops an image to the region of it most likely to draw attention,
+  without resizing it.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `width` is the width of the area remaining as a
+    positive integer or a float greater than `0.0` and at
+    most `1.0`. If `width` is an integer it is the absolute number
+    of pixels. If `width` is a float it is the fraction
+    of the original image width.
+
+  * `height` is the height of the area remaining as a
+    positive integer or a float greater than `0.0` and at
+    most `1.0`. If `height` is an integer it is the absolute number
+    of pixels. If `height` is a float it is the fraction
+    of the original image height.
+
+  ### Notes
+
+  * The point of most interest is found by libvips' attention
+    measure, which looks for skin tones, strong colours and detail,
+    as `Image.thumbnail/3` does with `crop: :attention`. The area is
+    centred on that point, and moved back into the image where it
+    would run past an edge.
+
+  * An error will be returned if `width` and `height` are
+    not equal to or smaller than the `image` dimensions.
+
+  * For an image with several pages, such as an animated GIF, the
+    point is found in the first page and every page is cropped there.
+
+  * The gain map of an UltraHDR image is transformed with the image,
+    so its HDR rendition stays aligned, and the previews in the
+    metadata of the image are dropped, as `Image.crop/5` does.
+
+  ### Returns
+
+  * `{:ok, cropped_image}`, or
+
+  * `{:error, reason}`.
+
+  ### Example
+
+      iex> image = Image.open!("./test/support/images/Kip_small.jpg")
+      iex> {:ok, cropped} = Image.smart_crop(image, 100, 80)
+      iex> Image.shape(cropped)
+      {100, 80, 3}
+
+  """
+  @doc subject: "Crop", since: "1.1.0"
+
+  @spec smart_crop(
+          image :: Vimage.t(),
+          width :: pos_integer() | float(),
+          height :: pos_integer() | float()
+        ) ::
+          {:ok, Vimage.t()} | {:error, error()}
+
+  def smart_crop(%Vimage{} = image, width, height) do
+    frame_height = crop_frame_height(image)
+    dims = {width(image), frame_height}
+
+    result =
+      with {_left, _top, width, height} <- Options.Crop.normalize_box(dims, 0, 0, width, height),
+           {:ok, {left, top}} <- attention_corner(image, dims, width, height) do
+        crop(image, left, top, width, height)
+      end
+
+    Image.Error.put_operation(result, :smart_crop)
+  end
+
+  # libvips' `smartcrop` reports the point of most attention but not the
+  # corner of the area it cuts, which is centred on the point and kept in
+  # the image. The area is cut here by `crop/5`, which carries the gain map.
+  defp attention_corner(image, {frame_width, frame_height}, width, height) do
+    with {:ok, frame} <- Operation.extract_area(image, 0, 0, frame_width, frame_height),
+         {:ok, {_cropped, point}} <- attention_point(frame, width, height) do
+      left = clamp(point[:"attention-x"] - div(width, 2), frame_width - width)
+      top = clamp(point[:"attention-y"] - div(height, 2), frame_height - height)
+      {:ok, {left, top}}
+    end
+  end
+
+  defp attention_point(frame, width, height) do
+    case Operation.smartcrop(frame, width, height, interesting: :VIPS_INTERESTING_ATTENTION) do
+      {:ok, _result} = success -> success
+      {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :smart_crop)}
+    end
+  end
+
+  defp clamp(start, largest) do
+    start
+    |> min(largest)
+    |> max(0)
+  end
+
+  @doc """
+  Crops an image to the region of it most likely to draw attention,
+  without resizing it, or raises an exception.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `width` is the width of the area remaining, as for `smart_crop/3`.
+
+  * `height` is the height of the area remaining, as for `smart_crop/3`.
+
+  ### Returns
+
+  * `cropped_image`, or
+
+  * raises an exception.
+
+  ### Example
+
+      iex> image = Image.open!("./test/support/images/Kip_small.jpg")
+      iex> cropped = Image.smart_crop!(image, 100, 80)
+      iex> Image.shape(cropped)
+      {100, 80, 3}
+
+  """
+  @doc subject: "Crop", since: "1.1.0"
+
+  @spec smart_crop!(Vimage.t(), pos_integer() | float(), pos_integer() | float()) ::
+          Vimage.t() | no_return()
+
+  def smart_crop!(%Vimage{} = image, width, height) do
+    case smart_crop(image, width, height) do
+      {:ok, cropped} -> cropped
+      {:error, reason} -> raise Image.Error, reason
+    end
+  end
+
+  @doc """
   Embeds an image in a larger image canvas, generating
   addition border pixels if required.
 
