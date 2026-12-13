@@ -148,6 +148,52 @@ defmodule Image.WriteTest do
       assert {:error, %Image.Error{reason: :invalid_option}} =
                Write.validate_options(image, "test.png", pyramid: true)
     end
+
+    test ":compression writes a smaller tiff that reads back" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+      {:ok, uncompressed} = Image.write(image, :memory, suffix: ".tif", compression: :none)
+
+      for compression <- [:lzw, :deflate, :packbits, :jpeg, :webp] do
+        assert {:ok, tiff} = Image.write(image, :memory, suffix: ".tif", compression: compression)
+        assert byte_size(tiff) < byte_size(uncompressed)
+        assert Image.shape(Image.from_binary!(tiff)) == Image.shape(image)
+      end
+
+      {:ok, low} = Image.write(image, :memory, suffix: ".tif", compression: :jpeg, quality: 20)
+      {:ok, high} = Image.write(image, :memory, suffix: ".tif", compression: :jpeg, quality: 90)
+      assert byte_size(low) < byte_size(high)
+    end
+
+    test ":compression maps every tiff compression to its libvips enum", %{image: image} do
+      for compression <- [:none, :lzw, :deflate, :jpeg, :packbits, :webp, :zstd, :jp2k] do
+        assert {:ok, options} = Write.validate_options(image, "test.tif", compression: compression)
+        name = compression |> Atom.to_string() |> String.upcase()
+        assert options[:compression] == :"VIPS_FOREIGN_TIFF_COMPRESSION_#{name}"
+      end
+    end
+
+    test ":ccittfax4 writes a one-band image at one bit, and returns an error for colour" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+      {:ok, grey} = Image.to_colorspace(image, :bw)
+
+      assert {:ok, tiff} = Image.write(grey, :memory, suffix: ".tif", compression: :ccittfax4)
+      assert Image.shape(Image.from_binary!(tiff)) == {300, 328, 1}
+
+      assert {:error, %Image.Error{}} =
+               Image.write(image, :memory, suffix: ".tif", compression: :ccittfax4)
+    end
+
+    test "an unknown tiff compression is rejected, and :lzw for other image types", %{
+      image: image
+    } do
+      for compression <- [:bogus, "lzw", nil, 6] do
+        assert {:error, %Image.Error{reason: :invalid_option}} =
+                 Image.write(image, :memory, suffix: ".tif", compression: compression)
+      end
+
+      assert {:error, %Image.Error{reason: :invalid_option}} =
+               Write.validate_options(image, "test.png", compression: :lzw)
+    end
   end
 
   describe "icc_profile option" do

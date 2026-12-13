@@ -35,6 +35,20 @@ defmodule Image.Options.Write do
     jpeg: :VIPS_FOREIGN_HEIF_COMPRESSION_JPEG
   }
 
+  # A compression this libvips was built without, or one the image does not
+  # suit (CCITT fax needs one bit per sample), is an error from the save.
+  @tiff_compression_map %{
+    none: :VIPS_FOREIGN_TIFF_COMPRESSION_NONE,
+    lzw: :VIPS_FOREIGN_TIFF_COMPRESSION_LZW,
+    deflate: :VIPS_FOREIGN_TIFF_COMPRESSION_DEFLATE,
+    jpeg: :VIPS_FOREIGN_TIFF_COMPRESSION_JPEG,
+    packbits: :VIPS_FOREIGN_TIFF_COMPRESSION_PACKBITS,
+    webp: :VIPS_FOREIGN_TIFF_COMPRESSION_WEBP,
+    zstd: :VIPS_FOREIGN_TIFF_COMPRESSION_ZSTD,
+    jp2k: :VIPS_FOREIGN_TIFF_COMPRESSION_JP2K,
+    ccittfax4: :VIPS_FOREIGN_TIFF_COMPRESSION_CCITTFAX4
+  }
+
   @suffix_keys Map.keys(@suffix_map)
   @suffix_values @suffix_map
                  |> Map.values()
@@ -99,6 +113,11 @@ defmodule Image.Options.Write do
   @type tiff_write_option ::
           {:icc_profile, Path.t()}
           | {:pyramid, boolean()}
+          | {:compression, tiff_compression()}
+
+  @typedoc "Allowable compression types for tiff images."
+  @type tiff_compression ::
+          :none | :lzw | :deflate | :jpeg | :packbits | :webp | :zstd | :jp2k | :ccittfax4
 
   @typedoc "Options for writing a heif file with `Image.write/2`."
   @type heif_write_option ::
@@ -236,6 +255,18 @@ defmodule Image.Options.Write do
        when is_avif(image_type) and is_map_key(@avif_compression_map, compression) do
     vips_compression = Map.fetch!(@avif_compression_map, compression)
     options = Keyword.put(options, :compression, vips_compression)
+
+    {:cont, options}
+  end
+
+  defp validate_option({:compression, compression}, options, _image, image_type)
+       when is_tiff(image_type) and is_map_key(@tiff_compression_map, compression) do
+    vips_compression = Map.fetch!(@tiff_compression_map, compression)
+
+    options =
+      options
+      |> Keyword.put(:compression, vips_compression)
+      |> put_fax_bitdepth(compression)
 
     {:cont, options}
   end
@@ -447,6 +478,17 @@ defmodule Image.Options.Write do
   end
 
   # Range 1..10
+  # CCITT fax compression is defined for one bit per sample only, so a
+  # one-band image is written at one bit, its values above half the range
+  # set. libvips refuses an image of more bands.
+  defp put_fax_bitdepth(options, :ccittfax4) do
+    Keyword.put(options, :bitdepth, 1)
+  end
+
+  defp put_fax_bitdepth(options, _compression) do
+    options
+  end
+
   defp conform_effort(effort, ".png") do
     effort
   end

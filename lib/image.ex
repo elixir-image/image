@@ -2053,6 +2053,13 @@ defmodule Image do
     image as an
     [image pyramid](https://en.wikipedia.org/wiki/Pyramid_(image_processing)).
 
+  * `:compression` is one of `:none` (the default), `:lzw`,
+    `:deflate`, `:packbits`, `:jpeg`, `:webp`, `:zstd`, `:jp2k` or
+    `:ccittfax4`. `:quality` sets the quality of `:jpeg`, `:webp`
+    and `:jp2k`. A compression that libvips was built without, such
+    as `:zstd` or `:jp2k` in some builds, returns an error, and so
+    does `:ccittfax4` for an image of more than one bit per sample.
+
   ### ICO images
 
   A path ending in `.ico`, or `suffix: ".ico"`, writes a Windows
