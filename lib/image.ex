@@ -1272,10 +1272,7 @@ defmodule Image do
   # A File stream
   defp open_source(%File.Stream{line_or_bytes: bytes} = image_stream, options)
        when is_integer(bytes) do
-    with {:ok, options} <- Options.Open.validate_options(options) do
-      options = loader_options(options)
-      open_enum(image_stream, options)
-    end
+    open_enum(image_stream, options)
   end
 
   defp open_source(%File.Stream{}, _options) do
@@ -1290,10 +1287,7 @@ defmodule Image do
   # Any other stream
   defp open_source(image_stream, options) do
     if stream?(image_stream) do
-      with {:ok, options} <- Options.Open.validate_options(options) do
-        options = loader_options(options)
-        open_enum(image_stream, options)
-      end
+      open_enum(image_stream, options)
     else
       {:error,
        %Image.Error{
@@ -1347,11 +1341,25 @@ defmodule Image do
     end
   end
 
+  # libvips reads a stream into memory before it opens it, as
+  # `Vix.Vips.Image.new_from_enum/2` does, so the stream is read here and
+  # opened as a binary. Its loader then takes the options a binary takes:
+  # a format without pages ignores `:pages` and `:page`, which a loader
+  # string given to `new_from_enum/2` would refuse.
   defp open_enum(image_stream, options) do
-    case VipsImage.new_from_enum(image_stream, options) do
-      {:ok, image} -> {:ok, image}
+    case stream_to_binary(image_stream) do
+      {:ok, binary} -> open_binary(binary, options)
       {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :open)}
     end
+  end
+
+  # The chunks of a stream are the caller's, so one that is not iodata is
+  # an error to return. `IO.iodata_to_binary/1` has no form that returns
+  # one.
+  defp stream_to_binary(image_stream) do
+    {:ok, image_stream |> Enum.to_list() |> IO.iodata_to_binary()}
+  rescue
+    ArgumentError -> {:error, "The stream must be a stream of binaries or iodata"}
   end
 
   defp loader_options(options) do

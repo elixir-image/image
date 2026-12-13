@@ -248,6 +248,23 @@ if Code.ensure_loaded?(Req) do
       assert {:messages, []} = Process.info(self(), :messages)
     end
 
+    test "takes :pages and :page for a JPEG or PNG, which have one page", %{
+      base_url: base_url
+    } do
+      for file <- ["Hong-Kong-2015-07-1998.jpg", "cat.png"],
+          options <- [[pages: :all], [page: 0]] do
+        expected = Image.open!(image_path(file))
+
+        assert {:ok, image} = Image.from_req_stream(base_url <> "/" <> file, options)
+        assert Image.shape(image) == Image.shape(expected)
+
+        assert {:ok, image, %Req.Response{}} =
+                 Image.from_req_stream_with_response(base_url <> "/" <> file, options)
+
+        assert Image.shape(image) == Image.shape(expected)
+      end
+    end
+
     test "an invalid option of Image.open/2 returns an error without a request" do
       # Nothing listens on port 1, so a request would return :request_failed.
       url = "http://127.0.0.1:1/image.jpg"

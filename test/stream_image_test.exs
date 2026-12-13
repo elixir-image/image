@@ -150,6 +150,23 @@ if match?({:module, _module}, Code.ensure_compiled(Plug)) do
       assert {:ok, %Vix.Vips.Image{}} = Image.from_binary(Enum.into(stream, <<>>))
     end
 
+    test "a stream takes :pages and :page for every format, as a path does" do
+      for file <- ["Kip_small.jpg", "cat.png", "animated.gif"],
+          options <- [[pages: :all], [pages: 1], [page: 0], [pages: :all, access: :sequential]] do
+        path = image_path(file)
+        {:ok, expected} = Image.open(path, options)
+
+        assert {:ok, image} = Image.open(File.stream!(path, 2048, []), options)
+        assert Image.shape(image) == Image.shape(expected), "#{file} #{inspect(options)}"
+        assert Image.pages(image) == Image.pages(expected)
+      end
+    end
+
+    test "a stream that is not an image, or not iodata, returns an error" do
+      assert {:error, %Image.Error{operation: :open}} = Image.open(["not an image"])
+      assert {:error, %Image.Error{operation: :open}} = Image.open(Stream.map([1.5], & &1))
+    end
+
     test "Streaming without a :suffix raises" do
       assert_raise Image.Error, ~r"The option :suffix must be provided", fn ->
         image_path("Singapore-2016-09-5887.jpg")
