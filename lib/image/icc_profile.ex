@@ -462,7 +462,27 @@ defmodule Image.ICCProfile do
   end
 
   defp changes_colors?(profile, space) do
-    match?({:ok, true}, moves_samples(profile, space))
+    case Color.ICC.Profile.parse(profile) do
+      {:ok, parsed} -> not srgb?(parsed)
+      {:error, _reason} -> match?({:ok, true}, moves_samples(profile, space))
+    end
+  end
+
+  # The color library takes microseconds where a conversion by libvips takes
+  # milliseconds, but it only compares a profile for RGB with that of sRGB.
+  defp srgb?(%Color.ICC.Profile{colour_space: :grey} = profile) do
+    Enum.all?(@sample_levels, &grey_kept?(profile, &1))
+  end
+
+  defp srgb?(profile) do
+    Color.ICC.Profile.srgb?(profile)
+  end
+
+  defp grey_kept?(profile, level) do
+    case Color.ICC.Profile.from_color(profile, [level, level, level]) do
+      {:ok, [value]} -> abs(value * 255 - level) <= @srgb_tolerance
+      _other -> false
+    end
   end
 
   defp moves_samples(profile, space) do
