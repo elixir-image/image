@@ -54,11 +54,15 @@ defmodule Image.CartoonifyTest do
       assert List.last(counts) < List.first(counts) / 2
     end
 
-    test "gives a light grey image for :bw", %{photo: photo} do
+    test "gives a lighter grey image in a few flat levels for :bw", %{photo: photo} do
       grey = Image.cartoonify!(photo, line_strength: 0, color_reduction: :bw)
 
       assert Image.bands(grey) == 1
-      assert Vix.Vips.Operation.avg!(grey) > 150
+
+      assert Vix.Vips.Operation.avg!(grey) >
+               Vix.Vips.Operation.avg!(Image.to_colorspace!(photo, :bw))
+
+      assert grey_level_count(grey) < grey_level_count(Image.to_colorspace!(photo, :bw)) / 4
     end
 
     test "keeps every page, and draws an image smaller than its filters" do
@@ -94,6 +98,15 @@ defmodule Image.CartoonifyTest do
     counts = List.flatten(counts)
 
     Enum.sum(Enum.take(counts, 20)) / Enum.sum(counts)
+  end
+
+  defp grey_level_count(image) do
+    {:ok, histogram} = Vix.Vips.Operation.hist_find(image)
+    {:ok, counts} = Vimage.to_list(histogram)
+
+    counts
+    |> List.flatten()
+    |> Enum.count(&(&1 > 0))
   end
 
   defp color_count(image) do

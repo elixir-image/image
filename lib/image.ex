@@ -393,23 +393,31 @@ defmodule Image do
   @seeking_suffixes [".tif", ".tiff", ".heic", ".heif"]
 
   # The settings of `cartoonify/2`, fitted to Cloudinary's e_cartoonify on
-  # a 400 pixel wide photo. Grey levels are of the smoothed image, and line
-  # strength and color reduction move each setting from its first value to
-  # its second.
+  # a 400 pixel wide photo, so that the same line strength and color
+  # reduction give a similar picture. A pair moves from its first value to
+  # its second as the line strength (`:dark_level`, `:bw_dark_level`,
+  # `:lift`, `:edge_contrast`, `:rounding`, `:softness`) or the color
+  # reduction (`:saturation`, `:levels`, `:gain`) goes from 0 to 100. Grey
+  # levels are those of the smoothed image.
   @cartoon %{
-    median_size: 5,
-    saturation: {1.3, 1.5},
-    levels: {24, 8},
-    brightness: {1.0, 1.15},
-    dark_level: {92, 122},
-    bw_dark_level: {20, 122},
-    bw_exponent: 2.4,
-    bw_contrast: 1.6,
-    edge_sigma: 3.0,
-    edge_contrast: {24, 12},
-    edge_radius: {0, 2},
-    softness: {0.8, 2.0}
+    median_size: 3,
+    saturation: {1.0, 1.4},
+    levels: {48, 10},
+    gain: {1.0, 1.6},
+    lift: {0.0, -10.0},
+    dark_level: {100.0, 98.0},
+    bw_dark_level: {-10.0, 72.0},
+    bw_levels: 6,
+    bw_gain: 2.0,
+    bw_white: 150.0,
+    edge_sigma: 8.0,
+    edge_contrast: {16.0, 3.0},
+    rounding: {-1.0, 2.0},
+    softness: {0.8, 0.0}
   }
+
+  # A blur narrower than this is skipped in `cartoonify/2`.
+  @minimum_cartoon_sigma 0.3
 
   @default_max_width "1000"
   @max_width_env_key "IMAGE_PREVIEW_MAX_WIDTH"
@@ -15844,7 +15852,8 @@ defmodule Image do
   The image is smoothed into flat regions while keeping their edges,
   its darkest areas become black, its colors are reduced and made
   brighter, and the outlines of its shapes are drawn in black. It
-  is modelled on Cloudinary's `e_cartoonify`.
+  is fitted to Cloudinary's `e_cartoonify`, so the same line strength
+  and color reduction give a similar picture.
 
   ### Arguments
 
@@ -15927,9 +15936,10 @@ defmodule Image do
   defp cartoon(image, line_strength, color_reduction) do
     with {:ok, smooth} <- cartoon_smooth(image),
          {:ok, grey} <- to_colorspace(smooth, :bw),
-         {:ok, base} <- cartoon_base(smooth, grey, color_reduction),
+         {:ok, base} <- cartoon_base(smooth, grey, line_strength, color_reduction),
          {:ok, lines} <- cartoon_lines(grey, line_strength, color_reduction),
-         {:ok, softened} <- Operation.gaussblur(lines, cartoon_step(:softness, line_strength)),
+         {:ok, lines} <- round_lines(lines, cartoon_step(:rounding, line_strength)),
+         {:ok, softened} <- soften(lines, cartoon_step(:softness, line_strength)),
          {:ok, keep} <- Operation.linear(softened, [-1 / 255], [1.0]),
          {:ok, drawn} <- Operation.multiply(base, keep) do
       Operation.cast(drawn, :VIPS_FORMAT_UCHAR)
@@ -15956,28 +15966,35 @@ defmodule Image do
     end
   end
 
-  defp cartoon_base(_smooth, grey, :bw) do
-    contrast = @cartoon.bw_contrast
+  # For :bw, the grey in a few flat levels, made lighter and more
+  # contrasting. Otherwise the colors made more saturated, posterized and
+  # brightened as the reduction rises, and darkened a little as the line
+  # strength rises.
+  defp cartoon_base(_smooth, grey, _line_strength, :bw) do
+    gain = @cartoon.bw_gain
 
-    with {:ok, light} <- Operation.gamma(grey, exponent: @cartoon.bw_exponent),
-         {:ok, light} <- Operation.linear(light, [contrast], [128 * (1 - contrast)]) do
+    with {:ok, flat} <- posterize(grey, @cartoon.bw_levels),
+         {:ok, light} <- Operation.linear(flat, [gain], [255 - gain * @cartoon.bw_white]) do
       Operation.cast(light, :VIPS_FORMAT_UCHAR)
     end
   end
 
-  defp cartoon_base(smooth, _grey, color_reduction) do
+  defp cartoon_base(smooth, _grey, line_strength, color_reduction) do
     reduction = color_reduction / 100
     levels = round(cartoon_step(:levels, reduction))
+    gain = cartoon_step(:gain, reduction)
+    lift = cartoon_step(:lift, line_strength)
 
     with {:ok, saturated} <- saturation(smooth, cartoon_step(:saturation, reduction)),
-         {:ok, posterized} <- posterize(saturated, levels) do
-      brightness(posterized, cartoon_step(:brightness, reduction))
+         {:ok, posterized} <- posterize(saturated, levels),
+         {:ok, bright} <- Operation.linear(posterized, [gain], [lift]) do
+      Operation.cast(bright, :VIPS_FORMAT_UCHAR)
     end
   end
 
   # A mask, 255 where the image is drawn black: the areas darker than a
-  # level that rises with the line strength, and the outlines, where the
-  # grey is darker than its neighbourhood.
+  # level, and the outlines, where the grey is darker than its
+  # neighbourhood by less as the line strength rises.
   defp cartoon_lines(grey, line_strength, color_reduction) do
     level =
       if color_reduction == :bw do
@@ -15998,24 +16015,32 @@ defmodule Image do
 
   defp cartoon_outlines(grey, dark, line_strength) do
     contrast = cartoon_step(:edge_contrast, line_strength)
-    fits = div(min(width(grey), height(grey)) - 1, 2)
-    radius = min(round(cartoon_step(:edge_radius, line_strength)), fits)
 
     with {:ok, neighbourhood} <- Operation.gaussblur(grey, @cartoon.edge_sigma),
          {:ok, darker} <- Operation.subtract(neighbourhood, grey),
          {:ok, edges} <-
-           Operation.relational_const(darker, :VIPS_OPERATION_RELATIONAL_MORE, [contrast]),
-         {:ok, edges} <- thicken(edges, radius) do
+           Operation.relational_const(darker, :VIPS_OPERATION_RELATIONAL_MORE, [contrast]) do
       Operation.boolean(edges, dark, :VIPS_OPERATION_BOOLEAN_OR)
     end
   end
 
-  defp thicken(edges, 0) do
-    {:ok, edges}
+  # Blurring the mask and cutting it again rounds the lines into blobs.
+  defp round_lines(lines, sigma) when sigma < @minimum_cartoon_sigma do
+    {:ok, lines}
   end
 
-  defp thicken(edges, radius) do
-    dilate(edges, radius)
+  defp round_lines(lines, sigma) do
+    with {:ok, blurred} <- Operation.gaussblur(lines, sigma) do
+      Operation.relational_const(blurred, :VIPS_OPERATION_RELATIONAL_MORE, [100.0])
+    end
+  end
+
+  defp soften(lines, sigma) when sigma < @minimum_cartoon_sigma do
+    {:ok, lines}
+  end
+
+  defp soften(lines, sigma) do
+    Operation.gaussblur(lines, sigma)
   end
 
   defp cartoon_step(setting, fraction) do
