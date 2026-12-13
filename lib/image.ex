@@ -15667,6 +15667,101 @@ defmodule Image do
   end
 
   @doc """
+  Turns an image black and white at a level of luminance.
+
+  The image is converted to greyscale, and each pixel becomes
+  white (`255`) where its grey value is at least `level` and black
+  (`0`) where it is less. The result is a single-band 8-bit `:bw`
+  image. An alpha band is kept, as 8 bits.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`, in any color space and
+    of any depth.
+
+  * `level` is the grey value, an integer in `0..255`, at and above
+    which a pixel is white. The default is `128`.
+
+  ### Returns
+
+  * `{:ok, black_and_white_image}`, or
+
+  * `{:error, reason}`.
+
+  ### Notes
+
+  * The gain map of an UltraHDR image is removed, as by
+    `to_colorspace/2`, since the result has no HDR rendition.
+
+  ### Example
+
+      iex> image = Image.new!(2, 1, color: [100, 150, 200])
+      iex> {:ok, bitonal} = Image.threshold(image, 128)
+      iex> Image.get_pixel!(bitonal, 0, 0)
+      [255]
+
+  """
+  @doc since: "1.1.0"
+  @doc subject: "Operation"
+
+  @spec threshold(image :: Vimage.t(), level :: 0..255) ::
+          {:ok, Vimage.t()} | {:error, error()}
+  def threshold(image, level \\ 128)
+
+  def threshold(%Vimage{} = image, level) when is_integer(level) and level in 0..255 do
+    with {:ok, grey} <- to_colorspace(image, :bw) do
+      grey
+      |> without_alpha_band(&at_least(&1, level))
+      |> Image.Error.put_operation(:threshold)
+    end
+  end
+
+  def threshold(%Vimage{} = _image, level) do
+    invalid_argument(:threshold, "level", level, "an integer in 0..255")
+  end
+
+  defp at_least(grey, level) do
+    Operation.relational_const(grey, :VIPS_OPERATION_RELATIONAL_MOREEQ, [level * 1.0])
+  end
+
+  @doc """
+  Turns an image black and white at a level of luminance, or
+  raises an exception.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `level` is the grey value, an integer in `0..255`, at and above
+    which a pixel is white, as for `threshold/2`. The default is
+    `128`.
+
+  ### Returns
+
+  * `black_and_white_image`, or
+
+  * raises an exception.
+
+  ### Example
+
+      iex> image = Image.new!(2, 1, color: [100, 150, 200])
+      iex> bitonal = Image.threshold!(image, 200)
+      iex> Image.get_pixel!(bitonal, 0, 0)
+      [0]
+
+  """
+  @doc since: "1.1.0"
+  @doc subject: "Operation"
+
+  @spec threshold!(image :: Vimage.t(), level :: 0..255) :: Vimage.t() | no_return()
+  def threshold!(%Vimage{} = image, level \\ 128) do
+    case threshold(image, level) do
+      {:ok, image} -> image
+      {:error, reason} -> raise Image.Error, reason
+    end
+  end
+
+  @doc """
   Multiplies an image's alpha band by `factor`.
 
   If the image has no alpha band, an opaque one is added first
