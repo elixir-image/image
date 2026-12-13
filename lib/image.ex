@@ -2070,7 +2070,10 @@ defmodule Image do
   * `:quality` which influences image compression and
     is a integer in the range `1..100`. The default for
     most image formats is `75`. For HEIF files the default
-    is `50`.For PNG files the `:quality` option is ignored.
+    is `50`. For PNG files the `:quality` option is the quality
+    of the palette quantisation when the image is written as a
+    palette (`lossy: true` or `minimize_file_size: true`), where a
+    lower quality keeps fewer colours; it is otherwise ignored.
 
   * `:lossy` is a boolean. On WebP and AVIF, `false`
     forces a lossless wire format (`lossless: true`); `true`

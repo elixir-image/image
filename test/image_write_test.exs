@@ -95,6 +95,24 @@ defmodule Image.WriteTest do
     test ":lossy rejected on JPEG", %{hk: image} do
       assert {:error, %Image.Error{}} = Image.write(image, :memory, suffix: ".jpg", lossy: true)
     end
+
+    test ":quality sets the palette quantisation of a lossy PNG and nothing else", %{hk: image} do
+      {:ok, small} = Image.thumbnail(image, 200)
+
+      palette_size = fn png ->
+        {position, _length} = :binary.match(png, "PLTE")
+        <<length::32>> = binary_part(png, position - 4, 4)
+        div(length, 3)
+      end
+
+      {:ok, low} = Image.write(small, :memory, suffix: ".png", lossy: true, quality: 10)
+      {:ok, high} = Image.write(small, :memory, suffix: ".png", lossy: true, quality: 100)
+      assert palette_size.(low) < palette_size.(high)
+
+      {:ok, full} = Image.write(small, :memory, suffix: ".png")
+      {:ok, full_with_quality} = Image.write(small, :memory, suffix: ".png", quality: 10)
+      assert full == full_with_quality
+    end
   end
 
   describe "minimize_file_size option" do

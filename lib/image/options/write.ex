@@ -194,15 +194,9 @@ defmodule Image.Options.Write do
     {:cont, options}
   end
 
-  # :quality for png files is ignored, there's no practical setting
-  # that adjust quality in the same way as other formats.
-  defp validate_option({:quality, quality}, options, _image, image_type)
-       when is_png(image_type) and is_integer(quality) and quality in 1..100 do
-    options = Keyword.delete(options, :quality)
-
-    {:cont, options}
-  end
-
+  # For a PNG, libvips reads `Q` only when it writes a palette (`:lossy`
+  # or `:minimize_file_size`), as the quality of the quantisation: a
+  # lower quality keeps fewer colours. A full-colour PNG ignores it.
   defp validate_option({:quality, quality}, options, _image, _image_type)
        when is_integer(quality) and quality in 1..100 do
     options =

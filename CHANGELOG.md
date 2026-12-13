@@ -42,6 +42,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * Image requires color 1.3, which converts a colour within one space without drift.
 
+* `Image.write/3` takes `:quality` for a PNG written as a palette (`lossy: true` or `minimize_file_size: true`), where a lower quality keeps fewer colours. It was ignored.
+
 ### Fixed
 
 * `Image.open/2` on a stream, and so `Image.from_req_stream/2`, take `:pages` and `:page` for a JPEG or PNG, as a path does. They refused to open it.
