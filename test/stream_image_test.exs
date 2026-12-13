@@ -115,6 +115,41 @@ if match?({:module, _module}, Code.ensure_compiled(Plug)) do
                end)
     end
 
+    test "a TIFF, whose saver seeks, streams by every route" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+      {:ok, expected} = Image.write(image, :memory, suffix: ".tif", compression: :lzw)
+
+      {:ok, stream} = Image.stream(image, suffix: ".TIF", compression: :lzw)
+      assert Enum.into(stream, <<>>) == expected
+
+      {:ok, stream} = Image.stream(image, suffix: ".tiff", compression: :lzw, buffer_size: 4096)
+      assert Enum.into(stream, <<>>) == expected
+
+      path = Path.join(Temp.mkdir!(), "kip.tif")
+      assert {:ok, _image} = Image.write(image, File.stream!(path), compression: :lzw)
+      assert File.read!(path) == expected
+
+      conn =
+        :get
+        |> conn("/")
+        |> Plug.Conn.send_chunked(200)
+
+      assert {:ok, conn} = Image.write(image, conn, suffix: ".tif", compression: :lzw)
+      assert conn.resp_body == expected
+    end
+
+    test "a HEIF the libvips build cannot encode is an error before streaming" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+
+      # HEVC is missing from the precompiled libvips; AV1 is there.
+      if match?({:error, _reason}, Image.write(image, :memory, suffix: ".heic")) do
+        assert {:error, %Image.Error{}} = Image.stream(image, suffix: ".heic")
+      end
+
+      {:ok, stream} = Image.stream(image, suffix: ".heic", compression: :av1)
+      assert {:ok, %Vix.Vips.Image{}} = Image.from_binary(Enum.into(stream, <<>>))
+    end
+
     test "Streaming without a :suffix raises" do
       assert_raise Image.Error, ~r"The option :suffix must be provided", fn ->
         image_path("Singapore-2016-09-5887.jpg")

@@ -387,6 +387,11 @@ defmodule Image do
   # Decimal 7
   @ctrl_g <<0x07>>
 
+  # libvips' TIFF and HEIF savers seek back to finish their headers, which
+  # a stream cannot do, so these are written to memory and streamed as one
+  # chunk.
+  @seeking_suffixes [".tif", ".tiff", ".heic", ".heif"]
+
   @default_max_width "1000"
   @max_width_env_key "IMAGE_PREVIEW_MAX_WIDTH"
 
@@ -1878,8 +1883,7 @@ defmodule Image do
     `File.stream!/3` or with `Stream.resource/3`, a
     `t:Plug.Conn.t/0` if `Plug` is configured or lastly,
     it can also be `:memory` in which case the image is
-    written to a binary. Currently,`:memory` supports only
-    TIFF, JPEG and PNG formats.
+    written to a binary.
 
   * `options` is a keyword list of options. The default is
     `[]`.
@@ -1943,6 +1947,10 @@ defmodule Image do
     `t:File.Stream.t/0` whose path has a file extension the
     suffix is inferred from the extension when the option is
     not given.
+
+  * A TIFF or HEIF is written to memory first and then to the
+    stream or `t:Plug.Conn.t/0` as one binary, since their
+    savers cannot write to a stream.
 
   #### JPEG images
 
@@ -2144,23 +2152,9 @@ defmodule Image do
       with {:ok, image} <- convert_for_format(image, options[:suffix]),
            {:ok, options} <- Options.Write.validate_options(image, options, :require_suffix) do
         {suffix, options} = Keyword.pop(options, :suffix)
-        options = suffix <> loader_options(options)
 
-        result =
-          image
-          |> Vimage.write_to_stream(options)
-          |> Enum.reduce_while(conn, fn chunk, conn ->
-            case Plug.Conn.chunk(conn, chunk) do
-              {:ok, conn} ->
-                {:cont, conn}
-
-              {:error, :closed} ->
-                {:halt, {:error, Image.Error.wrap(:closed, operation: :write)}}
-            end
-          end)
-
-        with %Plug.Conn{} <- result do
-          {:ok, result}
+        with {:ok, chunks} <- encoded_chunks(image, suffix, options) do
+          send_chunks(chunks, conn)
         end
       end
     end
@@ -2188,6 +2182,25 @@ defmodule Image do
       case VipsImage.write_to_buffer(image, options) do
         {:ok, binary} -> {:ok, binary}
         {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :write)}
+      end
+    end
+  end
+
+  if match?({:module, _module}, Code.ensure_compiled(Plug)) do
+    defp send_chunks(chunks, conn) do
+      result =
+        Enum.reduce_while(chunks, conn, fn chunk, conn ->
+          case Plug.Conn.chunk(conn, chunk) do
+            {:ok, conn} ->
+              {:cont, conn}
+
+            {:error, :closed} ->
+              {:halt, {:error, Image.Error.wrap(:closed, operation: :write)}}
+          end
+        end)
+
+      with %Plug.Conn{} <- result do
+        {:ok, result}
       end
     end
   end
@@ -2296,12 +2309,12 @@ defmodule Image do
 
   defp write_stream(image, stream, options) do
     {suffix, options} = Keyword.pop(options, :suffix)
-    options = suffix <> loader_options(options)
 
-    image
-    |> Vimage.write_to_stream(options)
-    |> Stream.into(stream)
-    |> Stream.run()
+    with {:ok, chunks} <- encoded_chunks(image, suffix, options) do
+      chunks
+      |> Stream.into(stream)
+      |> Stream.run()
+    end
   rescue
     e in Vix.Vips.Image.Error ->
       {:error, Image.Error.wrap(e.message, operation: :write)}
@@ -3094,7 +3107,9 @@ defmodule Image do
     `stream/2` for a version that returns these as
     `{:error, reason}`. The image is encoded as the stream
     is consumed, so an error from libvips while encoding is
-    raised during enumeration.
+    raised during enumeration. A TIFF or HEIF is encoded
+    first and streamed as one binary, since their savers
+    cannot write to a stream, so an error is raised here.
 
   > #### S3 and Buffer Size {: .info}
   > You may get an error from S3 if you do not specify a buffer size.
@@ -3135,7 +3150,10 @@ defmodule Image do
 
   This is `stream!/2` for a caller that handles errors as values.
   The image is encoded as the stream is consumed, so an error from
-  libvips while encoding is still raised during enumeration.
+  libvips while encoding is still raised during enumeration. A TIFF
+  or HEIF is encoded first and streamed as one binary, since their
+  savers cannot write to a stream, so an error from encoding it is
+  returned.
 
   ### Arguments
 
@@ -3162,7 +3180,9 @@ defmodule Image do
     `:suffix`, `{:error, %Image.Error{reason: :unknown_image_type}}`
     for a suffix libvips cannot write, or
     `{:error, %Image.Error{reason: :invalid_option}}` for any
-    other bad option.
+    other bad option, or
+
+  * `{:error, %Image.Error{}}` if a TIFF or HEIF cannot be encoded.
 
   ### Examples
 
@@ -3190,18 +3210,37 @@ defmodule Image do
       {:ok, options} ->
         {suffix, options} = Keyword.pop(options, :suffix)
         {buffer_size, options} = Keyword.pop(options, :buffer_size, :unbuffered)
-        options = suffix <> loader_options(options)
 
-        stream = Vimage.write_to_stream(image, options)
-
-        if buffer_size == :unbuffered || buffer_size == 0 do
-          {:ok, stream}
-        else
-          {:ok, buffer!(stream, buffer_size)}
+        with {:ok, stream} <- encoded_chunks(image, suffix, options) do
+          {:ok, buffered(stream, buffer_size)}
         end
 
       {:error, _reason} = error ->
         Image.Error.put_operation(error, :stream)
+    end
+  end
+
+  defp buffered(stream, buffer_size) when buffer_size in [:unbuffered, 0] do
+    stream
+  end
+
+  defp buffered(stream, buffer_size) do
+    buffer!(stream, buffer_size)
+  end
+
+  # The encoded image as an enumerable of binaries. A format whose saver
+  # seeks is encoded now, so an error from libvips is returned here rather
+  # than raised while the stream is read.
+  defp encoded_chunks(image, suffix, options) do
+    format = suffix <> loader_options(options)
+
+    if String.downcase(suffix) in @seeking_suffixes do
+      case VipsImage.write_to_buffer(image, format) do
+        {:ok, binary} -> {:ok, [binary]}
+        {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :write)}
+      end
+    else
+      {:ok, Vimage.write_to_stream(image, format)}
     end
   end
 
