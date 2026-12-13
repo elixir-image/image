@@ -30,6 +30,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 ### Fixed
 
+* `Image.Privacy.scan/1` reports the thumbnails in the Photoshop resources, IPTC and XMP as well as the EXIF one, and `Image.Privacy.remove/2` removes them. It found only the EXIF thumbnail.
+
 * A color given as an option to a 16-bit CMYK image is written as 16-bit inks, and four 16-bit inks are taken as they are; 8-bit inks gave almost no ink. A color drawn in `Image.mutate/2` is encoded for the color space and depth of the image, where a 16-bit or Lab image got 8-bit sRGB values.
 
 * `Image.to_colorspace/3` converts to and from CMYK accurately, so a color drawn on a CMYK result matches its pixels. They were up to 30 of 255 levels off; the conversion now takes about four to six times as long.

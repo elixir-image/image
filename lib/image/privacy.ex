@@ -10,8 +10,9 @@ defmodule Image.Privacy do
   a platform added to follow the image: Facebook's `FBMD` identifier,
   camera serial numbers, GPS coordinates, the document identifiers
   editing software writes, AI labels and generator prompts. It also
-  reports an EXIF thumbnail, a second copy of the picture that can
-  show it before it was cropped or edited.
+  reports the thumbnails in EXIF, in the Photoshop resources and IPTC,
+  and in XMP: small copies of the picture that can show it before it
+  was cropped or edited.
 
   `remove/2` removes the data that chosen findings describe and keeps
   the rest. `Image.remove_metadata/2`, or `strip_metadata: true` in
@@ -43,6 +44,7 @@ defmodule Image.Privacy do
 
   """
 
+  alias Image.EmbeddedPreview
   alias Image.Exif.Gps
   alias Image.{Iptc, Xmp}
   alias Image.Privacy.{Finding, Jpeg, Png}
@@ -189,8 +191,10 @@ defmodule Image.Privacy do
   def scan(%Vimage{} = image) do
     findings =
       iptc_findings(image) ++
+        iptc_preview_findings(image) ++
         exif_findings(image) ++
-        thumbnail_findings(image) ++ xmp_findings(image) ++ png_text_findings(image)
+        thumbnail_findings(image) ++
+        xmp_findings(image) ++ xmp_preview_findings(image) ++ png_text_findings(image)
 
     {:ok, findings}
   end
@@ -250,6 +254,10 @@ defmodule Image.Privacy do
 
   * An `:unreadable` finding removes the whole block it refers to.
 
+  * A `:thumbnail` finding from IPTC removes every thumbnail and
+    preview the IPTC and Photoshop resources hold, and one from XMP
+    every thumbnail in the XMP. The rest of the block is kept.
+
   * IPTC findings are removed by rewriting the IPTC block without them.
     Its other datasets and Photoshop resources are kept, and the block
     is removed when no content is left.
@@ -291,6 +299,7 @@ defmodule Image.Privacy do
   def remove(%Vimage{} = image, findings) when is_list(findings) do
     with {:ok, fields} <- removal_fields(image, findings),
          {:ok, image} <- remove_fields(image, fields),
+         {:ok, image} <- remove_previews(image, preview_fields(findings)),
          {:ok, image} <- remove_iptc_datasets(image, block_fields(findings, :iptc)) do
       remove_xmp_properties(image, block_fields(findings, :xmp))
     end
@@ -326,10 +335,34 @@ defmodule Image.Privacy do
   end
 
   # IPTC and XMP are each one blob, so their fields are removed by
-  # rewriting the blob.
+  # rewriting the blob. Their thumbnails are removed with the previews.
   defp block_fields(findings, source) do
-    for %Finding{source: ^source, field: field, kind: kind} <- findings, kind != :unreadable do
+    for %Finding{source: ^source, field: field, kind: kind} <- findings,
+        kind != :unreadable and field != :thumbnail do
       field
+    end
+  end
+
+  # A TIFF has the Photoshop resources, and so the thumbnail of Photoshop,
+  # in a field of its own.
+  defp preview_fields(findings) do
+    findings
+    |> Enum.flat_map(fn
+      %Finding{source: :iptc, field: :thumbnail} -> ["iptc-data", "photoshop-data"]
+      %Finding{source: :xmp, field: :thumbnail} -> ["xmp-data"]
+      _other -> []
+    end)
+    |> Enum.uniq()
+  end
+
+  defp remove_previews(image, []) do
+    {:ok, image}
+  end
+
+  defp remove_previews(image, fields) do
+    case EmbeddedPreview.drop_from(image, fields) do
+      {:ok, image} -> {:ok, image}
+      {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :remove)}
     end
   end
 
@@ -598,6 +631,29 @@ defmodule Image.Privacy do
 
   # Only data with a JPEG signature is opened, so the bytes can never be
   # taken for a path.
+  # Photoshop and IPTC keep their own thumbnails, in the IPTC of a JPEG and
+  # in a field of its own in a TIFF.
+  defp iptc_preview_findings(image) do
+    for field <- ["iptc-data", "photoshop-data"],
+        {:ok, data} <- [VipsImage.header_value(image, field)],
+        is_binary(data),
+        preview <- Iptc.previews(data) do
+      finding(:iptc, :thumbnail, thumbnail_value(preview), :hidden_data)
+    end
+  end
+
+  defp xmp_preview_findings(image) do
+    case VipsImage.header_value(image, "xmp-data") do
+      {:ok, xmp} when is_binary(xmp) ->
+        for thumbnail <- EmbeddedPreview.xmp_thumbnails(xmp) do
+          finding(:xmp, :thumbnail, thumbnail_value(thumbnail), :hidden_data)
+        end
+
+      _no_xmp ->
+        []
+    end
+  end
+
   defp thumbnail_value(<<0xFF, 0xD8, 0xFF, _rest::binary>> = data) do
     case Image.open(data) do
       {:ok, thumbnail} ->

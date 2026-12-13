@@ -30,10 +30,7 @@ defmodule Image.EmbeddedPreview do
   @spec drop(result :: {:ok, Vimage.t()} | {:error, term()}) ::
           {:ok, Vimage.t()} | {:error, term()}
   def drop({:ok, %Vimage{} = image}) do
-    case emptied(&VipsImage.header_value(image, &1)) do
-      [] -> {:ok, image}
-      [_ | _] = fields -> VipsImage.put_fields(image, fields)
-    end
+    drop_from(image, @fields)
   end
 
   def drop(result) do
@@ -41,10 +38,38 @@ defmodule Image.EmbeddedPreview do
   end
 
   @doc false
+  # Drops the previews held in the named fields only, as `Image.Privacy.remove/2`
+  # does for a finding.
+  @spec drop_from(Vimage.t(), [String.t()]) :: {:ok, Vimage.t()} | {:error, term()}
+  def drop_from(%Vimage{} = image, names) do
+    case emptied(&VipsImage.header_value(image, &1), names) do
+      [] -> {:ok, image}
+      [_ | _] = fields -> VipsImage.put_fields(image, fields)
+    end
+  end
+
+  @doc false
+  # The data of each thumbnail in an XMP packet, decoded from base64. A
+  # thumbnail that is not valid base64 is given as it is written.
+  @spec xmp_thumbnails(binary()) :: [binary()]
+  def xmp_thumbnails(xmp) do
+    case xmp_properties(xmp) do
+      {:ok, properties} ->
+        for %{name: @xmp_thumbnails, span: {start, length}} <- properties,
+            encoded <- encoded_images(binary_part(xmp, start, length)) do
+          decode_image(encoded)
+        end
+
+      _unreadable ->
+        []
+    end
+  end
+
+  @doc false
   # Drops the previews of a mutable image in place.
   @spec remove(MutableImage.t()) :: :ok | {:error, Image.error()}
   def remove(%MutableImage{} = image) do
-    fields = emptied(&mutable_value(image, &1))
+    fields = emptied(&mutable_value(image, &1), @fields)
 
     Enum.reduce_while(fields, :ok, fn {name, type, value}, :ok ->
       case VipsMutableImage.set(image, name, type, value) do
@@ -62,8 +87,8 @@ defmodule Image.EmbeddedPreview do
   end
 
   # The fields that hold a preview, each with its value without one.
-  defp emptied(get) do
-    Enum.flat_map(@fields, fn name ->
+  defp emptied(get, names) do
+    Enum.flat_map(names, fn name ->
       case get.(name) do
         {:ok, value} when is_binary(value) -> changed(name, value, without_preview(name, value))
         _no_value -> []
@@ -104,6 +129,25 @@ defmodule Image.EmbeddedPreview do
 
       _unreadable ->
         <<>>
+    end
+  end
+
+  # An image is the text of an `image` element, or an `image` attribute,
+  # of the XMP Basic image type.
+  defp encoded_images(thumbnails) do
+    ~r/<[^\/!?\s>]+:image>([^<]*)|\s[^\s=<>]+:image\s*=\s*"([^"]*)"/
+    |> Regex.scan(thumbnails, capture: :all_but_first)
+    |> List.flatten()
+    |> Enum.reject(&(&1 == ""))
+  end
+
+  # XMP writers break the base64 into lines, often written as "&#xA;".
+  defp decode_image(encoded) do
+    stripped = String.replace(encoded, ~r/&#x?[0-9a-fA-F]+;|\s/, "")
+
+    case Base.decode64(stripped, padding: false) do
+      {:ok, data} -> data
+      :error -> encoded
     end
   end
 

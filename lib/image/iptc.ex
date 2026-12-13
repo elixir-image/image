@@ -233,6 +233,65 @@ defmodule Image.Iptc do
     end
   end
 
+  @doc false
+  # The data of each small copy of the picture an IPTC blob holds, as
+  # `remove_previews/1` removes them. A Photoshop thumbnail is given
+  # without the header before its JPEG. Data that cannot be read gives
+  # none: the scan reports that IPTC as unreadable instead.
+  @spec previews(binary()) :: [binary()]
+  def previews(<<@photoshop_header, resources::binary>>) do
+    preview_resources(resources)
+  end
+
+  def previews(<<signature::binary-size(4), _rest::binary>> = resources)
+      when signature in @resource_signatures do
+    preview_resources(resources)
+  end
+
+  def previews(iim) when is_binary(iim) do
+    case datasets(iim, []) do
+      {:ok, datasets} -> preview_data(datasets)
+      {:error, _reason} -> []
+    end
+  end
+
+  defp preview_resources(resources) do
+    case resource_datasets(resources) do
+      {:ok, blocks, datasets} ->
+        thumbnails =
+          for {_signature, id, _name, data} <- blocks, id in @thumbnail_resources do
+            thumbnail_data(data)
+          end
+
+        thumbnails ++ preview_data(datasets)
+
+      {:error, _reason} ->
+        []
+    end
+  end
+
+  defp resource_datasets(resources) do
+    with {:ok, blocks} <- resource_blocks(resources, []),
+         {:ok, datasets} <- datasets(iptc_data(blocks), []) do
+      {:ok, blocks, datasets}
+    end
+  end
+
+  # A Photoshop thumbnail starts with 28 bytes that describe it.
+  defp thumbnail_data(<<_header::binary-size(28), data::binary>>) do
+    data
+  end
+
+  defp thumbnail_data(data) do
+    data
+  end
+
+  defp preview_data(datasets) do
+    for {2, 202, data} <- datasets do
+      data
+    end
+  end
+
   defp remove_preview_datasets(iim, datasets) do
     if preview?(datasets) do
       encode_iim(drop_datasets(datasets, @preview_datasets)) || <<>>

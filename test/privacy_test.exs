@@ -180,6 +180,80 @@ defmodule Image.PrivacyTest do
     end
   end
 
+  describe "Photoshop, IPTC and XMP thumbnails" do
+    test "the thumbnail of Photoshop is reported, and removed without the rest of the IPTC" do
+      image = Image.open!(image_path("Singapore-2016-09-5887.jpg"))
+      {:ok, iptc} = Image.iptc(image)
+
+      assert {:ok, findings} = Image.Privacy.scan(image)
+      assert %Finding{kind: :hidden_data, value: value} = find(findings, :iptc, :thumbnail)
+      assert value == %{format: :jpeg, bytes: 16_709, width: 256, height: 151}
+
+      {:ok, removed} = Image.Privacy.remove(image, [find(findings, :iptc, :thumbnail)])
+      {:ok, saved} = Image.write(removed, :memory, suffix: ".jpg")
+      {:ok, after_save} = Image.Privacy.scan(saved)
+
+      assert is_nil(find(after_save, :iptc, :thumbnail))
+      assert find(after_save, :exif, :thumbnail)
+      assert Image.iptc(Image.open!(saved)) == {:ok, iptc}
+    end
+
+    test "the thumbnail of Photoshop in a TIFF and the preview of IPTC are reported and removed" do
+      jpeg = small_jpeg(strip_metadata: true)
+      resource = "8BIM" <> <<0x040C::16, 0, 0, byte_size(jpeg) + 28::32, 0::224>> <> jpeg
+      iim = <<0x1C, 2, 120, 7::16, "Caption", 0x1C, 2, 202, byte_size(jpeg)::16>> <> jpeg
+
+      for {field, data} <- [{"photoshop-data", pad(resource)}, {"iptc-data", iim}] do
+        image = with_blob(field, data)
+
+        assert {:ok, [%Finding{source: :iptc, value: value} = finding]} = Image.Privacy.scan(image)
+        assert value == %{format: :jpeg, bytes: byte_size(jpeg), width: 16, height: 16}
+
+        {:ok, removed} = Image.Privacy.remove(image, [finding])
+        assert Image.Privacy.scan(removed) == {:ok, []}
+      end
+    end
+
+    test "an XMP thumbnail is reported, and removed without the rest of the XMP" do
+      jpeg = small_jpeg(strip_metadata: true)
+      lines = jpeg |> Base.encode64() |> String.split(~r/.{40}/, include_captures: true, trim: true)
+
+      thumbnails =
+        ~s(<xmp:Thumbnails><rdf:Alt><rdf:li rdf:parseType="Resource">) <>
+          ~s(<xmpGImg:image>#{Enum.join(lines, "&#xA;")}</xmpGImg:image>) <>
+          ~s(</rdf:li></rdf:Alt></xmp:Thumbnails>)
+
+      image = with_blob("xmp-data", xmp(thumbnails <> "<xmp:CreatorTool>Image</xmp:CreatorTool>"))
+
+      assert {:ok, [%Finding{source: :xmp, field: :thumbnail, value: value} = finding]} =
+               Image.Privacy.scan(image)
+
+      assert value == %{format: :jpeg, bytes: byte_size(jpeg), width: 16, height: 16}
+
+      {:ok, removed} = Image.Privacy.remove(image, [finding])
+      {:ok, xmp} = Vix.Vips.Image.header_value(removed, "xmp-data")
+      assert xmp == xmp("<xmp:CreatorTool>Image</xmp:CreatorTool>")
+    end
+
+    test "a thumbnail that is not a JPEG is reported without its dimensions" do
+      image =
+        with_blob(
+          "xmp-data",
+          xmp(~s(<xmp:Thumbnails><g:image>not base64!</g:image></xmp:Thumbnails>))
+        )
+
+      assert {:ok, [%Finding{value: value}]} = Image.Privacy.scan(image)
+      assert value == %{format: :unknown, bytes: 11, width: nil, height: nil}
+
+      attribute =
+        ~s(<xmp:Thumbnails><rdf:Alt><rdf:li xmpGImg:image="QUJD"/></rdf:Alt></xmp:Thumbnails>)
+
+      image = with_blob("xmp-data", xmp(attribute))
+
+      assert {:ok, [%Finding{value: %{format: :unknown, bytes: 3}}]} = Image.Privacy.scan(image)
+    end
+  end
+
   describe "XMP" do
     test "reports document identifiers" do
       image = Image.open!(image_path("puppy.webp"))
@@ -326,6 +400,21 @@ defmodule Image.PrivacyTest do
       </rdf:Description>
     </rdf:RDF>
     """
+  end
+
+  defp pad(data) when rem(byte_size(data), 2) == 1 do
+    data <> <<0>>
+  end
+
+  defp pad(data) do
+    data
+  end
+
+  defp xmp(properties) do
+    ~s(<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF #{@rdf}><rdf:Description ) <>
+      ~s(xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:g="http://ns.adobe.com/xap/1.0/g/img/" ) <>
+      ~s(xmlns:xmpGImg="http://ns.adobe.com/xap/1.0/g/img/">) <>
+      properties <> "</rdf:Description></rdf:RDF></x:xmpmeta>"
   end
 
   defp find(findings, field) do

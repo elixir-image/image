@@ -41,8 +41,8 @@ defmodule Image.Privacy.Finding do
       label.
 
     * `:hidden_data` — data a viewer does not show, such as bytes after
-      the end of a JPEG or PNG, or an EXIF thumbnail, which can show the
-      picture before it was cropped or edited. The value is a map with
+      the end of a JPEG or PNG, or a thumbnail in the EXIF, IPTC or XMP,
+      which can show the picture before it was cropped or edited. The value is a map with
       the `:format` of the data (`:jpeg`, `:png`, `:zip`, `:mp4`,
       `:samsung` or `:unknown`) and its size in `:bytes`. A thumbnail's
       map also has its `:width` and `:height`.

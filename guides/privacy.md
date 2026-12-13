@@ -38,14 +38,14 @@ Each finding has one of these kinds:
 | `:embedded_text` | EXIF user comment, Windows comment, JPEG comments, PNG text chunks |
 | `:ai_label` | an IPTC digital source type that marks the image as made with generative AI |
 | `:provenance` | any other IPTC digital source type |
-| `:hidden_data` | the EXIF thumbnail, and data after the end of a JPEG or PNG |
+| `:hidden_data` | thumbnails in the EXIF, IPTC and XMP, and data after the end of a JPEG or PNG |
 | `:unreadable` | a metadata block that is present but cannot be read |
 
 The scan reads IPTC, EXIF, XMP and PNG text from any format libvips opens, including HEIC, WebP and TIFF. AI image generators commonly record their prompt in a PNG text chunk, which is reported as `:embedded_text` under the chunk's keyword.
 
 Photo managers such as Lightroom, Picasa and Windows Photo Gallery write the names of the people whose faces they recognise into the XMP, and the IPTC fields can list the people shown and the creator's email, phone and address. These are reported as `:person`.
 
-An EXIF thumbnail is a second, small copy of the picture that not every editor updates, so it can show the image as it was before it was cropped or retouched. The finding gives its size so you can compare it with the image.
+A thumbnail is a second, small copy of the picture that not every editor updates, so it can show the image as it was before it was cropped or retouched. A photo can hold several: in the EXIF, in the Photoshop resources that Photoshop and Lightroom write with the IPTC, and in the XMP. Each is reported as `:thumbnail` under its source, with its size so you can compare it with the image.
 
 ## Hiding part of a photo
 
