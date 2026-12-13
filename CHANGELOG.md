@@ -42,6 +42,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.open/2` on a stream, and so `Image.from_req_stream/2`, take `:pages` and `:page` for a JPEG or PNG, as a path does. They refused to open it.
 
+* `Image.from_binary/2` takes `:access`, as `Image.open/2` documents, so `access: :sequential` decodes an image as it is read. It was dropped.
+
 * `Image.posterize/2` spreads its levels from the lowest value a band holds to the highest, so 2 levels give 0 and 255 rather than 0 and 128. 16-bit and float images keep their range rather than being clipped to 8 bits.
 
 * `Image.stream/2`, and `Image.write/3` to a stream or `Plug.Conn`, write TIFF and HEIF, whose savers seek, through memory as one chunk. They raised "Failed to write to target" when the stream was read.

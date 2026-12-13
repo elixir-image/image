@@ -142,6 +142,21 @@ defmodule Image.OpenTest do
       assert {:ok, %Vimage{}} = Image.from_binary(binary)
     end
 
+    test "a binary or a stream opened with access: :sequential is decoded as it is read" do
+      binary = File.read!(image_path("Hong-Kong-2015-07-1998.jpg"))
+      cut = binary_part(binary, 0, div(byte_size(binary) * 95, 100))
+
+      for open <- [&Image.from_binary(cut, &1), &Image.open([cut], &1)] do
+        # The first pixel decodes before the cut is reached, which only
+        # happens when the image is read in order.
+        {:ok, sequential} = open.(access: :sequential, fail_on: :error)
+        assert {:ok, _pixel} = Vix.Vips.Operation.getpoint(sequential, 0, 0)
+
+        {:ok, random} = open.(fail_on: :error)
+        assert {:error, _reason} = Vix.Vips.Operation.getpoint(random, 0, 0)
+      end
+    end
+
     test "from_binary/2 returns an error for garbage data" do
       assert {:error, %Image.Error{}} = Image.from_binary(<<1, 2, 3, 4>>)
     end

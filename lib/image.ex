@@ -1695,8 +1695,6 @@ defmodule Image do
 
   def from_binary(binary, options) when is_binary(binary) do
     with {:ok, options} <- Options.Open.validate_options(options) do
-      options = Keyword.delete(options, :access)
-
       case VipsImage.new_from_buffer(binary, options) do
         {:ok, image} -> {:ok, image}
         {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :from_binary)}
