@@ -12880,6 +12880,13 @@ defmodule Image do
     written as an SDR image. See the
     [HDR and gain maps](hdr_and_gain_maps.md) guide.
 
+  * From a CMYK image with the `:perceptual` or `:saturation`
+    intent, the darkest colors (about 86% black ink or more) can
+    differ from a one-step littleCMS conversion by up to about 17
+    of 255 levels, a little more than `Vix.Vips.Operation.icc_transform/3`
+    gives for some profiles. Every other color comes closer to
+    littleCMS than `icc_transform/3` would.
+
   ### Returns
 
   * `{:ok, image_in_target_profile}`, or
