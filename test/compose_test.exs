@@ -201,7 +201,7 @@ defmodule Image.ComposeTest do
       composed = Image.compose!(bright, clear, linear: true)
 
       assert Image.colorspace(composed) == :scrgb
-      assert [0.0, 0.0, 4.0, 1.0] = pixel(composed)
+      assert pixel(composed) == [0.0, 0.0, 4.0, 1.0]
     end
 
     test "leaves the pixels under a transparent overlay as they are" do
