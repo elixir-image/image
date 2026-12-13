@@ -4953,7 +4953,9 @@ defmodule Image do
     is computed on a reduced image.
 
   * `:amount` is how much of the difference from the average is
-    added back, a number in `0..1000`. The default is `1.0`.
+    added back, a number in `-1000..1000`. A negative amount
+    takes the difference away, which blurs: `-1` gives the
+    average itself. The default is `1.0`.
 
   * `:threshold` is the smallest difference that is sharpened,
     a number in `0..1`. `1` is `65535` in a 16-bit image, `1.0`
@@ -5124,7 +5126,9 @@ defmodule Image do
     is computed on a reduced image.
 
   * `:amount` is how much of the difference from the average is
-    added back, a number in `0..1000`. The default is `1.0`.
+    added back, a number in `-1000..1000`. A negative amount
+    takes the difference away, which blurs: `-1` gives the
+    average itself. The default is `1.0`.
 
   * `:threshold` is the smallest difference that is sharpened,
     a number in `0..1`. `1` is `65535` in a 16-bit image, `1.0`

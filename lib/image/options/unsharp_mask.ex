@@ -78,7 +78,7 @@ defmodule Image.Options.UnsharpMask do
   end
 
   defp validate_option({:amount, amount}, options)
-       when is_number(amount) and amount >= 0 and amount <= @max_amount do
+       when is_number(amount) and amount >= -@max_amount and amount <= @max_amount do
     {:cont, options}
   end
 

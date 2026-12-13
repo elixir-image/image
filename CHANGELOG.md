@@ -10,7 +10,7 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.from_req_stream/2` and `from_req_stream_with_response/2` take the options of `Image.open/2`. `fail_on: :truncated` refuses a JPEG, PNG or GIF that is cut short at its source.
 
-* `Image.unsharp_mask/2` sharpens by the difference from a gaussian or box average, with `:sigma`, `:radius`, `:amount` and `:threshold`. `alpha: :keep` leaves an alpha band as it is.
+* `Image.unsharp_mask/2` sharpens by the difference from a gaussian or box average, with `:sigma`, `:radius`, `:amount` and `:threshold`; a negative `:amount` blurs. `alpha: :keep` leaves an alpha band as it is.
 
 * `Image.blur/2` and `Image.feather/2` take `precision: :float`, for a mask that is not rounded to whole numbers, which is coarse at a small `:sigma`. With a `:min_amplitude` up to `0.05` a strong blur is computed on a reduced image.
 

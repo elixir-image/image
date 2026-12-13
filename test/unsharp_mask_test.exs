@@ -91,6 +91,18 @@ defmodule Image.UnsharpMaskTest do
       end
     end
 
+    test "a negative amount takes the difference away, and clips" do
+      for sigma <- [0.5, 1.7], amount <- [-0.5, -1, -3] do
+        blurred = Image.unsharp_mask!(dot(140), sigma: sigma, amount: amount)
+        average = 100 + 40 * centre_weight(sigma, ceil(4 * sigma))
+
+        assert_in_delta pixel(blurred, 10, 10), 140 + amount * (140 - average), 0.51
+      end
+
+      assert pixel(Image.unsharp_mask!(dot(250), amount: -50), 10, 10) == 0
+      assert pixel(Image.unsharp_mask!(dot(5), amount: -50), 10, 10) == 255
+    end
+
     test "an amount of 0 changes nothing" do
       image = Image.open!(image_path("Kip_small.jpg"), access: :random)
       assert Image.to_list(Image.unsharp_mask!(image, amount: 0)) == Image.to_list(image)
@@ -265,7 +277,7 @@ defmodule Image.UnsharpMaskTest do
         radius: 1.5,
         radius: 1_000_000,
         radius: nil,
-        amount: -1,
+        amount: -1.0e300,
         amount: 1.0e300,
         amount: :lots,
         threshold: -0.1,
