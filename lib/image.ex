@@ -1094,6 +1094,18 @@ defmodule Image do
     with the intent to resize it to smaller dimensions. The
     default value is `1` meaning no shrink-on-load.
 
+    `:shrink` may also be a function of one argument. It is
+    called with the image as opened from its header, before
+    any pixel is decoded, so it can read the original size,
+    and returns the factor by which the caller will reduce
+    the image. The image is then opened again as libvips
+    `thumbnail` would open it: a JPEG (UltraHDR too, with
+    its gain map) is shrunk by 2, 4 or 8, leaving at least
+    a factor of 2 for the caller's own resize, and a WebP is
+    decoded at the reduced size. Other formats are opened
+    whole. A stream is read into memory first. This
+    function form applies to every format.
+
   #### WEBP options
 
   * `:scale` will scale the image on load. The value is
@@ -1171,13 +1183,98 @@ defmodule Image do
     {gain_map, options} = Keyword.pop(options, :gain_map, :keep)
 
     with {:ok, gain_map} <- validate_gain_map_option(gain_map),
-         {:ok, image} <- open_source(path_or_stream_or_binary, options) do
+         {:ok, image} <- open_shrunk(path_or_stream_or_binary, options, &open_source/2) do
       open_gain_map(image, gain_map)
     end
   end
 
   def open(path_or_stream_or_binary, options) do
     open_source(path_or_stream_or_binary, options)
+  end
+
+  # A `:shrink` function chooses the shrink from the image's header. The
+  # image is opened once to read the header, which decodes no pixels, and
+  # again with the loader option its format takes. A stream is read into
+  # memory first, so that it can be opened twice.
+  defp open_shrunk(source, options, open_fun) do
+    shrink = Keyword.get(options, :shrink)
+
+    if is_function(shrink, 1) do
+      options = Keyword.delete(options, :shrink)
+
+      with {:ok, source} <- replayable(source),
+           {:ok, header} <- open_fun.(source, options),
+           {:ok, loader_options} <- shrink_on_load(header, shrink.(header)) do
+        reopen(source, header, options, loader_options, open_fun)
+      end
+    else
+      open_fun.(source, options)
+    end
+  end
+
+  defp replayable(source) when is_binary(source) do
+    {:ok, source}
+  end
+
+  defp replayable(%File.Stream{line_or_bytes: bytes} = source) when not is_integer(bytes) do
+    {:ok, source}
+  end
+
+  defp replayable(source) do
+    if stream?(source) do
+      stream_to_binary(source)
+    else
+      {:ok, source}
+    end
+  end
+
+  defp reopen(_source, header, _options, [], _open_fun) do
+    {:ok, header}
+  end
+
+  defp reopen(source, _header, options, loader_options, open_fun) do
+    open_fun.(source, Keyword.merge(options, loader_options))
+  end
+
+  # The loader options for an image that will be reduced by `factor`, as
+  # libvips `thumbnail` chooses them. A JPEG (UltraHDR too, whose gain map
+  # shrinks with it) is shrunk by 2, 4 or 8, leaving at least a factor of
+  # two for the final reduce, since a shrink on load is a block average. A
+  # WebP is decoded at the reduced size itself. Other formats are opened
+  # whole.
+  defp shrink_on_load(header, factor) when is_number(factor) and factor > 0 do
+    case VipsImage.header_value(header, "vips-loader") do
+      {:ok, "jpegload" <> _rest} -> {:ok, jpeg_shrink(factor)}
+      {:ok, "uhdrload" <> _rest} -> {:ok, jpeg_shrink(factor)}
+      {:ok, "webpload" <> _rest} when factor > 1 -> {:ok, [scale: 1 / factor]}
+      _other -> {:ok, []}
+    end
+  end
+
+  defp shrink_on_load(_header, factor) do
+    {:error,
+     %Image.Error{
+       reason: :invalid_option,
+       operation: :open,
+       value: {:shrink, factor},
+       message: "A :shrink function must return a positive number. It returned #{inspect(factor)}"
+     }}
+  end
+
+  defp jpeg_shrink(factor) when factor >= 16 do
+    [shrink: 8]
+  end
+
+  defp jpeg_shrink(factor) when factor >= 8 do
+    [shrink: 4]
+  end
+
+  defp jpeg_shrink(factor) when factor >= 4 do
+    [shrink: 2]
+  end
+
+  defp jpeg_shrink(_factor) do
+    []
   end
 
   defp validate_gain_map_option(gain_map) when gain_map in [:keep, :drop, :apply] do
@@ -1432,6 +1529,18 @@ defmodule Image do
     reduced memory usage if the image is being loaded
     with the intent to resize it to smaller dimensions. The
     default value is `1` meaning no shrink-on-load.
+
+    `:shrink` may also be a function of one argument. It is
+    called with the image as opened from its header, before
+    any pixel is decoded, so it can read the original size,
+    and returns the factor by which the caller will reduce
+    the image. The image is then opened again as libvips
+    `thumbnail` would open it: a JPEG (UltraHDR too, with
+    its gain map) is shrunk by 2, 4 or 8, leaving at least
+    a factor of 2 for the caller's own resize, and a WebP is
+    decoded at the reduced size. Other formats are opened
+    whole. A stream is read into memory first. This
+    function form applies to every format.
 
   * `:autorotate` is a boolean value indicating if
     the image should be rotated according to the orientation
@@ -1694,16 +1803,20 @@ defmodule Image do
   def from_binary(binary, options \\ [])
 
   def from_binary(binary, options) when is_binary(binary) do
+    open_shrunk(binary, options, &binary_source/2)
+  end
+
+  def from_binary(binary, _options) do
+    invalid_argument(:from_binary, "binary", binary, "a binary")
+  end
+
+  defp binary_source(binary, options) do
     with {:ok, options} <- Options.Open.validate_options(options) do
       case VipsImage.new_from_buffer(binary, options) do
         {:ok, image} -> {:ok, image}
         {:error, reason} -> {:error, Image.Error.wrap(reason, operation: :from_binary)}
       end
     end
-  end
-
-  def from_binary(binary, _options) do
-    invalid_argument(:from_binary, "binary", binary, "a binary")
   end
 
   @doc """

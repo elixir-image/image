@@ -30,6 +30,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.rounded/2` takes `radius: {x_radius, y_radius}` for elliptical corners, each radius reduced to half its own side.
 
+* `Image.open/2`, `from_binary/2` and the Req stream functions take `shrink:` as a function of the header image, which returns the factor the caller will reduce by. The image is then opened shrunk as libvips `thumbnail` opens it: a JPEG by 2, 4 or 8 and a WebP at the reduced size.
+
 * `Image.stream/2` returns `{:ok, stream}`, or an error for invalid options instead of raising like `Image.stream!/2`.
 
 * `Image.ICCProfile` has `embedded/1`, `put/2` and `remove/1` for the profile of an image, `required?/1` for whether its colors depend on it, and `match/3`, which converts an image to the profile of another.

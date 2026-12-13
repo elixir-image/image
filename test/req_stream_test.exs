@@ -36,6 +36,16 @@ if Code.ensure_loaded?(Req) do
       assert Image.shape(image) == Image.shape(expected)
     end
 
+    test "opens an image streamed by Req with a :shrink function", %{base_url: base_url} do
+      assert {:ok, image} =
+               Image.from_req_stream(base_url <> "/Hong-Kong-2015-07-1998.jpg",
+                 shrink: fn _header -> 4 end
+               )
+
+      expected = Image.open!(image_path("Hong-Kong-2015-07-1998.jpg"), shrink: 2)
+      assert Image.shape(image) == Image.shape(expected)
+    end
+
     test "leaves the caller's other messages in its mailbox, in order", %{base_url: base_url} do
       send(self(), :first)
       send(self(), {make_ref(), {:data, "not from Req"}})

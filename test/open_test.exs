@@ -136,6 +136,75 @@ defmodule Image.OpenTest do
     end
   end
 
+  describe "Image.open/2 and from_binary/2 with a :shrink function" do
+    test "the function sees the original size, and a JPEG is shrunk as libvips thumbnail does" do
+      path = image_path("Hong-Kong-2015-07-1998.jpg")
+      {width, height, _bands} = Image.shape(Image.open!(path))
+      parent = self()
+
+      shrink = fn header ->
+        send(parent, {:header, Image.width(header), Image.height(header)})
+        8
+      end
+
+      assert {:ok, image} = Image.open(path, shrink: shrink)
+      assert_received {:header, ^width, ^height}
+
+      # A factor of 8 leaves a factor of 2 after a shrink by 4.
+      assert Image.shape(image) == Image.shape(Image.open!(path, shrink: 4))
+    end
+
+    test "chooses 8, 4, 2 or no shrink for a JPEG by the factor" do
+      binary = File.read!(image_path("Hong-Kong-2015-07-1998.jpg"))
+
+      for {factor, shrink} <- [{1, 1}, {3.9, 1}, {4, 2}, {7.5, 2}, {8, 4}, {16, 8}, {100, 8}] do
+        {:ok, image} = Image.from_binary(binary, shrink: fn _header -> factor end)
+        {:ok, expected} = Image.from_binary(binary, shrink: shrink)
+        assert {factor, Image.shape(image)} == {factor, Image.shape(expected)}
+      end
+    end
+
+    test "decodes a WebP at the reduced size" do
+      path = image_path("puppy.webp")
+      {width, height, _bands} = Image.shape(Image.open!(path))
+
+      assert {:ok, image} = Image.open(path, shrink: fn _header -> 4 end)
+      assert_in_delta Image.width(image), width / 4, 1
+      assert_in_delta Image.height(image), height / 4, 1
+    end
+
+    test "opens other formats whole" do
+      path = image_path("penguin_with_alpha.png")
+
+      assert {:ok, image} = Image.open(path, shrink: fn _header -> 8 end)
+      assert Image.shape(image) == Image.shape(Image.open!(path))
+    end
+
+    test "reads a stream once and opens it shrunk" do
+      path = image_path("Hong-Kong-2015-07-1998.jpg")
+
+      assert {:ok, image} = Image.open(File.stream!(path, 2048), shrink: fn _header -> 4 end)
+      assert Image.shape(image) == Image.shape(Image.open!(path, shrink: 2))
+    end
+
+    test "shrinks the gain map of an UltraHDR image with it" do
+      path = image_path("gain_map_pixel_10_pro.jpg")
+
+      assert {:ok, image} = Image.open(path, shrink: fn _header -> 8 end)
+      assert Image.shape(image) == Image.shape(Image.open!(path, shrink: 4))
+      assert Image.GainMap.gain_map?(image)
+    end
+
+    test "returns an error when the function does not return a positive number" do
+      path = image_path("Kip_small.jpg")
+
+      for value <- [:big, nil, 0, -2] do
+        assert {:error, %Image.Error{reason: :invalid_option, value: {:shrink, ^value}}} =
+                 Image.open(path, shrink: fn _header -> value end)
+      end
+    end
+  end
+
   describe "Image.from_binary/2 and from_svg/2" do
     test "from_binary/2 returns an image for valid image data" do
       binary = File.read!(image_path("Kip_small.jpg"))

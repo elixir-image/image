@@ -21,7 +21,7 @@ defmodule Image.Options.Open do
           | other_open_options()
 
   @type jpeg_open_options :: [
-          {:shrink, 1..16}
+          {:shrink, 1..16 | (Vix.Vips.Image.t() -> number())}
           | {:access, file_access()}
           | {:fail_on, fail_on()}
         ]
@@ -170,6 +170,13 @@ defmodule Image.Options.Open do
   end
 
   defp validate_option({:shrink, shrink}, options) when is_integer(shrink) and shrink in 1..16 do
+    {:cont, options}
+  end
+
+  # A function is resolved by `Image.open/2` and `Image.from_binary/2`
+  # before the loader sees the options; it is accepted here so that the
+  # options can be checked before a request is made.
+  defp validate_option({:shrink, shrink}, options) when is_function(shrink, 1) do
     {:cont, options}
   end
 
