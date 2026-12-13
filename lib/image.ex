@@ -12808,7 +12808,7 @@ defmodule Image do
   # An image in CMYK is always converted by a profile, which does not fit the
   # result.
   defp convert_by_profile?(image, interpretation) do
-    if Vimage.interpretation(image) == :VIPS_INTERPRETATION_CMYK do
+    if cmyk_interpretation?(image) do
       interpretation != :VIPS_INTERPRETATION_CMYK
     else
       ICCProfile.required?(image)
@@ -12846,8 +12846,10 @@ defmodule Image do
   exposed by `to_colorspace/2`.
 
   Internally this delegates to `Vix.Vips.Operation.icc_transform/3`,
-  which performs a profile-aware conversion. When the source
-  image carries an embedded ICC profile, libvips uses it as
+  which performs a profile-aware conversion. To or from CMYK it uses
+  the slower `Vix.Vips.Operation.icc_import/2` and
+  `Vix.Vips.Operation.icc_export/2`, which give more exact colors.
+  When the source image carries an embedded ICC profile, libvips uses it as
   the input; otherwise pass `:input_profile` explicitly.
 
   ### Arguments
@@ -12937,31 +12939,53 @@ defmodule Image do
          }}
 
       true ->
-        opts =
-          [
-            intent: Map.fetch!(intent_map, intent_atom),
-            depth: depth,
-            "output-profile": to_string(output_profile)
-          ]
-          |> maybe_put_input_profile(input_profile)
+        import_options =
+          maybe_put_input_profile([intent: Map.fetch!(intent_map, intent_atom)], input_profile)
 
         # An ICC transform changes the gamut the gain map's per-channel gains
         # were made for, so the gain map is removed.
         image
-        |> Operation.icc_transform(to_string(output_profile), opts)
+        |> transform_by_profile(output_profile, import_options, depth)
         |> GainMap.drop()
     end
   end
 
-  defp maybe_put_input_profile(opts, nil) do
-    opts
+  # littleCMS, which libvips converts with, replaces the table of a CMYK
+  # profile by a coarser one when it converts in one step, and is then up to 30
+  # of 255 levels off. By way of Lab the result is within about 3 levels for an
+  # ordinary profile. Between RGB and grey profiles one step gives the same
+  # colors, several times faster.
+  defp transform_by_profile(image, output_profile, import_options, depth) do
+    intent = Keyword.fetch!(import_options, :intent)
+    profile = to_string(output_profile)
+
+    if cmyk_interpretation?(image) or ICCProfile.cmyk?(output_profile) do
+      with {:ok, lab} <- Operation.icc_import(image, [pcs: :VIPS_PCS_LAB] ++ import_options) do
+        Operation.icc_export(lab,
+          pcs: :VIPS_PCS_LAB,
+          intent: intent,
+          depth: depth,
+          "output-profile": profile
+        )
+      end
+    else
+      Operation.icc_transform(image, profile, [depth: depth] ++ import_options)
+    end
   end
 
-  defp maybe_put_input_profile(opts, profile) do
-    if Image.ICCProfile.known?(profile) do
-      Keyword.put(opts, :"input-profile", to_string(profile))
+  defp cmyk_interpretation?(image) do
+    Vimage.interpretation(image) == :VIPS_INTERPRETATION_CMYK
+  end
+
+  defp maybe_put_input_profile(options, nil) do
+    options
+  end
+
+  defp maybe_put_input_profile(options, profile) do
+    if ICCProfile.known?(profile) do
+      Keyword.put(options, :"input-profile", to_string(profile))
     else
-      opts
+      options
     end
   end
 

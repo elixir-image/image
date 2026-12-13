@@ -39,9 +39,97 @@ defmodule Image.Colorspace.ICC.Test do
                Image.to_colorspace(image, :srgb, intent: :bogus)
     end
 
+    test "gives a pixel the inks that a color drawn on a CMYK image has" do
+      profile = cmyk_profile()
+
+      # A conversion in one step is 10 or more levels off for the dark colors.
+      for color <- [[0, 0, 30], [30, 0, 30], [0, 30, 0], [45, 30, 30], [216, 76, 86]],
+          output <- [:cmyk, profile] do
+        image = Image.new!(8, 8, color: color)
+        {:ok, converted} = Image.to_colorspace(image, output, [])
+        {:ok, deep} = Image.to_colorspace(image, output, depth: 16)
+
+        drawn = Image.Draw.rect!(converted, 0, 0, 4, 4, color: color)
+        inks = Image.get_pixel!(drawn, 1, 1)
+
+        assert Image.colorspace(converted) == :cmyk
+        assert_close(Image.get_pixel!(converted, 6, 6), inks, 2)
+        assert_close(Enum.map(Image.get_pixel!(deep, 6, 6), &(&1 / 257)), inks, 2)
+      end
+    end
+
+    test "converts a CMYK image as to_colorspace/2 does", %{hk: image} do
+      {:ok, image} = Image.thumbnail(image, 200)
+      {:ok, cmyk} = Image.to_colorspace(image, :cmyk, [])
+      {:ok, cmyk} = Image.copy_memory(cmyk)
+      {:ok, untagged} = Image.ICCProfile.remove(cmyk)
+      assert {:error, _no_profile} = Image.ICCProfile.embedded(untagged)
+
+      for source <- [cmyk, untagged, Image.add_alpha!(cmyk, 128)],
+          options <- [[], [intent: :relative], [input_profile: :cmyk]] do
+        {:ok, expected} = Image.to_colorspace(source, :srgb)
+        {:ok, converted} = Image.to_colorspace(source, :srgb, options)
+
+        assert Image.shape(converted) == Image.shape(expected)
+        assert largest_difference(converted, expected) <= 4
+      end
+    end
+
+    test "converts to CMYK from the profile of the image, unless one is given" do
+      color = [200, 50, 20]
+      {:ok, p3} = Image.to_colorspace(Image.new!(4, 4, color: color), :p3, [])
+      untagged = Image.new!(4, 4, color: Image.get_pixel!(p3, 0, 0))
+
+      inks = fn image, options ->
+        {:ok, converted} = Image.to_colorspace(image, :cmyk, options)
+        Image.get_pixel!(converted, 0, 0)
+      end
+
+      assert_close(inks.(p3, []), inks.(Image.new!(4, 4, color: color), []), 3)
+      assert inks.(p3, input_profile: :p3) == inks.(p3, [])
+      assert inks.(untagged, input_profile: :p3) == inks.(p3, [])
+      assert inks.(p3, input_profile: :srgb) == inks.(untagged, [])
+      refute inks.(untagged, []) == inks.(p3, [])
+    end
+
+    test "converts to CMYK with every intent, and keeps an alpha band", %{hk: image} do
+      {:ok, image} = Image.thumbnail(image, 100)
+
+      for intent <- [:relative, :perceptual, :saturation, :absolute] do
+        assert {:ok, converted} = Image.to_colorspace(image, :cmyk, intent: intent)
+        assert {:ok, _binary} = Image.write(converted, :memory, suffix: ".jpg")
+      end
+
+      {:ok, converted} = Image.to_colorspace(Image.add_alpha!(image, 128), :cmyk, [])
+      assert Image.bands(converted) == 5
+      assert List.last(Image.get_pixel!(converted, 5, 5)) == 128
+    end
+
     test "rejects an invalid depth", %{hk: image} do
       assert {:error, %Image.Error{reason: :invalid_option, value: {:depth, 12}}} =
                Image.to_colorspace(image, :srgb, depth: 12)
+    end
+  end
+
+  # A CMYK profile in a file, which is the one that libvips has built in.
+  defp cmyk_profile do
+    {:ok, profile} = Vix.Vips.Operation.profile_load("cmyk")
+    path = Path.join(System.tmp_dir!(), "image-cmyk-#{System.unique_integer([:positive])}.icc")
+    File.write!(path, profile)
+    on_exit(fn -> File.rm(path) end)
+    path
+  end
+
+  defp largest_difference(image, other) do
+    {:ok, difference} = Image.Math.subtract(image, other)
+    {:ok, size} = Vix.Vips.Operation.abs(difference)
+    {:ok, {largest, _position}} = Vix.Vips.Operation.max(size)
+    largest
+  end
+
+  defp assert_close(actual, expected, tolerance) do
+    for {one, other} <- Enum.zip(actual, expected) do
+      assert_in_delta one, other, tolerance
     end
   end
 

@@ -422,6 +422,16 @@ defmodule Image.ICCProfile do
     end
   end
 
+  @doc false
+  # Whether a profile, given as to `known?/1`, is one of CMYK.
+  @spec cmyk?(t()) :: boolean()
+  def cmyk?(profile) do
+    case Operation.profile_load(to_string(profile)) do
+      {:ok, content} when is_binary(content) -> space(content) == :cmyk
+      _other -> false
+    end
+  end
+
   defp for_image?(space, image) do
     Vimage.interpretation(image) in Map.get(@interpretations, space, [])
   end
