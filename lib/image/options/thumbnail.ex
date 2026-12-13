@@ -122,7 +122,7 @@ defmodule Image.Options.Thumbnail do
     options =
       options
       |> Keyword.delete(:import_icc_profile)
-      |> Keyword.put(:"import-profile", to_string(profile))
+      |> Keyword.put(:"import-profile", ICCProfile.vips_profile(profile))
 
     if ICCProfile.known?(profile) do
       {:cont, options}
@@ -143,7 +143,7 @@ defmodule Image.Options.Thumbnail do
     options =
       options
       |> Keyword.delete(:export_icc_profile)
-      |> Keyword.put(:"export-profile", to_string(profile))
+      |> Keyword.put(:"export-profile", ICCProfile.vips_profile(profile))
 
     if ICCProfile.known?(profile) do
       {:cont, options}

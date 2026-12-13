@@ -346,7 +346,7 @@ defmodule Image.Options.Write do
     options =
       options
       |> Keyword.delete(:icc_profile)
-      |> Keyword.put(:profile, to_string(profile))
+      |> Keyword.put(:profile, ICCProfile.vips_profile(profile))
 
     if ICCProfile.known?(profile) do
       {:cont, options}

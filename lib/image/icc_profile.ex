@@ -43,10 +43,18 @@ defmodule Image.ICCProfile do
 
   libvips ships with a small set of built-in colour profile *names*
   (`:srgb`, `:cmyk`, `:p3`), plus `:none` for no profile. They are
-  loaded by libvips itself on demand from its own profile collection —
-  `:image` does *not* ship any `.icc` files. The four atoms are simply
-  the names libvips recognises and resolves to its own internal
-  profiles when you pass them to a vips operation that takes a profile.
+  loaded by libvips itself on demand from its own profile collection.
+
+  `:image` adds two RGB profiles of its own, in its `priv/icc`
+  directory, built from the published primaries, white point and gamma
+  of each color space:
+
+  * `:adobe_rgb` is compatible with Adobe RGB (1998).
+
+  * `:apple_rgb` is compatible with Apple's Generic RGB, of gamma 1.8.
+
+  They are not the vendors' files, but convert to within about 3 of 255
+  levels of them.
 
   Anything else (the `t:Path.t/0` form) is treated as a path to an
   `.icc` file on disk. Absolute paths are used as-is. Relative paths
@@ -56,7 +64,7 @@ defmodule Image.ICCProfile do
 
   ## API summary
 
-  * `inbuilt/0` returns the four built-in atoms.
+  * `inbuilt/0` returns the six built-in atoms.
 
   * `is_inbuilt/1` is a `defguard` for the same set.
 
@@ -80,7 +88,16 @@ defmodule Image.ICCProfile do
   alias Vix.Vips.Image, as: Vimage
   alias Vix.Vips.MutableImage
 
-  @inbuilt [:none, :srgb, :cmyk, :p3]
+  @libvips_profiles [:none, :srgb, :cmyk, :p3]
+
+  # Profiles Image ships in `priv/icc`, built by
+  # `test/support/icc_profile_builder.ex`.
+  @shipped_profiles %{
+    adobe_rgb: "adobe_rgb_compatible.icc",
+    apple_rgb: "apple_rgb_compatible.icc"
+  }
+
+  @inbuilt @libvips_profiles ++ Map.keys(@shipped_profiles)
 
   @field "icc-profile-data"
 
@@ -116,11 +133,14 @@ defmodule Image.ICCProfile do
   * `:srgb`, `:cmyk`, and `:p3` refer to the libvips built-in
     profiles.
 
+  * `:adobe_rgb` and `:apple_rgb` refer to the profiles Image ships,
+    compatible with Adobe RGB (1998) and Apple's Generic RGB.
+
   * A path is any file system path. Relative paths are resolved
     against the system profile directory.
 
   """
-  @type t :: :none | :srgb | :cmyk | :p3 | Path.t()
+  @type t :: :none | :srgb | :cmyk | :p3 | :adobe_rgb | :apple_rgb | Path.t()
 
   @doc """
   Guards whether a profile is one of the built-ins.
@@ -137,7 +157,8 @@ defmodule Image.ICCProfile do
   defguard is_inbuilt(profile) when profile in @inbuilt
 
   @doc """
-  Returns the list of profiles built into libvips.
+  Returns the list of built-in profiles: those of libvips and those
+  Image ships.
 
   ### Returns
 
@@ -146,7 +167,7 @@ defmodule Image.ICCProfile do
   ### Example
 
       iex> Image.ICCProfile.inbuilt()
-      [:none, :srgb, :cmyk, :p3]
+      [:none, :srgb, :cmyk, :p3, :adobe_rgb, :apple_rgb]
 
   """
   @spec inbuilt() :: [t()]
@@ -154,10 +175,22 @@ defmodule Image.ICCProfile do
     @inbuilt
   end
 
+  @doc false
+  # The name or path of a profile, given as to `known?/1`, in the form
+  # libvips takes.
+  @spec vips_profile(t()) :: String.t()
+  def vips_profile(profile) do
+    case Map.fetch(@shipped_profiles, profile) do
+      {:ok, file} -> Application.app_dir(:image, ["priv", "icc", file])
+      :error -> to_string(profile)
+    end
+  end
+
   @doc """
   Returns true if the given profile is known and usable.
 
-  Built-in atoms (`:none`, `:srgb`, `:cmyk`, `:p3`) always return
+  Built-in atoms (`:none`, `:srgb`, `:cmyk`, `:p3`, `:adobe_rgb`,
+  `:apple_rgb`) always return
   true. File paths are validated by trying to load them with
   `Vix.Vips.Operation.profile_load/1`.
 
@@ -426,7 +459,7 @@ defmodule Image.ICCProfile do
   # Whether a profile, given as to `known?/1`, is one of CMYK.
   @spec cmyk?(t()) :: boolean()
   def cmyk?(profile) do
-    case Operation.profile_load(to_string(profile)) do
+    case Operation.profile_load(vips_profile(profile)) do
       {:ok, content} when is_binary(content) -> space(content) == :cmyk
       _other -> false
     end

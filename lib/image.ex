@@ -392,6 +392,25 @@ defmodule Image do
   # chunk.
   @seeking_suffixes [".tif", ".tiff", ".heic", ".heif"]
 
+  # The settings of `cartoonify/2`, fitted to Cloudinary's e_cartoonify on
+  # a 400 pixel wide photo. Grey levels are of the smoothed image, and line
+  # strength and color reduction move each setting from its first value to
+  # its second.
+  @cartoon %{
+    median_size: 5,
+    saturation: {1.3, 1.5},
+    levels: {24, 8},
+    brightness: {1.0, 1.15},
+    dark_level: {92, 122},
+    bw_dark_level: {20, 122},
+    bw_exponent: 2.4,
+    bw_contrast: 1.6,
+    edge_sigma: 3.0,
+    edge_contrast: {24, 12},
+    edge_radius: {0, 2},
+    softness: {0.8, 2.0}
+  }
+
   @default_max_width "1000"
   @max_width_env_key "IMAGE_PREVIEW_MAX_WIDTH"
 
@@ -1974,7 +1993,8 @@ defmodule Image do
 
   * `:icc_profile` indicates the icc profile to be attached
     to the output image. The value may be an inbuilt profile
-    (`:none`, `:srgb`, `:cmyk`, `:p3`), the name of an icc
+    (`:none`, `:srgb`, `:cmyk`, `:p3`, `:adobe_rgb`,
+    `:apple_rgb`), the name of an icc
     profile in the systems profile directory or a full path
     to an icc profile file. The default is to use the icc
     profile of the input image if there is one.
@@ -1998,7 +2018,8 @@ defmodule Image do
 
   * `:icc_profile` indicates the icc profile to be attached
     to the output image. The value may be an inbuilt profile
-    (`:none`, `:srgb`, `:cmyk`, `:p3`), the name of an icc
+    (`:none`, `:srgb`, `:cmyk`, `:p3`, `:adobe_rgb`,
+    `:apple_rgb`), the name of an icc
     profile in the systems profile directory or a full path
     to an icc profile file. The default is to use the icc
     profile of the input image if there is one.
@@ -2019,7 +2040,8 @@ defmodule Image do
 
   * `:icc_profile` indicates the icc profile to be attached
     to the output image. The value may be an inbuilt profile
-    (`:none`, `:srgb`, `:cmyk`, `:p3`), the name of an icc
+    (`:none`, `:srgb`, `:cmyk`, `:p3`, `:adobe_rgb`,
+    `:apple_rgb`), the name of an icc
     profile in the systems profile directory or a full path
     to an icc profile file. The default is to use the icc
     profile of the input image if there is one.
@@ -7472,14 +7494,16 @@ defmodule Image do
 
   * `:export_icc_profile` indicates the icc profile to be attached
     to the resized image. The value may be an inbuilt profile (`:srgb`,
-    `:p3` or `:cmyk`), the name of an icc profile in the systems
+    `:p3`, `:cmyk`, `:adobe_rgb` or `:apple_rgb`), the name of an
+    icc profile in the systems
     profile directory or a full path to an icc profile file. The
     default is to export the icc profile of the resized image if
     there is one.
 
   * `:import_icc_profile` indicates the icc profile to be attached
     to the input image. The value may be an inbuilt profile (`:srgb`,
-    `:p3` or `:cmyk`), the name of an icc profile in the systems
+    `:p3`, `:cmyk`, `:adobe_rgb` or `:apple_rgb`), the name of an
+    icc profile in the systems
     profile directory or a full path to an icc profile file. The
     default is to use the icc profile of the input image if
     there is one.
@@ -13039,9 +13063,11 @@ defmodule Image do
 
   * `image` is any `t:Vix.Vips.Image.t/0`.
 
-  * `output_profile` is one of the libvips built-in atoms
-    (`:srgb`, `:cmyk`, `:p3`) **or** a path to an `.icc` file.
-    Validated by `Image.ICCProfile.known?/1`.
+  * `output_profile` is one of the built-in atoms (`:srgb`,
+    `:cmyk`, `:p3`, `:adobe_rgb`, `:apple_rgb`) **or** a path to an
+    `.icc` file. `:adobe_rgb` and `:apple_rgb` are compatible with
+    Adobe RGB (1998) and Apple's Generic RGB. Validated by
+    `Image.ICCProfile.known?/1`.
 
   * `options` is a keyword list of options.
 
@@ -13079,7 +13105,7 @@ defmodule Image do
   ### Example
 
       iex> image = Image.open!("./test/support/images/Hong-Kong-2015-07-1998.jpg")
-      iex> {:ok, _adobe} = Image.to_colorspace(image, :srgb, intent: :perceptual)
+      iex> {:ok, _adobe} = Image.to_colorspace(image, :adobe_rgb, intent: :perceptual)
 
   """
   @doc subject: "Color"
@@ -13147,7 +13173,7 @@ defmodule Image do
   # colors, several times faster.
   defp transform_by_profile(image, output_profile, import_options, depth) do
     intent = Keyword.fetch!(import_options, :intent)
-    profile = to_string(output_profile)
+    profile = ICCProfile.vips_profile(output_profile)
 
     if cmyk_interpretation?(image) or ICCProfile.cmyk?(output_profile) do
       with {:ok, lab} <- Operation.icc_import(image, [pcs: :VIPS_PCS_LAB] ++ import_options) do
@@ -13173,7 +13199,7 @@ defmodule Image do
 
   defp maybe_put_input_profile(options, profile) do
     if ICCProfile.known?(profile) do
-      Keyword.put(options, :"input-profile", to_string(profile))
+      Keyword.put(options, :"input-profile", ICCProfile.vips_profile(profile))
     else
       options
     end
@@ -15806,6 +15832,234 @@ defmodule Image do
   @spec threshold!(image :: Vimage.t(), level :: 0..255) :: Vimage.t() | no_return()
   def threshold!(%Vimage{} = image, level \\ 128) do
     case threshold(image, level) do
+      {:ok, image} -> image
+      {:error, reason} -> raise Image.Error, reason
+    end
+  end
+
+  @doc """
+  Draws an image as a cartoon: flat regions of color, dark areas
+  filled with black, and black outlines.
+
+  The image is smoothed into flat regions while keeping their edges,
+  its darkest areas become black, its colors are reduced and made
+  brighter, and the outlines of its shapes are drawn in black. It
+  is modelled on Cloudinary's `e_cartoonify`.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * `:line_strength` is the strength of the black outlines, a number
+    from `0` (none, only the darkest areas are black) to `100`. The
+    default is `50`.
+
+  * `:color_reduction` is how far the colors are reduced, a number
+    from `0` to `100`, where more reduction gives fewer, lighter and
+    more saturated colors. `:bw` gives a light grey image with the
+    same outlines instead. The default is `50`.
+
+  ### Returns
+
+  * `{:ok, cartoon}`, an 8-bit sRGB image, or a one-band `:bw` image
+    for `color_reduction: :bw`. An alpha band is kept. Or
+
+  * `{:error, reason}`.
+
+  ### Notes
+
+  * The sizes of the smoothing and the outlines are in pixels, so
+    the outlines are relatively finer on a larger image.
+
+  ### Example
+
+      iex> image = Image.open!("./test/support/images/cat.png")
+      iex> {:ok, _cartoon} = Image.cartoonify(image, line_strength: 30, color_reduction: :bw)
+
+  """
+  @doc since: "1.1.0"
+  @doc subject: "Operation"
+
+  @spec cartoonify(image :: Vimage.t(), options :: Keyword.t()) ::
+          {:ok, Vimage.t()} | {:error, error()}
+  def cartoonify(%Vimage{} = image, options \\ []) do
+    with {:ok, line_strength} <- cartoon_option(options, :line_strength),
+         {:ok, color_reduction} <- cartoon_option(options, :color_reduction),
+         {:ok, srgb} <- to_colorspace(image, :srgb) do
+      without_alpha_band(srgb, &cartoon(&1, line_strength / 100, color_reduction))
+    end
+  end
+
+  defp cartoon_option(options, name) do
+    case Keyword.get(options, name, 50) do
+      value when is_number(value) and value >= 0 and value <= 100 ->
+        {:ok, value}
+
+      :bw when name == :color_reduction ->
+        {:ok, :bw}
+
+      value ->
+        invalid_cartoon_option(name, value)
+    end
+  end
+
+  defp invalid_cartoon_option(name, value) do
+    expected =
+      if name == :color_reduction do
+        "a number from 0 to 100, or :bw"
+      else
+        "a number from 0 to 100"
+      end
+
+    {:error,
+     %Image.Error{
+       reason: :invalid_option,
+       operation: :cartoonify,
+       value: {name, value},
+       message: "Invalid #{inspect(name)} #{inspect(value)}. Must be #{expected}"
+     }}
+  end
+
+  defp cartoon(image, line_strength, color_reduction) do
+    with {:ok, smooth} <- cartoon_smooth(image),
+         {:ok, grey} <- to_colorspace(smooth, :bw),
+         {:ok, base} <- cartoon_base(smooth, grey, color_reduction),
+         {:ok, lines} <- cartoon_lines(grey, line_strength, color_reduction),
+         {:ok, softened} <- Operation.gaussblur(lines, cartoon_step(:softness, line_strength)),
+         {:ok, keep} <- Operation.linear(softened, [-1 / 255], [1.0]),
+         {:ok, drawn} <- Operation.multiply(base, keep) do
+      Operation.cast(drawn, :VIPS_FORMAT_UCHAR)
+    end
+  end
+
+  # Two passes of a median filter flatten the image into regions with
+  # sharp edges. The window is made smaller to fit a very small image, and
+  # an image under 3 pixels high or wide is not smoothed.
+  defp cartoon_smooth(image) do
+    size = Enum.min([@cartoon.median_size, width(image), height(image)])
+    median_twice(image, size - rem(size + 1, 2))
+  end
+
+  defp median_twice(image, size) when size < 3 do
+    {:ok, image}
+  end
+
+  defp median_twice(image, size) do
+    middle = div(size * size, 2)
+
+    with {:ok, once} <- Operation.rank(image, size, size, middle) do
+      Operation.rank(once, size, size, middle)
+    end
+  end
+
+  defp cartoon_base(_smooth, grey, :bw) do
+    contrast = @cartoon.bw_contrast
+
+    with {:ok, light} <- Operation.gamma(grey, exponent: @cartoon.bw_exponent),
+         {:ok, light} <- Operation.linear(light, [contrast], [128 * (1 - contrast)]) do
+      Operation.cast(light, :VIPS_FORMAT_UCHAR)
+    end
+  end
+
+  defp cartoon_base(smooth, _grey, color_reduction) do
+    reduction = color_reduction / 100
+    levels = round(cartoon_step(:levels, reduction))
+
+    with {:ok, saturated} <- saturation(smooth, cartoon_step(:saturation, reduction)),
+         {:ok, posterized} <- posterize(saturated, levels) do
+      brightness(posterized, cartoon_step(:brightness, reduction))
+    end
+  end
+
+  # A mask, 255 where the image is drawn black: the areas darker than a
+  # level that rises with the line strength, and the outlines, where the
+  # grey is darker than its neighbourhood.
+  defp cartoon_lines(grey, line_strength, color_reduction) do
+    level =
+      if color_reduction == :bw do
+        cartoon_step(:bw_dark_level, line_strength)
+      else
+        cartoon_step(:dark_level, line_strength)
+      end
+
+    with {:ok, dark} <-
+           Operation.relational_const(grey, :VIPS_OPERATION_RELATIONAL_LESS, [level]) do
+      cartoon_outlines(grey, dark, line_strength)
+    end
+  end
+
+  defp cartoon_outlines(_grey, dark, line_strength) when line_strength == 0 do
+    {:ok, dark}
+  end
+
+  defp cartoon_outlines(grey, dark, line_strength) do
+    contrast = cartoon_step(:edge_contrast, line_strength)
+    fits = div(min(width(grey), height(grey)) - 1, 2)
+    radius = min(round(cartoon_step(:edge_radius, line_strength)), fits)
+
+    with {:ok, neighbourhood} <- Operation.gaussblur(grey, @cartoon.edge_sigma),
+         {:ok, darker} <- Operation.subtract(neighbourhood, grey),
+         {:ok, edges} <-
+           Operation.relational_const(darker, :VIPS_OPERATION_RELATIONAL_MORE, [contrast]),
+         {:ok, edges} <- thicken(edges, radius) do
+      Operation.boolean(edges, dark, :VIPS_OPERATION_BOOLEAN_OR)
+    end
+  end
+
+  defp thicken(edges, 0) do
+    {:ok, edges}
+  end
+
+  defp thicken(edges, radius) do
+    dilate(edges, radius)
+  end
+
+  defp cartoon_step(setting, fraction) do
+    {from, to} = Map.fetch!(@cartoon, setting)
+    from + (to - from) * fraction
+  end
+
+  @doc """
+  Draws an image as a cartoon, or raises an exception.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * `:line_strength` is the strength of the black outlines, from `0`
+    to `100`, as for `cartoonify/2`. The default is `50`.
+
+  * `:color_reduction` is how far the colors are reduced, from `0`
+    to `100`, or `:bw`, as for `cartoonify/2`. The default is `50`.
+
+  ### Returns
+
+  * `cartoon`, or
+
+  * raises an exception.
+
+  ### Example
+
+      iex> image = Image.open!("./test/support/images/cat.png")
+      iex> cartoon = Image.cartoonify!(image, color_reduction: :bw)
+      iex> Image.bands(cartoon)
+      2
+
+  """
+  @doc since: "1.1.0"
+  @doc subject: "Operation"
+
+  @spec cartoonify!(image :: Vimage.t(), options :: Keyword.t()) :: Vimage.t() | no_return()
+  def cartoonify!(%Vimage{} = image, options \\ []) do
+    case cartoonify(image, options) do
       {:ok, image} -> image
       {:error, reason} -> raise Image.Error, reason
     end

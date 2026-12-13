@@ -78,8 +78,8 @@ defmodule Image.ICCProfileTest do
     match?({:ok, _profile}, ICCProfile.embedded(image))
   end
 
-  test "inbuilt/0 lists the libvips built-ins" do
-    assert ICCProfile.inbuilt() == [:none, :srgb, :cmyk, :p3]
+  test "inbuilt/0 lists the libvips built-ins and the profiles Image ships" do
+    assert ICCProfile.inbuilt() == [:none, :srgb, :cmyk, :p3, :adobe_rgb, :apple_rgb]
   end
 
   test "known?/1 accepts built-ins" do
@@ -115,6 +115,51 @@ defmodule Image.ICCProfileTest do
         end
 
       assert result == expected, "is_inbuilt(#{inspect(value)}) expected #{expected}"
+    end
+  end
+
+  describe "the profiles Image ships" do
+    test "are exactly what the builder makes" do
+      for name <- Map.keys(Image.TestSupport.ICCProfileBuilder.profiles()) do
+        path = Application.app_dir(:image, ["priv", "icc", name])
+
+        assert File.read!(path) == Image.TestSupport.ICCProfileBuilder.build(name),
+               "#{name} differs from its build; see test/support/icc_profile_builder.ex"
+      end
+    end
+
+    test "are built in and known" do
+      assert :adobe_rgb in ICCProfile.inbuilt()
+      assert :apple_rgb in ICCProfile.inbuilt()
+      assert ICCProfile.known?(:adobe_rgb)
+      assert ICCProfile.known?(:apple_rgb)
+      refute ICCProfile.cmyk?(:adobe_rgb)
+    end
+
+    test "convert to each color space and embed its profile" do
+      {:ok, adobe} = Image.to_colorspace(Image.new!(2, 2, color: [255, 0, 0]), :adobe_rgb, [])
+      assert Image.get_pixel!(adobe, 0, 0) == [219, 0, 0]
+      assert {:ok, profile} = ICCProfile.embedded(adobe)
+      assert profile =~ "Compatible with Adobe RGB (1998)"
+
+      {:ok, apple} = Image.to_colorspace(Image.new!(2, 2, color: @red), :apple_rgb, [])
+      assert Image.get_pixel!(apple, 0, 0) == [186, 30, 17]
+      assert {:ok, profile} = ICCProfile.embedded(apple)
+      assert profile =~ "Compatible with Apple Generic RGB"
+
+      {:ok, back} = Image.to_colorspace(apple, :srgb)
+
+      for {value, expected} <- Enum.zip(Image.get_pixel!(back, 0, 0), @red) do
+        assert_in_delta value, expected, 1
+      end
+    end
+
+    test "are written into a file" do
+      image = Image.open!(image_path("Kip_small.jpg"))
+      {:ok, binary} = Image.write(image, :memory, suffix: ".jpg", icc_profile: :apple_rgb)
+      path = Application.app_dir(:image, ["priv", "icc", "apple_rgb_compatible.icc"])
+
+      assert ICCProfile.embedded(Image.from_binary!(binary)) == {:ok, File.read!(path)}
     end
   end
 

@@ -153,6 +153,7 @@ defmodule Image.MixProject do
       files: [
         "lib",
         "priv/fonts",
+        "priv/icc",
         "mix.exs",
         "README*",
         "CHANGELOG*",

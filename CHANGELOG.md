@@ -18,6 +18,10 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.shift_color/2` moves the pixels near `:color` to `:replace_with` and keeps their shading, where `Image.replace_color/2` paints one flat color. `:threshold` sets how near, in Lab units.
 
+* `Image.cartoonify/2` and `cartoonify!/2` draw an image as a cartoon, with flat colors, black dark areas and black outlines. Options `:line_strength` and `:color_reduction` (or `:bw`) are modelled on Cloudinary's `e_cartoonify`.
+
+* `:adobe_rgb` and `:apple_rgb` are built-in ICC profiles, compatible with Adobe RGB (1998) and Apple's Generic RGB, for `Image.to_colorspace/3`, `Image.write/3` and `Image.thumbnail/3`. Image builds them from the published primaries, white point and gamma, and ships them in `priv/icc`.
+
 * `Image.threshold/2` and `threshold!/2` turn an image black and white at a grey level, default 128, keeping an alpha band.
 
 * `Image.write/3` takes `:compression` for TIFF: `:none`, `:lzw`, `:deflate`, `:packbits`, `:jpeg`, `:webp`, `:zstd`, `:jp2k` or `:ccittfax4`, as libvips writes them.
