@@ -10469,7 +10469,12 @@ defmodule Image do
 
   * `:radius` is the desired corner radius in pixels, a
     non-negative number. A radius larger than half the shorter
-    side is reduced to it. The default is #{@default_round_corner_radius}.
+    side is reduced to it. It may also be a `{x_radius, y_radius}`
+    tuple of non-negative numbers, for elliptical corners: each is
+    reduced to half its own side, so `{r, r}` keeps round corners
+    on the shorter side and stretches them along the longer one
+    once `r` is more than half the shorter side. The default is
+    #{@default_round_corner_radius}.
 
   ### Returns
 
@@ -10477,7 +10482,7 @@ defmodule Image do
 
   * `{:error, reason}`.
 
-  ### Example
+  ### Examples
 
       iex> image = Image.new!(30, 20, color: :red)
       iex> {:ok, rounded} = Image.rounded(image)
@@ -10485,6 +10490,11 @@ defmodule Image do
       {30, 20, 4}
       iex> Image.has_alpha?(rounded)
       true
+
+      iex> image = Image.new!(30, 20, color: :red)
+      iex> {:ok, rounded} = Image.rounded(image, radius: {15, 6})
+      iex> Image.shape(rounded)
+      {30, 20, 4}
 
   """
   @doc subject: "Mask"
@@ -10510,8 +10520,9 @@ defmodule Image do
 
   ### Options
 
-  * `:radius` is the desired corner radius.
-    The default is #{@default_round_corner_radius}.
+  * `:radius` is the desired corner radius, a non-negative
+    number or a `{x_radius, y_radius}` tuple of them, as for
+    `rounded/2`. The default is #{@default_round_corner_radius}.
 
   ### Returns
 
@@ -10715,8 +10726,15 @@ defmodule Image do
   defp mask(:rounded_corners, width, height, options) do
     radius = Keyword.get(options, :radius, @default_round_corner_radius)
 
-    with {:ok, radius} <- corner_radius(radius, min(width, height), :rounded) do
-      shape_mask(width, height, radius, 2)
+    case corner_radii(radius, width, height) do
+      {:ok, {x_radius, y_radius}} when x_radius == y_radius ->
+        shape_mask(width, height, x_radius, 2)
+
+      {:ok, {x_radius, y_radius}} ->
+        elliptical_mask(width, height, x_radius, y_radius)
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -10745,6 +10763,35 @@ defmodule Image do
        operation: operation,
        value: {:radius, radius},
        message: ":radius must be a non-negative number. Found #{inspect(radius)}"
+     }}
+  end
+
+  # Each radius of an elliptical corner is reduced to half its own
+  # side. A corner with no width or no height is square.
+  defp corner_radii({x_radius, y_radius}, width, height)
+       when is_number(x_radius) and x_radius >= 0 and is_number(y_radius) and y_radius >= 0 do
+    if x_radius == 0 or y_radius == 0 do
+      {:ok, {0, 0}}
+    else
+      {:ok, {min(x_radius, width / 2), min(y_radius, height / 2)}}
+    end
+  end
+
+  defp corner_radii(radius, width, height) when is_number(radius) do
+    with {:ok, radius} <- corner_radius(radius, min(width, height), :rounded) do
+      {:ok, {radius, radius}}
+    end
+  end
+
+  defp corner_radii(radius, _width, _height) do
+    {:error,
+     %Image.Error{
+       reason: :invalid_option,
+       operation: :rounded,
+       value: {:radius, radius},
+       message:
+         ":radius must be a non-negative number or a {x_radius, y_radius} tuple of them. " <>
+           "Found #{inspect(radius)}"
      }}
   end
 
@@ -10781,6 +10828,70 @@ defmodule Image do
          {:ok, distance} <- Math.add(outside, inside),
          {:ok, coverage} <- Operation.linear(distance, [-255.0], [255.0 * (radius + 0.5)]) do
       Operation.cast(coverage, :VIPS_FORMAT_UCHAR)
+    end
+  end
+
+  # Rounded corners whose quadrants are ellipses with radii x_radius
+  # and y_radius. In and near a corner the signed distance to the edge
+  # is the ellipse's implicit function divided by the length of its
+  # gradient: exact on the axes and for a circle, and within a small
+  # fraction of a pixel near the curve, which is all the antialiasing
+  # needs. Beside a corner it is the distance to the straight edge, and
+  # between the corners the distance to the nearer edge.
+  defp elliptical_mask(width, height, x_radius, y_radius) do
+    with {:ok, xyz} <- Operation.xyz(width, height),
+         {:ok, x} <- Operation.extract_band(xyz, 0),
+         {:ok, y} <- Operation.extract_band(xyz, 1),
+         {:ok, offset_x} <- edge_offset(x, width, x_radius),
+         {:ok, offset_y} <- edge_offset(y, height, y_radius),
+         {:ok, corner} <- ellipse_distance(offset_x, offset_y, x_radius, y_radius),
+         {:ok, inside} <- inside_distance(offset_x, offset_y, x_radius, y_radius),
+         {:ok, near_corner} <- either_positive(offset_x, offset_y),
+         {:ok, distance} <- Operation.ifthenelse(near_corner, corner, inside),
+         {:ok, coverage} <- Operation.linear(distance, [-255.0], [127.5]) do
+      Operation.cast(coverage, :VIPS_FORMAT_UCHAR)
+    end
+  end
+
+  # With p the offset beyond the straight edges, k0 = |p / r| and
+  # k1 = |p / r²|, the distance is k0 (k0 - 1) / k1.
+  defp ellipse_distance(offset_x, offset_y, x_radius, y_radius) do
+    with {:ok, x} <- positive_part(offset_x),
+         {:ok, y} <- positive_part(offset_y),
+         {:ok, k0} <- scaled_length(x, y, 1 / x_radius, 1 / y_radius),
+         {:ok, k1} <- scaled_length(x, y, 1 / (x_radius * x_radius), 1 / (y_radius * y_radius)),
+         {:ok, k0_less_one} <- Operation.linear(k0, [1.0], [-1.0]),
+         {:ok, product} <- Math.multiply(k0, k0_less_one) do
+      Math.divide(product, k1)
+    end
+  end
+
+  # The length of the vector (x * x_scale, y * y_scale).
+  defp scaled_length(x, y, x_scale, y_scale) do
+    with {:ok, x} <- Operation.linear(x, [x_scale], [0.0]),
+         {:ok, y} <- Operation.linear(y, [y_scale], [0.0]),
+         {:ok, x} <- Math.multiply(x, x),
+         {:ok, y} <- Math.multiply(y, y),
+         {:ok, sum} <- Math.add(x, y) do
+      Math.pow(sum, 0.5)
+    end
+  end
+
+  # Between the corners, the distance to the nearer edge as a negative
+  # number.
+  defp inside_distance(offset_x, offset_y, x_radius, y_radius) do
+    with {:ok, x} <- Operation.linear(offset_x, [1.0], [-x_radius]),
+         {:ok, y} <- Operation.linear(offset_y, [1.0], [-y_radius]),
+         {:ok, larger_x?} <- Operation.relational(x, y, :VIPS_OPERATION_RELATIONAL_MORE) do
+      Operation.ifthenelse(larger_x?, x, y)
+    end
+  end
+
+  # Where either offset is positive: in a corner or beside one.
+  defp either_positive(offset_x, offset_y) do
+    with {:ok, larger} <- Operation.relational(offset_x, offset_y, :VIPS_OPERATION_RELATIONAL_MORE),
+         {:ok, larger} <- Operation.ifthenelse(larger, offset_x, offset_y) do
+      Operation.relational_const(larger, :VIPS_OPERATION_RELATIONAL_MORE, [0.0])
     end
   end
 

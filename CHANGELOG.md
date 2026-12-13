@@ -28,6 +28,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.smart_crop/3` and `smart_crop!/3` crop to the area most likely to draw attention without resizing, by libvips' attention measure, and carry the gain map as `Image.crop/5` does.
 
+* `Image.rounded/2` takes `radius: {x_radius, y_radius}` for elliptical corners, each radius reduced to half its own side.
+
 * `Image.stream/2` returns `{:ok, stream}`, or an error for invalid options instead of raising like `Image.stream!/2`.
 
 * `Image.ICCProfile` has `embedded/1`, `put/2` and `remove/1` for the profile of an image, `required?/1` for whether its colors depend on it, and `match/3`, which converts an image to the profile of another.

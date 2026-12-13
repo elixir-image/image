@@ -11,7 +11,7 @@ defmodule Image.RoundedTest do
     test "rounded/2 returns an error for an invalid radius" do
       image = Image.new!(40, 40, color: :red)
 
-      for radius <- [-1, :bogus, "10\"/><rect"] do
+      for radius <- [-1, :bogus, "10\"/><rect", {-1, 2}, {2, :x}, {1, 2, 3}] do
         assert {:error, %Image.Error{reason: :invalid_option, value: {:radius, ^radius}}} =
                  Image.rounded(image, radius: radius)
       end
@@ -35,6 +35,53 @@ defmodule Image.RoundedTest do
       assert Image.shape(rounded) == {30, 20, 4}
       assert Image.get_pixel!(rounded, 0, 0) == [255, 0, 0, 0]
       assert Image.get_pixel!(rounded, 15, 10) == [255, 0, 0, 255]
+    end
+
+    test "rounded/2 with {x_radius, y_radius} has elliptical corners" do
+      {width, height, x_radius, y_radius} = {60, 30, 24, 10}
+      rounded = Image.rounded!(Image.new!(width, height, color: :red), radius: {x_radius, y_radius})
+      {_image, alpha} = Image.split_alpha(rounded)
+
+      # The curve meets the top edge at x = 24 and the left edge at y = 10.
+      assert Image.get_pixel!(alpha, 24, 0) >= [250]
+      assert Image.get_pixel!(alpha, 0, 10) >= [250]
+
+      # A circular corner of radius 10 would cover this pixel; the
+      # ellipse does not.
+      assert Image.get_pixel!(alpha, 8, 1) == [0]
+
+      # Every pixel of the corner is within a few levels of the area of
+      # the ellipse it covers.
+      errors =
+        for x <- 0..x_radius, y <- 0..y_radius do
+          [coverage] = Image.get_pixel!(alpha, x, y)
+          abs(coverage - 255 * ellipse_coverage(x, y, x_radius, y_radius))
+        end
+
+      assert Enum.sum(errors) / length(errors) < 0.5
+      assert Enum.max(errors) < 32
+    end
+
+    test "rounded/2 reduces each of {x_radius, y_radius} to half its own side" do
+      image = Image.new!(100, 60, color: :red)
+
+      assert Image.to_list(Image.rounded!(image, radius: {100, 100})) ==
+               Image.to_list(Image.rounded!(image, radius: {50, 30}))
+
+      {_image, alpha} = Image.split_alpha(Image.rounded!(image, radius: {51, 51}))
+      assert Image.get_pixel!(alpha, 50, 0) >= [250]
+      assert Image.get_pixel!(alpha, 0, 30) >= [250]
+      assert Image.get_pixel!(alpha, 49, 0) < [255]
+    end
+
+    test "rounded/2 with equal radii is the same as one radius" do
+      image = Image.new!(60, 40, color: :red)
+
+      assert Image.to_list(Image.rounded!(image, radius: {12, 12})) ==
+               Image.to_list(Image.rounded!(image, radius: 12))
+
+      assert Image.to_list(Image.rounded!(image, radius: {0, 12})) ==
+               Image.to_list(Image.rounded!(image, radius: 0))
     end
 
     test "rounded/2 preserves an existing alpha band" do
@@ -201,6 +248,19 @@ defmodule Image.RoundedTest do
 
   defp shape(image, :circle) do
     Image.circle!(image)
+  end
+
+  # The share of the pixel at x, y inside the ellipse of the top-left
+  # corner, sampled on an 8 x 8 grid.
+  defp ellipse_coverage(x, y, x_radius, y_radius) do
+    samples =
+      for i <- 0..7, j <- 0..7 do
+        u = (x_radius - (x + (i + 0.5) / 8)) / x_radius
+        v = (y_radius - (y + (j + 0.5) / 8)) / y_radius
+        u < 0 or v < 0 or u * u + v * v <= 1
+      end
+
+    Enum.count(samples, & &1) / 64
   end
 
   defp alpha(image, x, y) do
