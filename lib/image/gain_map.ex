@@ -38,6 +38,9 @@ defmodule Image.GainMap do
   alias Image.Vips.Image, as: VipsImage
   alias Image.Vips.Operation
 
+  # The two fields that hold the gain map itself.
+  @image_fields ["gainmap", "gainmap-data"]
+
   @typedoc """
   The parameters of a gain map, as returned by `info/1`.
 
@@ -392,7 +395,7 @@ defmodule Image.GainMap do
   end
 
   defp attach(output, {:ok, %Vimage{} = gain_map}) do
-    case VipsImage.mutate(output, &VipsMutableImage.set(&1, "gainmap", :VipsImage, gain_map)) do
+    case set_gain_map(output, gain_map) do
       {:ok, image} -> {:ok, image}
       {:error, _reason} -> remove(output)
     end
@@ -400,6 +403,156 @@ defmodule Image.GainMap do
 
   defp attach(output, _failure) do
     remove(output)
+  end
+
+  # Changing the metadata in place decodes the image, after which an image that
+  # can be read only once could not be used again.
+  defp set_gain_map(output, gain_map) do
+    if match?({:ok, 1}, VipsImage.header_value(output, "vips-sequential")) do
+      VipsImage.put_fields(output, [{"gainmap", :VipsImage, gain_map}])
+    else
+      VipsImage.mutate(output, &VipsMutableImage.set(&1, "gainmap", :VipsImage, gain_map))
+    end
+  end
+
+  @doc false
+  # Carries the gain map through an operation that hides the parts of `source`
+  # that are transparent, as flattening it does. The gain map would still show
+  # them, so it gets the gain that adds no boost there.
+  @spec flatten(result :: {:ok, Vimage.t()} | {:error, term()}, source :: Vimage.t()) ::
+          {:ok, Vimage.t()} | {:error, term()}
+  def flatten(result, %Vimage{} = source) do
+    carry(result, source, &flatten_gain_map(&1, &2, source))
+  end
+
+  defp flatten_gain_map(gain_map, {x_scale, y_scale}, source) do
+    format = Vimage.format(gain_map)
+    full_scale = full_scale(format)
+
+    with {:ok, opaque} <- Image.Pixel.alpha_for(source, :opaque),
+         {:ok, alpha} <- Operation.extract_band(source, Vimage.bands(source) - 1),
+         {:ok, alpha} <- Operation.linear(alpha, [full_scale / opaque], [0.0]),
+         {:ok, alpha} <-
+           Operation.resize(alpha, x_scale, vscale: y_scale, kernel: :VIPS_KERNEL_LINEAR),
+         {:ok, alpha} <- Operation.cast(alpha, format),
+         {:ok, transparent} <- Operation.bandjoin([gain_map, alpha]),
+         {:ok, flattened} <-
+           Operation.flatten(transparent,
+             background: unit_gain(source, gain_map),
+             "max-alpha": full_scale / 1
+           ) do
+      Operation.copy(flattened, interpretation: Vimage.interpretation(gain_map))
+    end
+  end
+
+  @doc false
+  # Gives an image that a mask chose from two images, as
+  # `Image.if_then_else/4` does, a gain map chosen from theirs by the same
+  # mask. It then shows nothing of what was not chosen, but for the gain map
+  # pixels that an edge of the mask crosses, which are a mix of the two sides.
+  # A side without a gain map gets the gain that adds no boost. When the gain
+  # maps cannot be combined, the result has none.
+  @spec choose(
+          result :: {:ok, Vimage.t()} | {:error, term()},
+          condition :: Vimage.t(),
+          if_image :: Vimage.t(),
+          else_image :: Vimage.t(),
+          blend :: boolean()
+        ) :: {:ok, Vimage.t()} | {:error, term()}
+  def choose({:ok, %Vimage{} = output}, condition, if_image, else_image, blend) do
+    if choosable?(output, condition, [if_image, else_image]) do
+      attach(output, choose_gain_map(output, condition, if_image, else_image, blend))
+    else
+      remove(output)
+    end
+  end
+
+  def choose(result, _condition, _if_image, _else_image, _blend) do
+    result
+  end
+
+  # A condition of more than one band chooses each band on its own. One that is
+  # read only once, as it is when made from such an image, cannot be read again
+  # for the gain map. The parameters of `output` can come from any of the three
+  # images, and have to be those of the gain map it gets.
+  defp choosable?(output, condition, sides) do
+    Vimage.bands(condition) == 1 and
+      not match?({:ok, 1}, VipsImage.header_value(condition, "vips-sequential")) and
+      Enum.all?([condition | sides], &same_size?(&1, output)) and
+      Enum.all?(sides, &(not gain_map?(&1) or parameters(&1) == parameters(output)))
+  end
+
+  defp same_size?(image, other) do
+    Vimage.width(image) == Vimage.width(other) and Vimage.height(image) == Vimage.height(other)
+  end
+
+  defp choose_gain_map(output, condition, if_image, else_image, blend) do
+    with {:ok, if_map} <- gain_map(if_image),
+         {:ok, else_map} <- gain_map(else_image),
+         {:ok, if_map, else_map} <- pair_gain_maps(output, if_map, else_map),
+         {:ok, mask} <- gain_map_mask(condition, if_map, blend) do
+      Operation.ifthenelse(mask, if_map, else_map, blend: true)
+    end
+  end
+
+  defp pair_gain_maps(output, %Vimage{} = if_map, nil) do
+    with {:ok, flat} <- flat_gain_map(output, if_map) do
+      {:ok, if_map, flat}
+    end
+  end
+
+  defp pair_gain_maps(output, nil, %Vimage{} = else_map) do
+    with {:ok, flat} <- flat_gain_map(output, else_map) do
+      {:ok, flat, else_map}
+    end
+  end
+
+  defp pair_gain_maps(_output, %Vimage{} = if_map, %Vimage{} = else_map) do
+    if same_size?(if_map, else_map) and Vimage.bands(if_map) == Vimage.bands(else_map) and
+         Vimage.format(if_map) == Vimage.format(else_map) do
+      {:ok, if_map, else_map}
+    else
+      {:error, :different_gain_maps}
+    end
+  end
+
+  defp pair_gain_maps(_output, nil, nil) do
+    {:error, :no_gain_map}
+  end
+
+  # A gain map like `gain_map` that adds no boost anywhere.
+  defp flat_gain_map(image, gain_map) do
+    with {:ok, flat} <- Operation.linear(gain_map, [0.0], unit_gain(image, gain_map)) do
+      Operation.cast(flat, Vimage.format(gain_map))
+    end
+  end
+
+  # The condition at the size of the gain map. libvips casts a condition to
+  # 8 bits, and takes any value but 0 as true unless it blends.
+  defp gain_map_mask(condition, gain_map, blend) do
+    x_scale = Vimage.width(gain_map) / Vimage.width(condition)
+    y_scale = Vimage.height(gain_map) / Vimage.height(condition)
+
+    with {:ok, condition} <- Operation.cast(condition, :VIPS_FORMAT_UCHAR),
+         {:ok, mask} <- full_strength(condition, blend) do
+      Operation.resize(mask, x_scale, vscale: y_scale, kernel: :VIPS_KERNEL_LINEAR)
+    end
+  end
+
+  defp full_strength(condition, true) do
+    {:ok, condition}
+  end
+
+  defp full_strength(condition, _blend) do
+    Operation.relational_const(condition, :VIPS_OPERATION_RELATIONAL_NOTEQ, [0.0])
+  end
+
+  @doc false
+  # Removes the gain map of a mutable image in place.
+  @spec remove_from(Vix.Vips.MutableImage.t()) :: :ok | {:error, Image.error()}
+  def remove_from(mutable) do
+    present = Enum.filter(@image_fields, &match?({:ok, _value}, VipsMutableImage.get(mutable, &1)))
+    remove_each(mutable, present)
   end
 
   @doc false

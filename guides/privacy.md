@@ -47,6 +47,21 @@ Photo managers such as Lightroom, Picasa and Windows Photo Gallery write the nam
 
 An EXIF thumbnail is a second, small copy of the picture that not every editor updates, so it can show the image as it was before it was cropped or retouched. The finding gives its size so you can compare it with the image.
 
+## Hiding part of a photo
+
+To hide a face or a number plate, blur it, pixelate it or draw over it. A photo can hold small copies of itself that would still show what is hidden, so these operations deal with them too: they drop the EXIF thumbnail, the thumbnail that Photoshop writes and the previews in the IPTC and XMP, and they blur the gain map of an UltraHDR photo, remove it, or leave the hidden part out of it. Cropping drops the thumbnail and the previews too, and so does `Image.translate/4`, as they would still show what was cut off.
+
+```elixir
+iex> image = Image.open!("test/support/images/gain_map.jpg")
+iex> {:ok, hidden} = Image.Draw.rect(image, 0, 0, 200, 100, color: :black)
+iex> {:ok, jpeg} = Image.write(hidden, :memory, suffix: ".jpg")
+iex> {:ok, findings} = Image.Privacy.scan(jpeg)
+iex> Enum.any?(findings, &(&1.field == :thumbnail))
+false
+```
+
+A change of colour or tone keeps the thumbnail. So does a `Vix.Vips.MutableOperation` function called directly in `Image.mutate/2`: use the `Image.Draw` functions there. Some cameras also keep a preview in the private part of the EXIF, the maker note, which stays. To be certain, write the image with `strip_metadata: true`.
+
 ## Scanning a file rather than an image
 
 libvips does not keep everything in a file. JPEG comment segments, and data appended after the end of a JPEG or PNG, are dropped when the file is opened. Give `Image.Privacy.scan/1` a path or the file's bytes, rather than an opened image, and it reads the file for them too.

@@ -99,6 +99,43 @@ defmodule Image.Vips.Image do
     end
   end
 
+  # Gives metadata fields new values without decoding the image, as
+  # `mutate/2` would, so an image that can be read only once is still whole
+  # afterwards. libvips takes each field from the first image of an operation
+  # that has it, so the image is inserted over a single pixel that carries
+  # them. A field cannot be removed in this way. Each is
+  # `{name, type, value}`, as `Vix.Vips.MutableImage.set/4` takes them.
+  def put_fields(image, fields) do
+    with {:ok, pixel} <- pixel_like(image),
+         {:ok, pixel} <- mutate(pixel, &set_fields(&1, fields)),
+         {:ok, inserted} <- Operation.insert(pixel, image, 0, 0, expand: true) do
+      Operation.copy(inserted,
+        xoffset: Vix.Vips.Image.xoffset(image),
+        yoffset: Vix.Vips.Image.yoffset(image)
+      )
+    end
+  end
+
+  defp pixel_like(image) do
+    with {:ok, pixel} <- Operation.black(1, 1, bands: Vix.Vips.Image.bands(image)),
+         {:ok, pixel} <- Operation.cast(pixel, Vix.Vips.Image.format(image)) do
+      Operation.copy(pixel,
+        interpretation: Vix.Vips.Image.interpretation(image),
+        xres: Vix.Vips.Image.xres(image),
+        yres: Vix.Vips.Image.yres(image)
+      )
+    end
+  end
+
+  defp set_fields(mutable, fields) do
+    Enum.reduce_while(fields, :ok, fn {name, type, value}, :ok ->
+      case Vix.Vips.MutableImage.set(mutable, name, type, value) do
+        :ok -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
+
   defp do_mutate(image, callback) do
     case Vix.Vips.Image.mutate(image, callback) do
       {:error, %Image.Error{}} = error -> error

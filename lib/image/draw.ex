@@ -8,6 +8,13 @@ defmodule Image.Draw do
   functions maintaining a reference to the original
   image.
 
+  What is drawn over an image may be there to hide
+  part of it. So the result has no gain map, which
+  makes an UltraHDR image an ordinary one, and no
+  embedded thumbnail: both would still show what is
+  underneath. See the
+  [privacy](privacy.md#hiding-part-of-a-photo) guide.
+
   """
 
   alias Vix.Vips.Image, as: Vimage
@@ -16,6 +23,8 @@ defmodule Image.Draw do
   alias Vix.Vips.MutableImage
   alias Image.Vips.MutableImage, as: VipsMutableImage
   alias Image.Vips.MutableOperation
+  alias Image.EmbeddedPreview
+  alias Image.GainMap
   alias Image.ICCProfile
   alias Image.Options
 
@@ -108,17 +117,14 @@ defmodule Image.Draw do
       when is_integer(left) and is_integer(top) and left >= 0 and top >= 0 do
     with {:ok, options} <- Options.Draw.validate_options(image, :point, options) do
       VipsImage.mutate(image, fn mut_img ->
-        MutableOperation.draw_rect(mut_img, options.color, left, top, 1, 1)
+        do_rect(mut_img, left, top, 1, 1, options.color, 1, true)
       end)
     end
   end
 
   def point(%MutableImage{} = image, left, top, options) when is_point(left, top) do
     with {:ok, options} <- Options.Draw.validate_options(image, :point, options) do
-      case MutableOperation.draw_rect(image, options.color, left, top, 1, 1) do
-        :ok -> {:ok, image}
-        other -> other
-      end
+      rect(image, left, top, 1, 1, options.color, 1, true)
     end
   end
 
@@ -308,7 +314,9 @@ defmodule Image.Draw do
 
   defp do_rect(%MutableImage{} = image, left, top, width, height, color, stroke_width, fill)
        when fill == true or stroke_width == 1 do
-    MutableOperation.draw_rect(image, color, left, top, width, height, fill: fill)
+    image
+    |> MutableOperation.draw_rect(color, left, top, width, height, fill: fill)
+    |> covered(image)
   end
 
   defp do_rect(%MutableImage{} = image, left, top, width, height, color, stroke_width, _fill) do
@@ -520,7 +528,9 @@ defmodule Image.Draw do
 
   defp do_circle(%MutableImage{} = image, cx, cy, radius, color, stroke_width, fill)
        when stroke_width == 1 or fill == true do
-    MutableOperation.draw_circle(image, color, cx, cy, radius, fill: fill)
+    image
+    |> MutableOperation.draw_circle(color, cx, cy, radius, fill: fill)
+    |> covered(image)
   end
 
   defp do_circle(%MutableImage{} = image, cx, cy, radius, color, 2 = stroke_width, _fill) do
@@ -699,7 +709,9 @@ defmodule Image.Draw do
   end
 
   defp do_line(%MutableImage{} = image, x1, y1, x2, y2, options) do
-    with :ok <- MutableOperation.draw_line(image, options.color, x1, y1, x2, y2) do
+    drawn = MutableOperation.draw_line(image, options.color, x1, y1, x2, y2)
+
+    with :ok <- covered(drawn, image) do
       {:ok, image}
     end
   end
@@ -888,7 +900,9 @@ defmodule Image.Draw do
   end
 
   defp do_image(%MutableImage{} = image, %Vimage{} = sub_image, left, top, options) do
-    with :ok <- MutableOperation.draw_image(image, sub_image, left, top, Map.to_list(options)) do
+    drawn = MutableOperation.draw_image(image, sub_image, left, top, Map.to_list(options))
+
+    with :ok <- covered(drawn, image) do
       {:ok, image}
     end
   end
@@ -1055,9 +1069,10 @@ defmodule Image.Draw do
   end
 
   defp flood(%MutableImage{} = image, left, top, color, equal) do
-    case MutableOperation.draw_flood(image, color, left, top, equal: equal) do
-      {:ok, {%{} = box}} -> {:ok, {image, box}}
-      other -> other
+    with {:ok, {%{} = box}} <-
+           MutableOperation.draw_flood(image, color, left, top, equal: equal),
+         :ok <- covered(:ok, image) do
+      {:ok, {image, box}}
     end
   end
 
@@ -1207,7 +1222,7 @@ defmodule Image.Draw do
       when is_integer(x) and is_integer(y) and x >= 0 and y >= 0 do
     with {:ok, options} <- Options.Draw.validate_options(image, :mask, options) do
       Image.mutate(image, fn mut_img ->
-        MutableOperation.draw_mask(mut_img, options.color, mask, x, y)
+        do_mask(mut_img, mask, x, y, options)
       end)
     end
   end
@@ -1215,7 +1230,7 @@ defmodule Image.Draw do
   def mask(%MutableImage{} = image, %Vimage{} = mask, x, y, options)
       when is_integer(x) and is_integer(y) and x >= 0 and y >= 0 do
     with {:ok, options} <- Options.Draw.validate_options(image, :mask, options),
-         :ok <- MutableOperation.draw_mask(image, options.color, mask, x, y) do
+         :ok <- do_mask(image, mask, x, y, options) do
       {:ok, image}
     end
   end
@@ -1290,7 +1305,7 @@ defmodule Image.Draw do
              is_integer(width) and is_integer(height) and width > 0 and height > 0 do
     with {:ok, _options} <- Options.Draw.validate_options(image, :smudge, options) do
       Image.mutate(image, fn mut_img ->
-        MutableOperation.draw_smudge(mut_img, left, top, width, height)
+        do_smudge(mut_img, left, top, width, height)
       end)
     end
   end
@@ -1299,7 +1314,7 @@ defmodule Image.Draw do
       when is_integer(left) and is_integer(top) and left >= 0 and top >= 0 and
              is_integer(width) and is_integer(height) and width > 0 and height > 0 do
     with {:ok, _options} <- Options.Draw.validate_options(image, :smudge, options),
-         :ok <- MutableOperation.draw_smudge(image, left, top, width, height) do
+         :ok <- do_smudge(image, left, top, width, height) do
       {:ok, image}
     end
   end
@@ -1312,6 +1327,30 @@ defmodule Image.Draw do
       {left, top, width, height},
       "non-negative integer offsets and positive integer dimensions"
     )
+  end
+
+  defp do_mask(%MutableImage{} = image, mask, x, y, options) do
+    image
+    |> MutableOperation.draw_mask(options.color, mask, x, y)
+    |> covered(image)
+  end
+
+  defp do_smudge(%MutableImage{} = image, left, top, width, height) do
+    image
+    |> MutableOperation.draw_smudge(left, top, width, height)
+    |> covered(image)
+  end
+
+  # What was drawn over would still show in the gain map of the image and in
+  # its previews, so they go. An error passes through untouched.
+  defp covered(:ok, image) do
+    with :ok <- GainMap.remove_from(image) do
+      EmbeddedPreview.remove(image)
+    end
+  end
+
+  defp covered(error, _image) do
+    error
   end
 
   defp invalid_argument(operation, name, value, expected) do

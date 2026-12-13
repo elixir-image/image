@@ -80,11 +80,19 @@ Any area a transform exposes, such as the corners of a rotation or the border of
 | `Image.rotate/3` | Rotated with the image |
 | `Image.affine/3`, `Image.translate/4`, `Image.shear/4` | Transformed with the image |
 | `Image.embed/4` | Embedded with a background that adds no boost |
-| `Image.feather/2`, blurs, colour and tone adjustments | Kept unchanged |
+| `Image.blur/2`, `Image.reduce_noise/2`, `Image.pixelate/2`, `Image.dilate/2`, `Image.erode/2` | Filtered with the image |
+| `Image.flatten/2`, and writing a transparent image as a JPEG | No boost where the image is transparent |
+| `Image.if_then_else/4`, `Image.replace_color/2` | Chosen by the same mask, with no boost for a color |
+| `Image.feather/2`, `Image.sharpen/2`, colour and tone adjustments | Kept unchanged |
 | `Image.warp_perspective/4`, `Image.distort/4`, `Image.map/3`, `Image.ripple/2` | Removed |
 | `Image.to_polar_coordinates/2`, `Image.to_rectangular_coordinates/2` | Removed |
 | `Image.compose/3`, `Image.join/2` | Removed |
+| `Image.Draw` functions | Removed |
 | `Image.to_colorspace/2` to another colorspace | Removed |
+
+A gain map is a small greyscale or colour copy of the picture, so it would still show what a blur or a box drawn over the image hides. That is why a blur is applied to it too, and why an operation that covers part of the image removes it or leaves the covered part out of it.
+
+`Image.if_then_else/4` removes the gain map when it cannot choose one by the mask: when the images differ in size, when the mask has more than one band or is made from an image that can be read only once, such as an `Image.thumbnail/3` of a path, or when both images have gain maps that differ in size or parameters.
 
 Colour and tone adjustments keep the gain map because the HDR rendition is the SDR image multiplied by the gain, so an adjustment to the base image carries through. Converting to another colorspace removes it, because the gain map's channel gains are defined in the base image's colour space. Converting to the image's own colorspace keeps it.
 

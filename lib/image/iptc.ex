@@ -27,6 +27,9 @@ defmodule Image.Iptc do
   # Photoshop keeps an MD5 digest of the IPTC data in this resource, and
   # treats the IPTC as edited elsewhere when it no longer matches.
   @iptc_digest_resource 0x0425
+
+  # The thumbnail of Photoshop 4, and of every later version.
+  @thumbnail_resources [0x0409, 0x040C]
   @tag_marker 0x1C
 
   # Photoshop writes "8BIM"; the others appear in files from older
@@ -112,6 +115,9 @@ defmodule Image.Iptc do
   # The envelope and application record versions and the coded character
   # set describe the record rather than hold content.
   @structural_datasets [{1, 0}, {1, 90}, {2, 0}]
+
+  # A small copy of the picture, and the two that give its format.
+  @preview_datasets [{2, 200}, {2, 201}, {2, 202}]
 
   @doc """
   Extracts an IPTC metadata blob into an Elixir map.
@@ -203,6 +209,77 @@ defmodule Image.Iptc do
          "Invalid IPTC data or dataset names #{inspect({iptc, names}, limit: 4)}. " <>
            "Must be a binary and a list of dataset names"
      }}
+  end
+
+  @doc false
+  # Removes the small copies of the picture that an IPTC blob can hold: the
+  # thumbnail of Photoshop, and the preview of IPTC itself. A blob without one
+  # is returned as it is. Photoshop data that cannot be read may hold one, so
+  # none of it is kept.
+  @spec remove_previews(binary()) :: binary()
+  def remove_previews(<<@photoshop_header, resources::binary>>) do
+    @photoshop_header <> remove_preview_resources(resources)
+  end
+
+  def remove_previews(<<signature::binary-size(4), _rest::binary>> = resources)
+      when signature in @resource_signatures do
+    remove_preview_resources(resources)
+  end
+
+  def remove_previews(iim) when is_binary(iim) do
+    case datasets(iim, []) do
+      {:ok, datasets} -> remove_preview_datasets(iim, datasets)
+      {:error, _reason} -> iim
+    end
+  end
+
+  defp remove_preview_datasets(iim, datasets) do
+    if preview?(datasets) do
+      encode_iim(drop_datasets(datasets, @preview_datasets)) || <<>>
+    else
+      iim
+    end
+  end
+
+  defp remove_preview_resources(resources) do
+    case preview_blocks(resources) do
+      {:ok, blocks, false} -> cut_thumbnails(resources, blocks)
+      {:ok, blocks, true} -> cut_preview_datasets(blocks)
+      {:error, _reason} -> <<>>
+    end
+  end
+
+  # The resources, and whether their IPTC holds a preview.
+  defp preview_blocks(resources) do
+    with {:ok, blocks} <- resource_blocks(resources, []),
+         {:ok, datasets} <- datasets(iptc_data(blocks), []) do
+      {:ok, blocks, preview?(datasets)}
+    end
+  end
+
+  defp cut_thumbnails(resources, blocks) do
+    if Enum.any?(blocks, &thumbnail?/1) do
+      encode_blocks(Enum.reject(blocks, &thumbnail?/1)) || <<>>
+    else
+      resources
+    end
+  end
+
+  defp cut_preview_datasets(blocks) do
+    kept = Enum.reject(blocks, &thumbnail?/1)
+
+    case rewrite_iptc_blocks(kept, @preview_datasets) do
+      {:ok, blocks} -> encode_blocks(blocks) || <<>>
+      {:error, _reason} -> <<>>
+    end
+  end
+
+  defp thumbnail?({_signature, id, _name, _data}) do
+    id in @thumbnail_resources
+  end
+
+  defp preview?(datasets) do
+    Enum.any?(datasets, fn {record, number, _value} -> {record, number} in @preview_datasets end)
   end
 
   defp remove_from_resources(resources, names) do

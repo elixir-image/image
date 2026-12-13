@@ -40,6 +40,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 * `Image.remove_metadata/2` with no fields, and `Image.minimize_metadata/2`, keep the frames and timing of an animation, the orientation and an UltraHDR gain map. An animation became one tall image.
 
+* A saved photo no longer shows what was blurred, pixelated, covered, cropped away or made transparent, in its EXIF or Photoshop thumbnail or, for an UltraHDR photo, its gain map. The `Image.Draw` functions now remove a gain map.
+
 * `Image.compose/3`, `Image.join/2`, `Image.if_then_else/4` and `Image.Draw.image/5` convert an image to the ICC profile of the one it goes into, so its colors no longer change.
 
 * `Image.blur/2` and `Image.sharpen/2` weight color by opacity in an image with an alpha band, so the color hidden by transparent pixels no longer shows at an edge. Transparent images come out different from 1.0.0, also from `Image.enhance/2`.

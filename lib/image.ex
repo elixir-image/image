@@ -33,7 +33,8 @@ defmodule Image do
     BlendMode,
     BandFormat,
     GainMap,
-    ICCProfile
+    ICCProfile,
+    EmbeddedPreview
   }
 
   alias Image.Options.{Resize, Thumbnail, Compose, Open, ChromaKey}
@@ -2186,16 +2187,27 @@ defmodule Image do
 
   # A GIF cannot hold an ICC profile, so an image that needs one is converted
   # to sRGB. Every other format that is written holds it.
+  #
+  # A JPEG has no alpha band, so the parts of the image that are transparent are
+  # hidden, and neither its gain map nor its previews may show them.
   defp convert_for_format(image, suffix) when is_binary(suffix) do
-    if String.downcase(suffix) == ".gif" do
-      ICCProfile.to_srgb(image)
-    else
-      {:ok, image}
+    suffix = String.downcase(suffix)
+
+    cond do
+      suffix == ".gif" -> ICCProfile.to_srgb(image)
+      suffix in [".jpg", ".jpeg"] and has_alpha?(image) -> hide_transparent(image)
+      true -> {:ok, image}
     end
   end
 
   defp convert_for_format(image, _suffix) do
     {:ok, image}
+  end
+
+  defp hide_transparent(image) do
+    with {:ok, image} <- readable_twice(image) do
+      without_transparent({:ok, image}, image)
+    end
   end
 
   # A File.Stream carries its path, so the image type can be inferred
@@ -3279,6 +3291,14 @@ defmodule Image do
   enlarged to match the largest by adding zero pixels along
   the bottom and right.
 
+  The gain map of an UltraHDR image is chosen by the condition as
+  well, so it shows nothing of what is not chosen, and a color gets
+  no HDR boost. It is removed when that cannot be done: when the
+  images differ in size, the condition has more than one band or is
+  made from an image that can be read only once, or the two images
+  have gain maps that do not match. See the
+  [HDR and gain maps](hdr_and_gain_maps.md) guide.
+
   The output image is calculated pixel by pixel as:
 
       (condition_image / 255) * if_image + (1 - condition_image / 255) * else_image
@@ -3386,7 +3406,11 @@ defmodule Image do
 
   defp choose(condition_image, if_image, else_image, options) do
     blend = Keyword.get(options, :blend, false)
-    Operation.ifthenelse(condition_image, if_image, else_image, blend: blend)
+
+    condition_image
+    |> Operation.ifthenelse(if_image, else_image, blend: blend)
+    |> GainMap.choose(condition_image, if_image, else_image, blend)
+    |> EmbeddedPreview.drop()
   end
 
   # An image of one color in the colorspace and band format of `target`, for
@@ -4155,11 +4179,52 @@ defmodule Image do
 
   def blur(%Vimage{} = image, options \\ []) do
     with {:ok, options} <- Options.Blur.validate_options(options) do
-      if has_alpha?(image) do
-        blur_by_opacity(image, options)
-      else
-        do_blur(image, options)
-      end
+      blurred =
+        if has_alpha?(image) do
+          blur_by_opacity(image, options)
+        else
+          do_blur(image, options)
+        end
+
+      filtered(blurred, image, fn gain_map, scale ->
+        do_blur(gain_map, %{options | sigma: options.sigma * scale})
+      end)
+    end
+  end
+
+  # Finishes a filter that takes detail out of an image. The gain map still has
+  # that detail, so it is filtered in the same way, by `filter`, which receives
+  # it and its scale. The previews of the image are dropped.
+  defp filtered(result, image, filter) do
+    result
+    |> GainMap.carry(image, fn gain_map, {x_scale, y_scale} ->
+      filter.(gain_map, max(x_scale, y_scale))
+    end)
+    |> EmbeddedPreview.drop()
+  end
+
+  # Finishes an operation that covers part of an image, which its gain map and
+  # its previews would still show.
+  defp covered(result) do
+    result
+    |> GainMap.drop()
+    |> EmbeddedPreview.drop()
+  end
+
+  # Finishes an operation that hides the transparent parts of an image.
+  defp without_transparent(result, image) do
+    result
+    |> GainMap.flatten(image)
+    |> EmbeddedPreview.drop()
+  end
+
+  # The gain map of a flattened image is made from the alpha band of the image,
+  # which is then read twice.
+  defp readable_twice(image) do
+    if GainMap.gain_map?(image) do
+      repeatable(image)
+    else
+      {:ok, image}
     end
   end
 
@@ -5614,12 +5679,12 @@ defmodule Image do
     end
   end
 
-  # The overlay would take on the base image's HDR boost, so a gain map is
-  # removed from the result.
+  # The overlay would take on the base image's HDR boost, and what it covers
+  # would still show in the gain map, so a gain map is removed from the result.
   defp composite(images, blend_modes, x_list, y_list, false) do
     images
     |> Operation.composite(blend_modes, x: x_list, y: y_list)
-    |> GainMap.drop()
+    |> covered()
   end
 
   # Blended in linear light, then converted to the color space the images give
@@ -5631,7 +5696,7 @@ defmodule Image do
 
     with {:ok, encoded} <- composite(images, blend_modes, x_list, y_list, false),
          {:ok, linear} <- Operation.composite(images, blend_modes, options),
-         {:ok, linear} <- GainMap.drop({:ok, linear}) do
+         {:ok, linear} <- covered({:ok, linear}) do
       if Vimage.interpretation(base_image) == :VIPS_INTERPRETATION_scRGB do
         {:ok, linear}
       else
@@ -7162,6 +7227,7 @@ defmodule Image do
     image
     |> each_page(:pixelate, pixelator)
     |> GainMap.carry(image, &pixelate_gain_map(&1, &2, columns, rows))
+    |> EmbeddedPreview.drop()
   end
 
   def pixelate(%Vimage{} = _image, scale) do
@@ -7428,7 +7494,9 @@ defmodule Image do
 
   def thumbnail(%Vimage{} = image, length, options) when is_size(length) do
     with {:ok, options} <- Thumbnail.validate_options(options) do
-      Operation.thumbnail_image(image, length, options)
+      image
+      |> Operation.thumbnail_image(length, options)
+      |> without_cropped(options)
     end
   end
 
@@ -7438,7 +7506,9 @@ defmodule Image do
   def thumbnail(image_path, length, options) when is_binary(image_path) and is_size(length) do
     with {:ok, options} <- Thumbnail.validate_options(options),
          {:ok, _path} <- file_exists?(image_path, :thumbnail) do
-      Operation.thumbnail(image_path, length, options)
+      image_path
+      |> Operation.thumbnail(length, options)
+      |> without_cropped(options)
     end
   end
 
@@ -7470,6 +7540,16 @@ defmodule Image do
       image_or_path,
       "an image or the path to an image file"
     )
+  end
+
+  # A thumbnail that fills its box is cropped to it, and the previews of the
+  # image would still show what was cut off.
+  defp without_cropped(result, options) do
+    if Keyword.get(options, :crop, :VIPS_INTERESTING_NONE) == :VIPS_INTERESTING_NONE do
+      result
+    else
+      EmbeddedPreview.drop(result)
+    end
   end
 
   defp invalid_thumbnail_length(length) do
@@ -7881,6 +7961,10 @@ defmodule Image do
     so its HDR rendition stays aligned. See the
     [HDR and gain maps](hdr_and_gain_maps.md) guide.
 
+  * The previews in the metadata of the image, such as its EXIF
+    thumbnail, are dropped, since they still show what is cropped
+    away.
+
   ### Returns
 
   * `{:ok, cropped_image}`, or
@@ -7919,6 +8003,7 @@ defmodule Image do
       image
       |> crop_pages(left, top, width, height, frame_height)
       |> GainMap.carry(image, &crop_gain_map(&1, &2, {left, top, width, height}))
+      |> EmbeddedPreview.drop()
     end
   end
 
@@ -9148,11 +9233,7 @@ defmodule Image do
   # (black in most colorspaces, paper-white in CMYK), matching how
   # writing to a non-alpha format flattens.
   defp do_flatten(image, nil) do
-    if has_alpha?(image) do
-      Operation.flatten(image)
-    else
-      {:ok, image}
-    end
+    flatten_alpha(image, [])
   end
 
   # The background is resolved even when there is no alpha to flatten,
@@ -9161,15 +9242,19 @@ defmodule Image do
     resolved = Image.BackgroundColor.resolve(image, background)
 
     with {:ok, resolved} <- Image.Error.put_operation(resolved, :flatten) do
-      flatten_onto(image, resolved)
+      # Flatten strips alpha and replaces it with the background, so the
+      # background must be the opaque color part only.
+      flatten_alpha(image, background: Pixel.strip_alpha(resolved, image))
     end
   end
 
-  defp flatten_onto(image, resolved) do
+  defp flatten_alpha(image, options) do
     if has_alpha?(image) do
-      # Flatten strips alpha and replaces it with the background, so the
-      # background must be the opaque color part only.
-      Operation.flatten(image, background: Pixel.strip_alpha(resolved, image))
+      with {:ok, image} <- readable_twice(image) do
+        image
+        |> Operation.flatten(options)
+        |> without_transparent(image)
+      end
     else
       {:ok, image}
     end
@@ -9286,9 +9371,7 @@ defmodule Image do
   def dilate(image, radius \\ 1)
 
   def dilate(image, radius) when is_integer(radius) and radius in @rank_radius_range do
-    radius = radius + radius * 2
-    index = radius * radius - 1
-    Operation.rank(image, radius, radius, index)
+    rank(image, radius + radius * 2, &(&1 * &1 - 1))
   end
 
   def dilate(_image, radius) do
@@ -9405,8 +9488,7 @@ defmodule Image do
   def erode(image, radius \\ 1)
 
   def erode(image, radius) when is_integer(radius) and radius in @rank_radius_range do
-    radius = radius + radius * 2
-    Operation.rank(image, radius, radius, 0)
+    rank(image, radius + radius * 2, fn _size -> 0 end)
   end
 
   def erode(_image, radius) do
@@ -15710,11 +15792,34 @@ defmodule Image do
 
   def reduce_noise(%Vimage{} = image, window_size)
       when is_integer(window_size) and window_size > 0 do
-    Operation.rank(image, window_size, window_size, div(window_size * window_size, 2))
+    rank(image, window_size, &div(&1 * &1, 2))
   end
 
   def reduce_noise(%Vimage{} = _image, window_size) do
     invalid_argument(:reduce_noise, "window size", window_size, "a positive integer")
+  end
+
+  # Gives each pixel the value at `index`, in order of size, of the square of
+  # `size` pixels around it. The index is a function of the size, which is
+  # smaller for the gain map, though never so small that it has no effect.
+  defp rank(image, size, index) do
+    image
+    |> Operation.rank(size, size, index.(size))
+    |> filtered(image, fn gain_map, scale ->
+      size = gain_map_window(gain_map, size, scale)
+      Operation.rank(gain_map, size, size, index.(size))
+    end)
+  end
+
+  # libvips ranks an odd window that fits in the image.
+  defp gain_map_window(_gain_map, 1, _scale) do
+    1
+  end
+
+  defp gain_map_window(gain_map, size, scale) do
+    size = max(ceil(size * scale), 3)
+    odd = size + 1 - rem(size, 2)
+    min(odd, min(width(gain_map), height(gain_map)))
   end
 
   @doc """
@@ -15992,6 +16097,17 @@ defmodule Image do
     image
     |> affine_bands(matrix, options)
     |> carry_affine_gain_map(image, matrix, options)
+    |> without_cut_off(options)
+  end
+
+  # An output area or a displacement can move a part of the image out of the
+  # frame, and the previews would still show it.
+  defp without_cut_off(result, options) do
+    if Enum.any?([:oarea, :idx, :idy, :odx, :ody], &Keyword.has_key?(options, &1)) do
+      EmbeddedPreview.drop(result)
+    else
+      result
+    end
   end
 
   # Applies the same affine transform to the gain map, placed by where libvips

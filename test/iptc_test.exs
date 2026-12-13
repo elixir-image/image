@@ -266,6 +266,63 @@ defmodule Image.IptcTest do
     end
   end
 
+  describe "remove_previews/1" do
+    @thumbnail <<0xFF, 0xD8, 0xFF, "thumbnail">>
+
+    test "removes the thumbnails of Photoshop and keeps every other byte" do
+      caption = resource(0x0404, iim([{2, 120, "A caption"}]))
+      name = resource(0x03ED, "odd")
+
+      for id <- [0x0409, 0x040C] do
+        blocks = caption <> resource(id, @thumbnail) <> name
+
+        assert Image.Iptc.remove_previews(blocks) == caption <> name
+
+        assert Image.Iptc.remove_previews("Photoshop 3.0\0" <> blocks) ==
+                 "Photoshop 3.0\0" <> caption <> name
+      end
+    end
+
+    test "removes the preview of IPTC itself" do
+      caption = {2, 120, "A caption"}
+      preview = [{2, 200, <<0, 11>>}, {2, 201, <<0, 1>>}, {2, 202, @thumbnail}]
+
+      assert Image.Iptc.remove_previews(iim([caption | preview])) == iim([caption])
+      assert Image.Iptc.remove_previews(iim(preview)) == <<>>
+
+      assert Image.Iptc.remove_previews(resource(0x0404, iim([caption | preview]))) ==
+               resource(0x0404, iim([caption]))
+    end
+
+    test "returns data without a preview as it is" do
+      caption = iim([{2, 120, "A caption"}])
+
+      for data <- [
+            caption,
+            caption <> <<0, 0, 0>>,
+            resource(0x0404, caption) <> <<0, 0>>,
+            "Photoshop 3.0\0" <> resource(0x0404, caption),
+            "Photoshop 3.0\0",
+            "not IPTC",
+            <<>>
+          ] do
+        assert Image.Iptc.remove_previews(data) == data
+      end
+    end
+
+    test "keeps nothing of Photoshop data that cannot be read" do
+      cut_short = binary_part(resource(0x040C, @thumbnail), 0, 18)
+
+      assert Image.Iptc.remove_previews("Photoshop 3.0\0" <> cut_short) == "Photoshop 3.0\0"
+      assert Image.Iptc.remove_previews(cut_short) == <<>>
+    end
+
+    defp resource(id, data) do
+      <<"8BIM", id::16, 0, 0, byte_size(data)::32>> <>
+        data <> :binary.copy(<<0>>, rem(byte_size(data), 2))
+    end
+  end
+
   # IIM datasets whose value is their own "record:dataset" numbers.
   defp numbered_iim(keys) do
     iim(for {record, number} <- keys, do: {record, number, "#{record}:#{number}"})

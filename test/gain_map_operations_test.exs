@@ -321,13 +321,215 @@ defmodule Image.GainMap.Operations.Test do
     end
   end
 
-  describe "blur/2, sharpen/2 and unsharp_mask/2" do
-    test "keep the gain map unchanged, as they do not move anything", %{image: image} do
+  describe "blur/2, reduce_noise/2, dilate/2 and erode/2" do
+    test "filter the gain map at its own scale", %{image: image} do
+      {:ok, gain_map} = Image.GainMap.gain_map(image)
+      {:ok, blurred} = Image.blur(image, sigma: 8.0)
+      {:ok, blurred_map} = Image.GainMap.gain_map(blurred)
+
+      assert Image.to_list(blurred_map) ==
+               Image.to_list(elem(Operation.gaussblur(gain_map, 4.0, "min-ampl": 0.2), 1))
+
+      # Each uses a window of 9 pixels, which is 5 pixels of the gain map.
+      for {filtered, index} <- [
+            {Image.erode!(image, 3), 0},
+            {Image.reduce_noise!(image, 9), 12},
+            {Image.dilate!(image, 3), 24}
+          ] do
+        {:ok, filtered_map} = Image.GainMap.gain_map(filtered)
+        {:ok, ranked} = Operation.rank(gain_map, 5, 5, index)
+        assert Image.to_list(filtered_map) == Image.to_list(ranked)
+      end
+    end
+
+    test "leave no outline in the gain map of a saved file" do
+      image = Image.open!(image_path("gain_map.jpg"))
+      before = detail(round_trip(image))
+
+      for {changed, left} <- [
+            {Image.blur!(image, sigma: 40.0), 0.1},
+            {Image.blur!(image, sigma: 40.0, precision: :float), 0.1},
+            {Image.reduce_noise!(image, 61), 0.5}
+          ] do
+        assert detail(round_trip(changed)) < before * left
+      end
+    end
+
+    test "work for a window larger than the gain map", %{image: image} do
+      small = Image.crop!(image, 0, 0, 12, 12)
+
+      for changed <- [Image.reduce_noise!(small, 11), Image.dilate!(small, 3)] do
+        assert {:ok, %Vix.Vips.Image{} = gain_map} = Image.GainMap.gain_map(changed)
+        assert Image.shape(gain_map) == {6, 6, 1}
+        assert {:ok, _binary} = Image.write(changed, :memory, suffix: ".jpg")
+      end
+    end
+  end
+
+  describe "flatten/2 and writing a transparent image as a JPEG" do
+    test "give what was transparent no boost, and keep the rest", %{image: image} do
+      {left, top, width, height} = @marker
+      mask = Image.new!(Image.width(image), Image.height(image), bands: 1, color: 255)
+      hole = div(width, 2)
+      {:ok, mask} = Image.Draw.rect(mask, left, top, hole, height, color: 0)
+      {:ok, transparent} = Image.add_alpha(image, mask)
+      {:ok, flattened} = Image.flatten(transparent, background: :white)
+      # `Image.to_colorspace/2` would remove the gain map.
+      {:ok, deep} = Operation.colourspace(transparent, :VIPS_INTERPRETATION_RGB16)
+      {:ok, source_map} = Image.GainMap.gain_map(image)
+      marker = gain_mean({image, source_map}, @marker)
+
+      for result <- [flattened, transparent, Image.flatten!(deep)] do
+        {_reloaded, gain_map} = round_trip(result)
+
+        hidden = gain_mean({result, gain_map}, {left + 4, top + 4, hole - 8, height - 8})
+        shown = gain_mean({result, gain_map}, {left + hole + 4, top + 4, hole - 8, height - 8})
+        assert hidden < 4
+        assert_in_delta shown, marker, 4
+      end
+    end
+
+    test "leave the gain map of an opaque image as it is", %{image: image} do
+      {:ok, gain_map} = Image.GainMap.gain_map(image)
+      {:ok, flattened} = Image.flatten(Image.add_alpha!(image, :opaque))
+      {:ok, kept} = Image.GainMap.gain_map(flattened)
+
+      assert Image.to_list(kept) == Image.to_list(gain_map)
+    end
+  end
+
+  describe "operations that cover part of an image" do
+    test "remove the gain map", %{image: image} do
+      {width, height, _bands} = Image.shape(image)
+      box = Image.new!(20, 20, color: :black)
+
+      for result <- [
+            Image.Draw.rect(image, 0, 0, width, height, color: :black),
+            Image.Draw.rect(image, 0, 0, 20, 20, color: :black, fill: false, stroke_width: 3),
+            Image.Draw.circle(image, 50, 50, 20, color: :black),
+            Image.Draw.circle(image, 50, 50, 20, color: :black, fill: false, stroke_width: 5),
+            Image.Draw.line(image, 0, 0, 50, 50, color: :black),
+            Image.Draw.point(image, 5, 5, color: :black),
+            Image.Draw.image(image, box, 0, 0),
+            Image.Draw.mask(image, Image.new!(20, 20, bands: 1, color: 255), 0, 0),
+            Image.Draw.smudge(image, 0, 0, 50, 50),
+            Image.mutate(image, &Image.Draw.rect!(&1, 0, 0, 20, 20, color: :black))
+          ] do
+        assert_gain_map_removed(result)
+      end
+
+      {:ok, {flooded, _box}} = Image.Draw.flood(image, 5, 5, color: :black)
+      assert_gain_map_removed({:ok, flooded})
+    end
+  end
+
+  describe "if_then_else/4 and replace_color/2" do
+    # The mask chooses the if image in this rectangle, which holds a part of
+    # the gain map that is bright and a part that is not.
+    @chosen {40, 30, 200, 100}
+
+    setup %{image: image} do
+      {width, height, _bands} = Image.shape(image)
+      black = Image.new!(width, height, bands: 1, color: 0)
+      {left, top, chosen_width, chosen_height} = @chosen
+      mask = Image.Draw.rect!(black, left, top, chosen_width, chosen_height, color: 255)
+      {:ok, mask: mask, original: gain_map!(image)}
+    end
+
+    test "give a color no boost, and keep the gain map elsewhere", context do
+      %{image: image, mask: mask, original: original} = context
+      covered = Image.if_then_else!(mask, :black, image)
+      uncovered = Image.if_then_else!(mask, image, :black)
+
+      {_image, saved} = round_trip(covered)
+      assert largest(inside(gain_map!(covered))) == 0
+      assert largest(inside(saved)) == 0
+
+      assert gain_map!(covered) |> below() |> Image.to_list() ==
+               original |> below() |> Image.to_list()
+
+      assert uncovered |> gain_map!() |> inside() |> Image.to_list() ==
+               original |> inside() |> Image.to_list()
+
+      assert uncovered |> gain_map!() |> below() |> largest() == 0
+      assert largest(inside(original)) > 50
+    end
+
+    test "take the gain map of each image where it is chosen", context do
+      %{image: image, mask: mask} = context
+      blurred = Image.blur!(image, sigma: 30.0)
+      hidden = gain_map!(Image.if_then_else!(mask, blurred, image))
+
+      assert hidden |> inside() |> Image.to_list() ==
+               blurred |> gain_map!() |> inside() |> Image.to_list()
+
+      assert hidden |> below() |> Image.to_list() ==
+               context.original |> below() |> Image.to_list()
+    end
+
+    test "take every condition that is not 0 as true, unless they blend", context do
+      %{image: image, mask: mask, original: original} = context
+      faint = Image.Math.divide!(mask, 255.0)
+      {:ok, half} = Operation.linear(mask, [0.5], [0.0])
+
+      assert largest(inside(gain_map!(Image.if_then_else!(faint, :black, image)))) == 0
+
+      # libvips casts this one to 0, so it chooses the image.
+      {:ok, too_faint} = Operation.linear(faint, [0.5], [0.0])
+      kept = gain_map!(Image.if_then_else!(too_faint, :black, image))
+      assert Image.to_list(kept) == Image.to_list(original)
+
+      blended = gain_map!(Image.if_then_else!(half, :black, image, blend: true))
+      assert_in_delta largest(inside(blended)), largest(inside(original)) / 2, 1
+    end
+
+    test "use the gain for no boost that the gain map has", %{image: image, mask: mask} do
+      image = with_parameters(image, [0.5, 0.5, 0.5], [2.0, 2.0, 2.0], [1.0, 1.0, 1.0])
+      covered = gain_map!(Image.if_then_else!(mask, :black, image))
+
+      assert_in_delta Image.get_pixel!(covered, 70, 40) |> hd(), 127, 1
+    end
+
+    test "remove a gain map that the mask cannot choose", %{image: image, mask: mask} do
+      other = with_parameters(image, [1.0, 1.0, 1.0], [8.0, 8.0, 8.0], [1.0, 1.0, 1.0])
+      small = Image.crop!(image, 0, 0, 200, 100)
+      {:ok, bands} = Operation.bandjoin([mask, mask, mask])
+      once = once!()
+      {:ok, from_once} = Image.Math.greater_than(once[0], 128)
+
+      assert_gain_map_removed(Image.if_then_else(mask, other, image))
+      assert_gain_map_removed(Image.if_then_else(mask, small, image))
+      assert_gain_map_removed(Image.if_then_else(bands, :black, image))
+      assert_gain_map_removed(Image.if_then_else(from_once, :black, once))
+      assert_gain_map_removed(Image.if_then_else(mask, :black, Image.new!(480, 260)))
+    end
+
+    test "leave an image that can be read only once readable" do
+      once = once!()
+      {width, height, _bands} = Image.shape(once)
+      mask = Image.new!(width, height, bands: 1, color: 255)
+      {:ok, covered} = Image.if_then_else(mask, :black, once)
+
+      {_image, gain_map} = round_trip(covered)
+      assert largest(gain_map) <= 1
+    end
+
+    test "replace_color/2 gives the new color no boost", %{image: image, original: original} do
+      marker = Image.get_pixel!(image, 60, 60)
+      {:ok, replaced} = Image.replace_color(image, color: marker, replace_with: :black)
+      {:ok, nothing} = Image.replace_color(image, color: [1, 255, 1], replace_with: :black)
+
+      assert Image.get_pixel!(replaced, 60, 60) == [0, 0, 0]
+      assert Image.get_pixel!(gain_map!(replaced), 30, 30) == [0]
+      assert Image.to_list(gain_map!(nothing)) == Image.to_list(original)
+    end
+  end
+
+  describe "sharpen/2 and unsharp_mask/2" do
+    test "keep the gain map unchanged, as they hide nothing", %{image: image} do
       {:ok, gain_map} = Image.GainMap.gain_map(image)
 
       for changed <- [
-            Image.blur!(image),
-            Image.blur!(image, sigma: 1.0, precision: :float),
             Image.sharpen!(image),
             Image.unsharp_mask!(image, amount: 2, threshold: 0.01)
           ] do
@@ -348,6 +550,43 @@ defmodule Image.GainMap.Operations.Test do
       assert {480, 260, 1} = Image.shape(feathered)
       assert {240, 130, 1} = Image.shape(gain_map)
     end
+  end
+
+  # How much the gain map differs from itself blurred, which is its outlines.
+  # A thumbnail of a path, which libvips reads once from the file.
+  defp once! do
+    {:ok, image} = Image.thumbnail(image_path("gain_map.jpg"), 240)
+    assert Vix.Vips.Image.header_value(image, "vips-sequential") == {:ok, 1}
+    image
+  end
+
+  defp gain_map!(image) do
+    {:ok, %Vix.Vips.Image{} = gain_map} = Image.GainMap.gain_map(image)
+    gain_map
+  end
+
+  # The part of a gain map inside the chosen rectangle, and a part below it,
+  # both clear of the JPEG blocks that its edges cross.
+  defp inside(gain_map) do
+    Image.crop!(gain_map, 24, 24, 88, 32)
+  end
+
+  defp below(gain_map) do
+    Image.crop!(gain_map, 0, 68, 240, 60)
+  end
+
+  defp largest(image) do
+    {:ok, {largest, _position}} = Operation.max(image)
+    largest
+  end
+
+  defp detail({_image, gain_map}) do
+    {:ok, gain_map} = Operation.cast(gain_map, :VIPS_FORMAT_FLOAT)
+    {:ok, blurred} = Operation.gaussblur(gain_map, 3.0)
+    {:ok, difference} = Operation.subtract(gain_map, blurred)
+    {:ok, size} = Operation.abs(difference)
+    {:ok, mean} = Operation.avg(size)
+    mean
   end
 
   defp assert_gain_map_removed(result) do
