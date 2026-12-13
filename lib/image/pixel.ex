@@ -45,6 +45,7 @@ defmodule Image.Pixel do
 
   alias Vix.Vips.Image, as: Vimage
   alias Vix.Vips.MutableImage
+  alias Image.Vips.MutableImage, as: VipsMutableImage
   alias Image.ICCProfile
   alias Image.Vips.Operation
 
@@ -108,6 +109,7 @@ defmodule Image.Pixel do
     labs: {Color.Lab, :short_lab},
     lch: {Color.LCHab, :float_lch},
     cmyk: {Color.CMYK, :uchar_cmyk},
+    cmyk16: {Color.CMYK, :ushort_cmyk},
     hsv: {Color.HSV, :uchar_hsv},
     bw: {Color.RGB, :uchar_grey},
     grey16: {Color.RGB, :ushort_grey},
@@ -187,8 +189,8 @@ defmodule Image.Pixel do
   * For 8-bit interpretations (`:srgb`, `:rgb`, `:cmyk`, `:hsv`,
     `:bw`) the output is integers in `0..255`.
 
-  * For 16-bit interpretations (`:rgb16`, `:grey16`) the output is
-    integers in `0..65535`.
+  * For 16-bit images (`:rgb16`, `:grey16`, and `:cmyk` of 16 bits)
+    the output is integers in `0..65535`.
 
   * For `:scrgb`, `:lab`, `:lch`, `:oklab`, `:oklch`, `:xyz`, `:yxy`
     and `:cmc` the color bands are floats in the range libvips uses for
@@ -311,7 +313,7 @@ defmodule Image.Pixel do
   # A list of inks, one for each band of a CMYK image, is not an sRGB color. A
   # mutable image has four color bands only when it is in CMYK.
   defp profile_for(%Vimage{} = image, color, _color_bands) do
-    if Image.colorspace(image) == :cmyk and encoded_for?(image, color) do
+    if space(image) in [:cmyk, :cmyk16] and encoded_for?(image, color) do
       nil
     else
       ICCProfile.required(image)
@@ -355,27 +357,50 @@ defmodule Image.Pixel do
     end
   end
 
-  defp depth(%Vimage{} = image) do
-    if Image.colorspace(image) in [:rgb16, :grey16] do
+  defp depth(image) do
+    if space(image) in [:rgb16, :grey16, :cmyk16] do
       16
     else
       8
     end
   end
 
-  defp depth(%MutableImage{}) do
-    8
+  # The color space of an image, as `Image.colorspace/1` gives it, but with
+  # `:cmyk16` for CMYK of 16 bits, which libvips gives the same interpretation
+  # as CMYK of 8 bits.
+  defp space(%Vimage{} = image) do
+    with_depth(Image.colorspace(image), Vimage.format(image))
+  end
+
+  defp space(%MutableImage{} = image) do
+    case {VipsMutableImage.get(image, "interpretation"), VipsMutableImage.get(image, "format")} do
+      {{:ok, interpretation}, {:ok, format}} ->
+        interpretation
+        |> Image.Interpretation.decode_interpretation()
+        |> with_depth(format)
+
+      _unknown ->
+        :srgb
+    end
+  end
+
+  defp with_depth(:cmyk, :VIPS_FORMAT_USHORT) do
+    :cmyk16
+  end
+
+  defp with_depth(space, _format) do
+    space
   end
 
   defp encoded_for?(%Vimage{} = image, color) when is_list(color) do
-    interpretation = Image.colorspace(image)
+    interpretation = space(image)
     {bands, _has_alpha} = pixel_layout(image, interpretation)
     length(color) == bands and pre_encoded?(color, interpretation)
   end
 
   defp encoded_for?(%MutableImage{} = image, color) when is_list(color) do
     match?({:ok, {_w, _h, bands}} when bands == length(color), MutableImage.shape(image)) and
-      pre_encoded?(color, :srgb)
+      pre_encoded?(color, space(image))
   end
 
   defp encoded_for?(_image, _color) do
@@ -425,7 +450,7 @@ defmodule Image.Pixel do
     Enum.all?(list, fn v -> is_integer(v) and v >= 0 and v <= 255 end)
   end
 
-  defp pre_encoded?(list, interpretation) when interpretation in [:rgb16, :grey16] do
+  defp pre_encoded?(list, interpretation) when interpretation in [:rgb16, :grey16, :cmyk16] do
     Enum.all?(list, fn v -> is_integer(v) and v >= 0 and v <= 65_535 end)
   end
 
@@ -442,7 +467,7 @@ defmodule Image.Pixel do
   end
 
   defp do_to_pixel_vimage(image, color, options) do
-    interpretation = Image.colorspace(image)
+    interpretation = space(image)
     {bands, has_alpha} = pixel_layout(image, interpretation)
     do_to_pixel(interpretation, bands, has_alpha, color, options)
   end
@@ -457,17 +482,10 @@ defmodule Image.Pixel do
     {Vimage.bands(image), Vimage.has_alpha?(image)}
   end
 
-  # MutableImage does not expose an interpretation accessor, so we
-  # default to :srgb. The mutable code path is almost always sRGB
-  # because Image.mutate/2 is mostly used by the drawing functions
-  # which assume sRGB inputs today. Callers who need exact
-  # interpretation handling for mutable images should call
-  # to_pixel/3 with the source Vimage before entering the mutate
-  # block.
   defp do_to_pixel_mutable(image, color, options) do
     with {:ok, {_w, _h, bands}} <- MutableImage.shape(image),
          {:ok, has_alpha} <- MutableImage.has_alpha?(image) do
-      do_to_pixel(:srgb, bands, has_alpha, color, options)
+      do_to_pixel(space(image), bands, has_alpha, color, options)
     end
   end
 
@@ -813,7 +831,7 @@ defmodule Image.Pixel do
       end
 
     with {:ok, unit} <- opacity_fraction(opacity),
-         {:ok, {_target_module, encoder}} <- target_for(Image.colorspace(image), color_bands) do
+         {:ok, {_target_module, encoder}} <- target_for(space(image), color_bands) do
       {:ok, scale_alpha_to_encoder(unit, encoder)}
     end
   end
@@ -1098,6 +1116,10 @@ defmodule Image.Pixel do
     {:ok, [scale(c, 255), scale(m, 255), scale(y, 255), scale(k, 255)]}
   end
 
+  defp encode(:ushort_cmyk, %Color.CMYK{c: c, m: m, y: y, k: k}) do
+    {:ok, [scale(c, 65_535), scale(m, 65_535), scale(y, 65_535), scale(k, 65_535)]}
+  end
+
   # libvips HSV uses uchar (0..255) for all three channels.
   # Color.HSV uses [0, 1] for h, s, v.
   defp encode(:uchar_hsv, %Color.HSV{h: h, s: s, v: v}) do
@@ -1203,7 +1225,7 @@ defmodule Image.Pixel do
     :float_oklch,
     :float_cmc
   ]
-  @alpha_max_65535 [:ushort_rgb, :ushort_grey]
+  @alpha_max_65535 [:ushort_rgb, :ushort_cmyk, :ushort_grey]
   @alpha_max_1 [:float_rgb, :float_grey]
 
   # The alpha band uses the same numeric type as the rest of the

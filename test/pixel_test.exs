@@ -302,6 +302,75 @@ defmodule Image.PixelTest do
     end
   end
 
+  describe "to_pixel/3 against a 16-bit CMYK image" do
+    setup do
+      {:ok, image} = Image.to_colorspace(Image.new!(4, 4, color: :white), :cmyk, depth: 16)
+      {:ok, untagged} = Image.ICCProfile.remove(image)
+      {:ok, transparent} = Vix.Vips.Operation.bandjoin_const(image, [65_535.0])
+      {:ok, image: image, untagged: untagged, transparent: transparent}
+    end
+
+    test "gives inks of 16 bits, the 8-bit ones scaled", %{image: image} do
+      {:ok, eight_bit} = Image.to_colorspace(Image.new!(4, 4, color: :white), :cmyk, [])
+
+      for color <- [:red, [128, 128, 128], "#336699"] do
+        {:ok, inks} = Pixel.to_pixel(image, color)
+        {:ok, eight_bit_inks} = Pixel.to_pixel(eight_bit, color)
+
+        for {ink, eight_bit_ink} <- Enum.zip(inks, eight_bit_inks) do
+          assert_in_delta ink / 257, eight_bit_ink, 1
+        end
+      end
+    end
+
+    test "without a profile, and with an alpha band", context do
+      assert Pixel.to_pixel(context.untagged, :red) == {:ok, [0, 65_535, 65_535, 0]}
+
+      assert {:ok, [_c, _m, _y, _k, 32_768]} =
+               Pixel.to_pixel(context.transparent, :red, opacity: 0.5)
+
+      assert Pixel.alpha_for(context.transparent, :opaque) == {:ok, 65_535}
+    end
+
+    test "takes four inks of 16 bits as they are", %{image: image} do
+      inks = [0, 52_933, 39_511, 5_894]
+      assert Pixel.to_pixel(image, inks) == {:ok, inks}
+    end
+
+    test "draws the color by every route", %{image: image} do
+      {:ok, inks} = Pixel.to_pixel(image, :red)
+      mask = Image.new!(4, 4, bands: 1, color: 255)
+
+      for {:ok, drawn} <- [
+            Image.Draw.rect(image, 0, 0, 2, 2, color: :red),
+            Image.mutate(image, &Image.Draw.rect(&1, 0, 0, 2, 2, color: :red)),
+            Image.embed(image, 6, 6, x: 2, y: 2, background: :red),
+            Image.if_then_else(mask, :red, image)
+          ] do
+        assert Image.get_pixel!(drawn, 0, 0) == inks
+      end
+    end
+  end
+
+  describe "to_pixel/3 against a mutable image" do
+    test "encodes for its color space and depth, as a draw on the image does" do
+      {:ok, rgb16} = Image.to_colorspace(Image.new!(4, 4, color: :black), :rgb16)
+      {:ok, grey16} = Image.to_colorspace(Image.new!(4, 4, color: :black), :grey16)
+      {:ok, cmyk} = Image.to_colorspace(Image.new!(4, 4, color: :black), :cmyk)
+      {:ok, cmyk} = Image.ICCProfile.remove(cmyk)
+      {:ok, lab} = Image.to_colorspace(Image.new!(4, 4, color: :black), :lab)
+
+      for image <- [rgb16, Image.add_alpha!(rgb16, :opaque), grey16, cmyk, lab],
+          color <- [:red, [128, 128, 128], "#33669980"] do
+        {:ok, drawn} = Image.Draw.rect(image, 0, 0, 2, 2, color: color)
+        {:ok, changed} = Image.mutate(image, &Image.Draw.rect(&1, 0, 0, 2, 2, color: color))
+
+        assert Image.get_pixel!(changed, 0, 0) == Image.get_pixel!(drawn, 0, 0),
+               inspect({Image.colorspace(image), color})
+      end
+    end
+  end
+
   describe "to_pixel/3 against a B/W image" do
     setup do
       {:ok, image} = Image.new(2, 2, color: 0, bands: 1)
