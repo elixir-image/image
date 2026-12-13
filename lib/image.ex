@@ -15573,8 +15573,11 @@ defmodule Image do
   Reduces an image's tonal range to `levels` distinct values
   per band ("posterize").
 
-  Each band is quantized into `levels` evenly-spaced bands; the
-  result is a flat-shaded, comic-strip rendering of the source.
+  Each band's range is divided into `levels` equal steps, and every
+  value in a step becomes one of `levels` values spread evenly from
+  the lowest to the highest the band can hold. With 2 levels an
+  8-bit band becomes 0 or 255, and with 4 levels 0, 85, 170 or 255.
+  The result is a flat-shaded, comic-strip rendering of the source.
 
   Alpha bands are preserved unchanged. The image is processed
   in its current colour space — call `to_colorspace/2` first
@@ -15582,7 +15585,9 @@ defmodule Image do
 
   ### Arguments
 
-  * `image` is any `t:Vix.Vips.Image.t/0`.
+  * `image` is any `t:Vix.Vips.Image.t/0` whose bands hold
+    unsigned integers, such as 8-bit or 16-bit RGB, grey or CMYK,
+    or floats from `0.0` to `1.0`, such as scRGB.
 
   * `levels` is an integer in `2..256`. Lower values produce
     flatter output; `2` is a strict two-tone per band.
@@ -15591,7 +15596,9 @@ defmodule Image do
 
   * `{:ok, posterized_image}`, or
 
-  * `{:error, reason}`.
+  * `{:error, reason}`. An image in a colour space whose bands
+    have other ranges, such as Lab or LCh, returns
+    `{:error, %Image.Error{reason: :invalid_argument}}`.
 
   ### Example
 
@@ -15606,26 +15613,69 @@ defmodule Image do
           {:ok, Vimage.t()} | {:error, error()}
   def posterize(%Vimage{} = image, levels)
       when is_integer(levels) and levels >= 2 and levels <= 256 do
-    use Image.Math
-
-    band_format = Vix.Vips.Image.format(image)
-    step = 256.0 / levels
-
-    without_alpha_band(image, fn srgb ->
-      # Quantize each band: floor(value / step) * step.
-      # Cast to integer first to perform the floor — the band
-      # format is restored at the end so the output matches the
-      # input pixel type.
-      with {:ok, divided} <- Operation.linear(srgb, [1.0 / step], [0.0]),
-           {:ok, floored} <- Operation.cast(divided, :VIPS_FORMAT_UCHAR),
-           {:ok, quantized} <- Operation.linear(floored, [step], [0.0]) do
-        Operation.cast(quantized, band_format)
-      end
-    end)
+    case posterize_range(image) do
+      {:ok, range} -> without_alpha_band(image, &quantize(&1, levels, range))
+      {:error, _reason} = error -> error
+    end
   end
 
   def posterize(%Vimage{} = _image, levels) do
     invalid_argument(:posterize, "levels", levels, "an integer in 2..256")
+  end
+
+  # The highest value a band holds, and the width of the range that the
+  # steps divide: one more than the highest for an integer band, so that
+  # the highest value falls in the last step.
+  defp posterize_range(image) do
+    if Map.has_key?(@color_space_band_maxima, colorspace(image)) do
+      posterize_unsupported(image)
+    else
+      format_range(band_format(image), image)
+    end
+  end
+
+  defp format_range({:u, bits}, _image) do
+    highest = :math.pow(2, bits) - 1
+    {:ok, {highest, highest + 1, true}}
+  end
+
+  defp format_range({:f, _bits}, _image) do
+    {:ok, {1.0, 1.0, false}}
+  end
+
+  defp format_range(_format, image) do
+    posterize_unsupported(image)
+  end
+
+  defp posterize_unsupported(image) do
+    invalid_argument(
+      :posterize,
+      "colour space",
+      colorspace(image),
+      "one whose bands hold unsigned integers or floats from 0.0 to 1.0"
+    )
+  end
+
+  # Each value becomes the index of its step, clamped for floats beyond
+  # 0.0..1.0, and the index is spread back over the range.
+  defp quantize(bands, levels, {highest, width, integer?}) do
+    format = Vix.Vips.Image.format(bands)
+
+    with {:ok, scaled} <- Operation.linear(bands, [levels / width], [0.0]),
+         {:ok, step} <- Operation.round(scaled, :VIPS_OPERATION_ROUND_FLOOR),
+         {:ok, step} <- Operation.clamp(step, max: levels - 1.0),
+         {:ok, spread} <- Operation.linear(step, [highest / (levels - 1)], [0.0]),
+         {:ok, spread} <- round_for(spread, integer?) do
+      Operation.cast(spread, format)
+    end
+  end
+
+  defp round_for(image, true) do
+    Operation.round(image, :VIPS_OPERATION_ROUND_RINT)
+  end
+
+  defp round_for(image, false) do
+    {:ok, image}
   end
 
   @doc """
@@ -15652,7 +15702,7 @@ defmodule Image do
       iex> image = Image.new!(5, 5, color: [100, 150, 200])
       iex> posterized = Image.posterize!(image, 4)
       iex> Image.get_pixel!(posterized, 2, 2)
-      [64, 128, 192]
+      [85, 170, 255]
 
   """
   @doc since: "0.67.0"

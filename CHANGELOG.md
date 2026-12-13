@@ -36,6 +36,8 @@ This is the changelog for Image version 1.1.0 released on December 11th, 2026. F
 
 ### Fixed
 
+* `Image.posterize/2` spreads its levels from the lowest value a band holds to the highest, so 2 levels give 0 and 255 rather than 0 and 128. 16-bit and float images keep their range rather than being clipped to 8 bits.
+
 * `Image.stream/2`, and `Image.write/3` to a stream or `Plug.Conn`, write TIFF and HEIF, whose savers seek, through memory as one chunk. They raised "Failed to write to target" when the stream was read.
 
 * `Image.Privacy.scan/1` reports the thumbnails in the Photoshop resources, IPTC and XMP as well as the EXIF one, and `Image.Privacy.remove/2` removes them. It found only the EXIF thumbnail.
