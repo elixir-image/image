@@ -71,7 +71,7 @@ Add `:image` to your dependencies:
 ```elixir
 def deps do
   [
-    {:image, "~> 1.1"}
+    {:image, "~> 1.2"}
   ]
 end
 ```
@@ -195,6 +195,8 @@ dnf install vips-devel
 
 Then set `VIX_COMPILATION_MODE=PLATFORM_PROVIDED_LIBVIPS` at compile time and at runtime. See the [Vix documentation](https://hexdocs.pm/vix) for the full list.
 
+The bundled libvips decodes AVIF but not HEIC, JPEG XL or JPEG 2000: a HEIC file opens, but its pixels fail to decode without an HEVC decoder such as libde265. [`Image.decodes?/1`](https://hexdocs.pm/image/Image.html#decodes?/1) and [`Image.encodes?/1`](https://hexdocs.pm/image/Image.html#encodes?/1) report what the libvips in use can do.
+
 ## Installing FFmpeg (for `Image.Video`)
 
 `Image.Video` is powered by [Xav](https://hex.pm/packages/xav), which wraps the FFmpeg C libraries as a NIF. FFmpeg itself is not bundled — you need to install the FFmpeg development packages (version 6, 7 or 8; Xav 0.12 does not compile against FFmpeg 9) on the system where `:image` is compiled *and* where it runs.
@@ -250,7 +252,7 @@ Image starts one supervised process, `Image.TaskSupervisor`, under which `Image.
 
 ```elixir
 # mix.exs
-{:image, "~> 1.1", runtime: false}
+{:image, "~> 1.2", runtime: false}
 
 # application.ex
 children = [
