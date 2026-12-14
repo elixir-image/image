@@ -1,7 +1,7 @@
 defmodule Image.MixProject do
   use Mix.Project
 
-  @version "1.1.1"
+  @version "1.2.0"
   @app_name "image"
 
   def project do
@@ -154,6 +154,7 @@ defmodule Image.MixProject do
         "lib",
         "priv/fonts",
         "priv/icc",
+        "priv/capability",
         "mix.exs",
         "README*",
         "CHANGELOG*",

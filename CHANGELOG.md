@@ -1,12 +1,14 @@
 # Changelog
 
-## Image 1.1.1
+## Image 1.2.0
 
-This is the changelog for Image version 1.1.1, not yet released. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)
+This is the changelog for Image version 1.2.0, not yet released. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)
 
 ### Added
 
 * `Image.thumbnail/3` takes `:fail_on`, as `Image.open/2` does, so a thumbnail made from a path can refuse a file that is cut short or damaged.
+
+* `Image.decodes?/1` and `Image.encodes?/1` say whether the libvips in use can decode or encode a format such as `:heic`, `:avif` or `:jxl`. Decoding is checked on a tiny sample's pixels, since a HEIC header opens even without an HEVC decoder.
 
 ### Changed
 

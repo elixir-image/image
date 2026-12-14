@@ -20572,6 +20572,111 @@ defmodule Image do
     |> Version.parse()
   end
 
+  @doc """
+  Returns whether the `libvips` in use can decode an image format.
+
+  The answer comes from decoding a pixel of a tiny sample image
+  shipped with this library, not from the list of loaders: libheif
+  reads the header of a HEIC file even when it has no HEVC decoder,
+  so a HEIC image opens and then fails when its pixels are read.
+  The libvips that Vix ships precompiled decodes AVIF but not HEIC,
+  JPEG XL or JPEG 2000. A libvips built with libheif and libde265,
+  used with `VIX_COMPILATION_MODE=PLATFORM_PROVIDED_LIBVIPS`,
+  decodes HEIC.
+
+  Nothing is cached: each call decodes the sample again, which
+  takes well under a millisecond.
+
+  ### Arguments
+
+  * `format` is one of the formats returned by
+    `Image.capability_formats/0`.
+
+  ### Returns
+
+  * `true` if a pixel of the sample decodes, or
+
+  * `false` if it does not, or if `format` is not one of
+    `Image.capability_formats/0`.
+
+  ### Examples
+
+      iex> Image.decodes?(:png)
+      true
+
+      iex> Image.decodes?(:bmp)
+      false
+
+  """
+  @doc subject: "Configuration"
+  @doc since: "1.2.0"
+
+  @spec decodes?(format :: atom()) :: boolean()
+  def decodes?(format) do
+    Image.Capability.decodes?(format)
+  end
+
+  @doc """
+  Returns whether the `libvips` in use can encode an image format.
+
+  The answer comes from encoding a tiny image with the format's
+  default options. HEIC is encoded with HEVC, so the libvips that Vix
+  ships precompiled encodes AVIF but not HEIC. libvips has no SVG
+  saver, so `:svg` is never encoded.
+
+  Nothing is cached: each call encodes the image again.
+
+  ### Arguments
+
+  * `format` is one of the formats returned by
+    `Image.capability_formats/0`.
+
+  ### Returns
+
+  * `true` if the image encodes, or
+
+  * `false` if it does not, or if `format` is not one of
+    `Image.capability_formats/0`.
+
+  ### Examples
+
+      iex> Image.encodes?(:webp)
+      true
+
+      iex> Image.encodes?(:svg)
+      false
+
+  """
+  @doc subject: "Configuration"
+  @doc since: "1.2.0"
+
+  @spec encodes?(format :: atom()) :: boolean()
+  def encodes?(format) do
+    Image.Capability.encodes?(format)
+  end
+
+  @doc """
+  Returns the image formats that `Image.decodes?/1` and
+  `Image.encodes?/1` can check.
+
+  ### Returns
+
+  * A sorted list of format atoms.
+
+  ### Example
+
+      iex> Image.capability_formats()
+      [:avif, :gif, :heic, :jp2, :jpeg, :jxl, :png, :svg, :tiff, :webp]
+
+  """
+  @doc subject: "Configuration"
+  @doc since: "1.2.0"
+
+  @spec capability_formats :: [atom()]
+  def capability_formats do
+    Image.Capability.formats()
+  end
+
   ### Helpers
 
   # defp build_option_string(options, other_options) do
