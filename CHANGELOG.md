@@ -1,5 +1,13 @@
 # Changelog
 
+## Image 1.1.1
+
+This is the changelog for Image version 1.1.1, not yet released. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)
+
+### Changed
+
+* Requires `vix ~> 0.45`, which fixes a VM crash when many images are streamed or saved concurrently.
+
 ## Image 1.1.0
 
 This is the changelog for Image version 1.1.0 released on December 14th, 2026. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)

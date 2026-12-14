@@ -1,7 +1,7 @@
 defmodule Image.MixProject do
   use Mix.Project
 
-  @version "1.1.0"
+  @version "1.1.1"
   @app_name "image"
 
   def project do
@@ -71,7 +71,7 @@ defmodule Image.MixProject do
   defp deps do
     [
       # libvips bindings
-      {:vix, "~> 0.44 and >= 0.44.1"},
+      {:vix, "~> 0.45"},
       # {:vix, github: "akash-akya/vix", branch: "dev"},
       # {:vix, github: "akash-akya/vix"},
       # {:vix, path: "../vix"},

@@ -7,7 +7,7 @@
 #   elixir .github/scripts/pin_minimum_dependencies.exs
 
 floors = [
-  vix: "0.44.1",
+  vix: "0.45.0",
   color: "1.3.0",
   xav: "0.12.0",
   evision: "1.1.0",
