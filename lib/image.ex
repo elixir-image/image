@@ -7654,6 +7654,14 @@ defmodule Image do
     may be one of `:up`, `:down`, `:both` or `:force`. The default
     is `:both`.
 
+  * `:fail_on` sets how bad a file may be before loading it fails,
+    as for `Image.open/2`: one of `:none`, `:truncated`, `:error`
+    or `:warning`. The default is `:none`. It applies when
+    `image_or_path` is a path, since the thumbnail then loads the
+    file; for an image, set it when the image is opened. As with
+    `Image.open/2`, the failure is reported when the thumbnail's
+    pixels are computed, for example when it is written.
+
   ### Notes
 
   * When `image_or_path` is a pathname, libvips uses any

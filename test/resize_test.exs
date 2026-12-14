@@ -63,6 +63,49 @@ defmodule Image.Resize.Test do
 
       assert_images_equal(resized, validate_path)
     end
+
+    @tag :tmp_dir
+    test "fail_on: :truncated refuses a file cut short", %{tmp_dir: tmp_dir} do
+      whole = File.read!(image_path("Hong-Kong-2015-07-1998.jpg"))
+      path = Path.join(tmp_dir, "truncated.jpg")
+      File.write!(path, binary_part(whole, 0, div(byte_size(whole) * 95, 100)))
+
+      {:ok, lenient} = Image.thumbnail(path, 200)
+      assert {:ok, _png} = Image.write(lenient, :memory, suffix: ".png")
+
+      {:ok, strict} = Image.thumbnail(path, 200, fail_on: :truncated)
+      assert {:error, _reason} = Image.write(strict, :memory, suffix: ".png")
+    end
+
+    test "fail_on with resize, crop and an export profile matches libvips' thumbnail" do
+      path = image_path("Hong-Kong-2015-07-1998.jpg")
+
+      {:ok, thumbnail} =
+        Image.thumbnail(path, 300,
+          fail_on: :truncated,
+          resize: :down,
+          crop: :center,
+          height: 200,
+          export_icc_profile: :srgb
+        )
+
+      {:ok, expected} =
+        Vix.Vips.Operation.thumbnail(path, 300,
+          height: 200,
+          "fail-on": :VIPS_FAIL_ON_TRUNCATED,
+          size: :VIPS_SIZE_DOWN,
+          crop: :VIPS_INTERESTING_CENTRE,
+          "export-profile": "srgb"
+        )
+
+      assert Image.shape(thumbnail) == {300, 200, 3}
+      assert_images_equal(thumbnail, expected)
+    end
+
+    test "an unknown fail_on is an error" do
+      assert {:error, %Image.Error{reason: :invalid_option, value: {:fail_on, :never}}} =
+               Image.thumbnail(image_path("Kip_small.jpg"), 100, fail_on: :never)
+    end
   end
 
   describe "thumbnail!/3" do

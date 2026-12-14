@@ -24,9 +24,19 @@ defmodule Image.Options.Thumbnail do
           | {:height, pos_integer()}
           | {:crop, Crop.crop_focus()}
           | {:fit, :fill | :contain | :cover}
+          | {:fail_on, Image.Options.Open.fail_on()}
         ]
 
   @type resize_dimension :: :up | :down | :both | :force
+
+  @fail_on_map %{
+    none: :VIPS_FAIL_ON_NONE,
+    truncated: :VIPS_FAIL_ON_TRUNCATED,
+    error: :VIPS_FAIL_ON_ERROR,
+    warning: :VIPS_FAIL_ON_WARNING
+  }
+
+  @fail_on Map.keys(@fail_on_map)
 
   @intent_map %{
     perceptual: :VIPS_INTENT_PERCEPTUAL,
@@ -102,6 +112,17 @@ defmodule Image.Options.Thumbnail do
 
   defp validate_option({:crop, crop}, options) do
     Crop.validate_crop(crop, options)
+  end
+
+  defp validate_option({:fail_on, fail_on}, options) when fail_on in @fail_on do
+    fail_on = Map.fetch!(@fail_on_map, fail_on)
+
+    options =
+      options
+      |> Keyword.delete(:fail_on)
+      |> Keyword.put(:"fail-on", fail_on)
+
+    {:cont, options}
   end
 
   defp validate_option({:linear, linear}, options) when is_boolean(linear) do
