@@ -66,6 +66,18 @@ defmodule Image.EmbeddedPreviewTest do
     end
   end
 
+  describe "xmp_thumbnails/1" do
+    # Searching for image elements took time that grew with the square of
+    # the length of text such as "<a<a<a": half a minute for these.
+    @tag timeout: 5_000
+    test "reads thumbnails among a long run of unfinished tags in good time" do
+      comment = "<!--" <> String.duplicate("<a", 60_000) <> "-->"
+      thumbnails = String.replace(@thumbnails, "<rdf:li>", "<rdf:li>" <> comment)
+
+      assert EmbeddedPreview.xmp_thumbnails(xmp(thumbnails)) == [<<0, 0, 0>>]
+    end
+  end
+
   describe "remove/1" do
     test "drops the previews of a mutable image in place", %{image: image} do
       {:ok, changed} = Image.mutate(image, &EmbeddedPreview.remove/1)

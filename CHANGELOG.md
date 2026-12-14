@@ -46,6 +46,8 @@ This is the changelog for Image version 1.1.0 released on December 14th, 2026. F
 
 ### Fixed
 
+* `Image.Text.text_with_fit/2` returns quickly for long markup with an unfinished tag on OTP 26 and 27. It took time that grew with the square of the markup's length.
+
 * `Image.open/2` on a stream, and so `Image.from_req_stream/2`, take `:pages` and `:page` for a JPEG or PNG, as a path does. They refused to open it.
 
 * `Image.from_binary/2` takes `:access`, as `Image.open/2` documents, so `access: :sequential` decodes an image as it is read. It was dropped.

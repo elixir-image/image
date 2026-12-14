@@ -466,6 +466,7 @@ defmodule Image.ICCProfileTest do
   describe "writing a GIF, which holds no profile" do
     @describetag :tmp_dir
 
+    @tag :plug
     test "converts to sRGB for every destination", %{tmp_dir: tmp_dir} do
       image = p3(@red, 16)
       path = Path.join(tmp_dir, "file.gif")

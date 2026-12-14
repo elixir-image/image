@@ -1868,11 +1868,29 @@ defmodule Image.Text do
   defp plain_text({:safe, markup}) do
     markup
     |> IO.iodata_to_binary()
-    |> String.replace(~r/<[^>]*>/, "")
+    |> remove_tags()
   end
 
   defp plain_text(string) do
     string
+  end
+
+  # A `<` with no `>` after it starts no tag, and neither does any `<` that
+  # follows, so only the markup up to the last `>` is searched. Searching
+  # the rest would take time that grows with the square of its length on
+  # the regular expression library of OTP 26 and 27.
+  defp remove_tags(markup) do
+    case :binary.matches(markup, ">") do
+      [] ->
+        markup
+
+      matches ->
+        {last, _length} = List.last(matches)
+        split = last + 1
+        tagged = binary_part(markup, 0, split)
+        rest = binary_part(markup, split, byte_size(markup) - split)
+        String.replace(tagged, ~r/<[^>]*>/, "") <> rest
+    end
   end
 
   # Markup is not shortened: cutting it at a word could cut through a tag.

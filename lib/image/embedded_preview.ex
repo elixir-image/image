@@ -133,9 +133,11 @@ defmodule Image.EmbeddedPreview do
   end
 
   # An image is the text of an `image` element, or an `image` attribute,
-  # of the XMP Basic image type.
+  # of the XMP Basic image type. An element name holds no `<`, so a search
+  # from one `<` stops at the next: one that ran on would take time that
+  # grows with the square of the length of text such as "<a<a<a".
   defp encoded_images(thumbnails) do
-    ~r/<[^\/!?\s>]+:image>([^<]*)|\s[^\s=<>]+:image\s*=\s*"([^"]*)"/
+    ~r/<[^\/!?\s<>]+:image>([^<]*)|\s[^\s=<>]+:image\s*=\s*"([^"]*)"/
     |> Regex.scan(thumbnails, capture: :all_but_first)
     |> List.flatten()
     |> Enum.reject(&(&1 == ""))
