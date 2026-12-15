@@ -18,8 +18,6 @@ on:
 env:
   MIX_ENV: test
   EVISION_PREFER_PRECOMPILED: true
-  # VIX_COMPILATION_MODE: PLATFORM_PROVIDED_LIBVIPS
-  VIX_COMPILATION_MODE: PRECOMPILED_NIF_AND_LIBVIPS
   # What xav's Makefile asks pkg-config for. Changing this list changes
   # the Ubuntu package cache key.
   APT_PACKAGES: pkg-config libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libavdevice-dev
@@ -34,7 +32,13 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    name: Test on OTP ${{matrix.otp}} / Elixir ${{matrix.elixir}}${{ matrix.latest_deps && ' / latest dependencies' || '' }}${{ matrix.without_xav && ' / Nx 1.x without xav' || '' }}${{ matrix.no_optional_deps && ' / no optional dependencies' || '' }}${{ matrix.min_deps && ' / minimum dependencies' || '' }}
+    name: Test on OTP ${{matrix.otp}} / Elixir ${{matrix.elixir}}${{ matrix.latest_deps && ' / latest dependencies' || '' }}${{ matrix.without_xav && ' / Nx 1.x without xav' || '' }}${{ matrix.no_optional_deps && ' / no optional dependencies' || '' }}${{ matrix.min_deps && ' / minimum dependencies' || '' }}${{ matrix.platform_libvips && ' / libvips built from source' || '' }}
+    # Every row but one uses the libvips that vix ships precompiled. The
+    # platform_libvips row compiles vix against a libvips built by
+    # scripts/build_libvips.sh, which adds HEIC, JPEG XL and JPEG 2000.
+    env:
+      VIX_COMPILATION_MODE: ${{ matrix.platform_libvips && 'PLATFORM_PROVIDED_LIBVIPS' || 'PRECOMPILED_NIF_AND_LIBVIPS' }}
+      VIX_LIBVIPS_PREFIX: ${{ matrix.platform_libvips && format('{0}/_libvips', github.workspace) || '' }}
     # The S3 streaming tests (test/stream_image_s3_test.exs, tagged :s3) run
     # against Adobe S3Mock. config/test.exs expects an S3 endpoint on
     # 127.0.0.1:9000, so the container's HTTP port 9090 is published there,
@@ -123,6 +127,13 @@ jobs:
           - elixir: "1.17.3-otp-26"
             otp: "26.2.5.21"
             min_deps: true
+
+          # The lint toolchain against a libvips built from source, so the
+          # HEIC, JPEG XL and JPEG 2000 code paths are tested, which the
+          # precompiled libvips cannot decode or encode.
+          - elixir: "1.20.5-otp-29"
+            otp: "29.2"
+            platform_libvips: true
     steps:
     # Step: Setup Elixir + Erlang image as the base.
     - name: Set up Elixir
@@ -149,23 +160,30 @@ jobs:
           deps
           _build
         # The row without optional dependencies keeps a build of its own,
-        # because `--no-optional-deps` recompiles everything without them.
-        # Every key names its variant, so neither restore prefix matches the
-        # other's key: a `full` row must never restore a build compiled
-        # without the optional dependencies.
-        key: mix-${{ matrix.elixir }}-${{ matrix.otp }}-${{ matrix.no_optional_deps && 'no-optional' || 'full' }}-${{ hashFiles('mix.lock') }}
+        # because `--no-optional-deps` recompiles everything without them,
+        # and so does the row whose vix NIF is linked against a libvips
+        # built from source. Every key names its variant, so no restore
+        # prefix matches another's key: a `full` row must never restore a
+        # build compiled without the optional dependencies or against
+        # another libvips.
+        key: mix-${{ matrix.elixir }}-${{ matrix.otp }}-${{ matrix.no_optional_deps && 'no-optional' || matrix.platform_libvips && 'platform-libvips' || 'full' }}-${{ hashFiles('mix.lock') }}
         restore-keys: |
-          mix-${{ matrix.elixir }}-${{ matrix.otp }}-${{ matrix.no_optional_deps && 'no-optional' || 'full' }}-
+          mix-${{ matrix.elixir }}-${{ matrix.otp }}-${{ matrix.no_optional_deps && 'no-optional' || matrix.platform_libvips && 'platform-libvips' || 'full' }}-
 
-    # vix loads its own precompiled libvips (VIX_COMPILATION_MODE above),
-    # so no system libvips is built. The only native code compiled from
-    # source is xav's NIF, which needs the ffmpeg development packages.
-    # Their .deb files are cached, so a slow Ubuntu mirror only matters
-    # when the package list or the Ubuntu release changes.
+    # Most rows load vix's precompiled libvips (VIX_COMPILATION_MODE
+    # above), and the only native code they compile from source is xav's
+    # NIF, which needs the ffmpeg development packages. The
+    # platform_libvips row adds the libvips build dependencies the script
+    # names. The .deb files are cached, so a slow Ubuntu mirror only
+    # matters when the package list or the Ubuntu release changes.
     - name: Identify the Ubuntu release and package list
       if: ${{ !matrix.without_xav }}
       run: |
         . /etc/os-release
+        if [ "${{ matrix.platform_libvips }}" = "true" ]; then
+          APT_PACKAGES="${APT_PACKAGES} $(scripts/build_libvips.sh --print-apt-packages)"
+          echo "APT_PACKAGES=${APT_PACKAGES}" >> $GITHUB_ENV
+        fi
         echo "UBUNTU_RELEASE=${ID}${VERSION_ID}" >> $GITHUB_ENV
         echo "APT_PACKAGES_HASH=$(echo "${APT_PACKAGES}" | sha256sum | cut -c1-16)" >> $GITHUB_ENV
 
@@ -201,6 +219,21 @@ jobs:
         # cache step cannot read.
         sudo rm -rf ~/apt-archives/partial ~/apt-archives/lock
         sudo chown -R "$(id -u):$(id -g)" ~/apt-archives
+
+    # The build is cached by the script that makes it and the Ubuntu
+    # release it was made on. On a cache hit the script only checks that
+    # every format still encodes and decodes, and rebuilds if not.
+    - name: Cache the libvips build
+      if: ${{ matrix.platform_libvips }}
+      uses: actions/cache@v6
+      with:
+        path: ${{ env.VIX_LIBVIPS_PREFIX }}
+        key: libvips-${{ env.UBUNTU_RELEASE }}-${{ hashFiles('scripts/build_libvips.sh') }}
+
+    - name: Build libvips from source
+      if: ${{ matrix.platform_libvips }}
+      timeout-minutes: 30
+      run: scripts/build_libvips.sh
 
     # Step: Download project dependencies. If unchanged, uses
     # the cached version.

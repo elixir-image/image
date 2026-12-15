@@ -1,6 +1,7 @@
 # The directory Mix will write compiled artifacts to.
 /_build/
 /_build_no_optional/
+/_build_libvips/
 
 # If you run "mix test --cover", coverage assets end up here.
 /cover/

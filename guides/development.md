@@ -10,7 +10,7 @@ This guide is for contributors working on `Image` itself. Using the library in y
 
 * **An S3-compatible server** — only to run the S3 streaming tests, which are excluded by default. See "The S3 streaming tests" below.
 
-`libvips` itself is bundled by `vix`, so there is nothing to install for it. If you want to build against your own libvips, set `VIX_COMPILATION_MODE=PLATFORM_PROVIDED_LIBVIPS` before fetching dependencies.
+`libvips` itself is bundled by `vix`, so there is nothing to install for it. The bundled build cannot decode or encode HEIC, JPEG XL or JPEG 2000; to test those, build libvips from source as described in [Testing against libvips built from source](#testing-against-libvips-built-from-source).
 
 ## Getting started
 
@@ -71,6 +71,30 @@ MIX_ENV=test MIX_BUILD_ROOT=_build_no_optional mix test --no-compile --no-deps-c
 ```
 
 A warning in the first command, such as a call to an optional module that is not guarded at compile time, is a defect a consumer would see too.
+
+### Testing against libvips built from source
+
+The precompiled libvips that `vix` ships has no HEIC, JPEG XL or JPEG 2000 codec, so those code paths are tested against a libvips built by `scripts/build_libvips.sh`, as one CI row does. The script builds a pinned libvips release with those codecs required, checks that every format encodes and decodes, and installs it into `_build/libvips/<version>` with an `env.sh` beside it. `--install-deps` installs the build dependencies with Homebrew or apt first:
+
+```bash
+scripts/build_libvips.sh --install-deps
+```
+
+Then compile `vix` against it and run the suite in a build directory of its own, so the normal build keeps the precompiled libvips:
+
+```bash
+source _build/libvips/8.18.8/env.sh
+```
+
+```bash
+MIX_ENV=test MIX_BUILD_ROOT=_build_libvips mix deps.compile vix --force
+```
+
+```bash
+MIX_BUILD_ROOT=_build_libvips mix test
+```
+
+The script rebuilds only when it has changed, so running it again is cheap. On macOS one test fails: Homebrew's libtiff has no WebP codec, so a WebP-compressed TIFF cannot be written, and the script warns about it. The CI row runs on Ubuntu, whose libtiff has WebP. HEIC encoding uses x265, which is GPL licensed; the build is for testing and is never distributed.
 
 ### Testing at the minimum dependency versions
 
