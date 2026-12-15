@@ -349,6 +349,13 @@ defmodule Image do
 
   @metadata_names Map.keys(@metadata_fields)
 
+  # The header fields that describe the picture rather than how to show
+  # it: what `has_metadata?/1` looks for. libvips holds each EXIF tag as
+  # an "exif-ifd…" field and each PNG text chunk as a
+  # "png-comment-<index>-<keyword>" field.
+  @describing_fields ["exif-data", "jpeg-thumbnail-data", "xmp-data", "iptc-data", "gif-comment"]
+  @describing_prefixes ["exif-ifd", "png-comment-"]
+
   # The frames of an animation and how long each is shown.
   @animation_fields ["page-height", "n-pages", "delay", "loop"]
 
@@ -11416,6 +11423,57 @@ defmodule Image do
 
       :ok
     end)
+  end
+
+  @doc """
+  Returns whether an image carries metadata that describes the
+  picture: EXIF (with its thumbnail), XMP, IPTC, PNG text chunks
+  or a GIF comment.
+
+  These are what `Image.remove_metadata/2` and `strip_metadata: true`
+  in `Image.write/3` remove and what can identify a person, a device
+  or a place. What the image needs to be shown as it is, such as its
+  ICC profile, orientation or the frames of an animation, is not
+  counted. Use `Image.Privacy.scan/1` to find which data identifies.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  ### Returns
+
+  * `true` or `false`. `true` is also returned if libvips cannot
+    list the image's header fields, since they may hold anything.
+
+  ### Examples
+
+      iex> image = Image.open!("./test/support/images/Kip_small.jpg")
+      iex> Image.has_metadata?(image)
+      true
+
+      iex> image = Image.open!("./test/support/images/penguin_with_alpha.png")
+      iex> Image.has_metadata?(image)
+      false
+
+  """
+  @doc subject: "Metadata", since: "1.3.0"
+
+  @spec has_metadata?(image :: Vimage.t()) :: boolean()
+
+  def has_metadata?(%Vimage{} = image) do
+    case VipsImage.header_field_names(image) do
+      {:ok, names} -> Enum.any?(names, &describes_image?/1)
+      # Fields that cannot be listed may hold anything.
+      {:error, _reason} -> true
+    end
+  end
+
+  defp describes_image?(name) when name in @describing_fields do
+    true
+  end
+
+  defp describes_image?(name) do
+    String.starts_with?(name, @describing_prefixes)
   end
 
   @doc """
