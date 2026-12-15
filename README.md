@@ -28,7 +28,7 @@ Documentation can be found at [hexdocs.pm/image](https://hexdocs.pm/image).
 
 * **Histogram operations** — `Image.histogram/1`, `Image.equalize/2`, per-band statistics, percentile, mean, median.
 
-* **Metadata** — `Image.exif/1`, `Image.iptc/1` and `Image.xmp/1` read EXIF, IPTC and XMP, and `Image.remove_metadata/2` and `Image.minimize_metadata/1` remove it.
+* **Metadata** — `Image.exif/1`, `Image.iptc/1` and `Image.xmp/1` read EXIF, IPTC and XMP, `Image.has_metadata?/1` says whether an image carries any, and `Image.remove_metadata/2` and `Image.minimize_metadata/1` remove it.
 
 * **Privacy scan** — `Image.Privacy.scan/1` finds identifying and tracking data in an image, such as Facebook's `FBMD` identifier, camera serial numbers, GPS coordinates and hidden thumbnails.
 
@@ -71,7 +71,7 @@ Add `:image` to your dependencies:
 ```elixir
 def deps do
   [
-    {:image, "~> 1.2"}
+    {:image, "~> 1.3"}
   ]
 end
 ```
@@ -180,7 +180,7 @@ end
 
 Starting from `Vix` v0.16.0, `libvips` can be either bundled (default) or platform-provided. The default uses precompiled NIF binaries built from the [sharp-libvips](https://github.com/lovell/sharp-libvips/) project — no system dependencies required, ideal for Livebook and Heroku-style deploys.
 
-For additional format support (HEIF compression options, JPEG XL, specialised codecs) you can use the platform's libvips:
+For additional format support (HEIC, JPEG XL, JPEG 2000, HEIF compression options, specialised codecs) you can use the platform's libvips:
 
 ```bash
 # macOS
@@ -195,7 +195,7 @@ dnf install vips-devel
 
 Then set `VIX_COMPILATION_MODE=PLATFORM_PROVIDED_LIBVIPS` at compile time and at runtime. See the [Vix documentation](https://hexdocs.pm/vix) for the full list.
 
-The bundled libvips decodes AVIF but not HEIC, JPEG XL or JPEG 2000: a HEIC file opens, but its pixels fail to decode without an HEVC decoder such as libde265. [`Image.decodes?/1`](https://hexdocs.pm/image/Image.html#decodes?/1) and [`Image.encodes?/1`](https://hexdocs.pm/image/Image.html#encodes?/1) report what the libvips in use can do.
+The bundled libvips decodes AVIF but not HEIC, JPEG XL or JPEG 2000: a HEIC file opens, but its pixels fail to decode without an HEVC decoder such as libde265. [`Image.decodes?/1`](https://hexdocs.pm/image/Image.html#decodes?/1) and [`Image.encodes?/1`](https://hexdocs.pm/image/Image.html#encodes?/1) report what the libvips in use can do. Writing JPEG XL and JPEG 2000 with `Image.write/3` likewise needs a libvips built with libjxl and OpenJPEG.
 
 ## Installing FFmpeg (for `Image.Video`)
 
@@ -252,7 +252,7 @@ Image starts one supervised process, `Image.TaskSupervisor`, under which `Image.
 
 ```elixir
 # mix.exs
-{:image, "~> 1.2", runtime: false}
+{:image, "~> 1.3", runtime: false}
 
 # application.ex
 children = [
@@ -322,4 +322,4 @@ The full API reference is at [hexdocs.pm/image](https://hexdocs.pm/image).
 
 ## License
 
-Apache 2.0, with the bundled Anton font under the SIL Open Font License 1.1. See [LICENSE.md](https://github.com/elixir-image/image/blob/v1.1.0/LICENSE.md) for the full text.
+Apache 2.0, with the bundled Anton font under the SIL Open Font License 1.1. See [LICENSE.md](https://github.com/elixir-image/image/blob/v1.3.0/LICENSE.md) for the full text.

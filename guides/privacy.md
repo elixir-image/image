@@ -88,6 +88,15 @@ iex> Image.Privacy.scan(jpeg)
 {:ok, []}
 ```
 
+`Image.has_metadata?/1` says whether there is EXIF, XMP, IPTC or PNG text for it to remove, so a file with none can be kept as it is rather than written again:
+
+```elixir
+iex> Image.has_metadata?(Image.open!("test/support/images/Kip_small.jpg"))
+true
+iex> Image.has_metadata?(Image.open!("test/support/images/penguin_with_alpha.png"))
+false
+```
+
 `Image.remove_metadata/2` removes one kind of metadata from an image and keeps the rest. `:iptc` removes Facebook's identifiers:
 
 ```elixir
