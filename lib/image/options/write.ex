@@ -21,6 +21,7 @@ defmodule Image.Options.Write do
     ".heic" => :heif,
     ".avif" => :avif,
     ".jxl" => :jxl,
+    ".jp2" => :jp2,
     ".gif" => :gif,
     ".webp" => :webp
   }
@@ -71,7 +72,7 @@ defmodule Image.Options.Write do
   #                                      for sharp text and
   #                                      vibrant solid colours.
   #
-  # Supported on JPEG and AVIF. Rejected on other formats.
+  # Supported on JPEG, AVIF and JPEG 2000. Rejected on other formats.
   @subsample_mode_map %{
     auto: :VIPS_FOREIGN_SUBSAMPLE_AUTO,
     on: :VIPS_FOREIGN_SUBSAMPLE_ON,
@@ -89,6 +90,7 @@ defmodule Image.Options.Write do
           | webp_write_option()
           | heif_write_option()
           | jxl_write_option()
+          | jp2_write_option()
           | gif_write_option()
         ]
 
@@ -134,6 +136,13 @@ defmodule Image.Options.Write do
           | {:strip_metadata, boolean()}
           | {:minimize_file_size, boolean()}
 
+  @typedoc "Options for writing a JPEG 2000 file with `Image.write/2`."
+  @type jp2_write_option ::
+          {:quality, 1..100}
+          | {:lossy, boolean()}
+          | {:chroma_subsampling, :auto | :on | :off}
+          | {:strip_metadata, boolean()}
+
   @typedoc "Options for writing a gif file with `Image.write/2`."
   @type gif_write_option ::
           {:interframe_maxerror, 0..32}
@@ -162,6 +171,8 @@ defmodule Image.Options.Write do
   defguardp is_avif(image_type) when image_type == ".avif"
 
   defguardp is_jxl(image_type) when image_type == ".jxl"
+
+  defguardp is_jp2(image_type) when image_type == ".jp2"
 
   defguardp is_gif(image_type) when image_type in [".gif", ".GIF"]
 
@@ -347,10 +358,11 @@ defmodule Image.Options.Write do
     {:cont, options}
   end
 
-  # libvips' JPEG XL saver ignores the `profile` option, so it is refused
-  # rather than silently dropped.
+  # libvips' JPEG XL and JPEG 2000 savers ignore the `profile` option
+  # (libvips/libvips#5387), so it is refused rather than silently dropped.
   defp validate_option({:icc_profile, profile}, options, _image, image_type)
-       when not is_jxl(image_type) and (is_inbuilt(profile) or is_binary(profile)) do
+       when not is_jxl(image_type) and not is_jp2(image_type) and
+              (is_inbuilt(profile) or is_binary(profile)) do
     options =
       options
       |> Keyword.delete(:icc_profile)
@@ -388,7 +400,7 @@ defmodule Image.Options.Write do
 
   defp validate_option({:effort, effort}, options, _image, image_type)
        when is_integer(effort) and effort in 1..10 and not is_jpg(image_type) and
-              not is_tiff(image_type) do
+              not is_tiff(image_type) and not is_jp2(image_type) do
     options = Keyword.put(options, :effort, conform_effort(effort, image_type))
     {:cont, options}
   end
@@ -401,7 +413,7 @@ defmodule Image.Options.Write do
   # `:lossy` is a friendly cross-format toggle that maps to the
   # right libvips knob per encoder:
   #
-  #   * WebP / AVIF / JPEG XL — `lossless: !lossy` (toggles the lossless
+  #   * WebP / AVIF / JPEG XL / JPEG 2000 — `lossless: !lossy` (toggles the lossless
   #     wire format).
   #   * PNG         — `palette: lossy` (palette-quantised PNG is
   #     "lossy PNG"; equivalent to libvips' lossy png mode).
@@ -419,7 +431,8 @@ defmodule Image.Options.Write do
   end
 
   defp validate_option({:lossy, lossy?}, options, _image, image_type)
-       when (is_avif(image_type) or is_jxl(image_type)) and is_boolean(lossy?) do
+       when (is_avif(image_type) or is_jxl(image_type) or is_jp2(image_type)) and
+              is_boolean(lossy?) do
     options =
       options
       |> Keyword.delete(:lossy)
@@ -439,7 +452,8 @@ defmodule Image.Options.Write do
   end
 
   defp validate_option({:chroma_subsampling, mode}, options, _image, image_type)
-       when (is_jpg(image_type) or is_avif(image_type)) and is_map_key(@subsample_mode_map, mode) do
+       when (is_jpg(image_type) or is_avif(image_type) or is_jp2(image_type)) and
+              is_map_key(@subsample_mode_map, mode) do
     options =
       options
       |> Keyword.delete(:chroma_subsampling)

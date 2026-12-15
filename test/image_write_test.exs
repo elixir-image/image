@@ -648,4 +648,87 @@ defmodule Image.WriteTest do
       assert {:error, %Image.Error{reason: :no_exif}} = Image.exif(Image.open!(minimized))
     end
   end
+
+  describe "JPEG 2000 options" do
+    test "map to jp2ksave options", %{image: image} do
+      assert {:ok, options} =
+               Write.validate_options(image, "test.jp2",
+                 quality: 90,
+                 lossy: false,
+                 chroma_subsampling: :on,
+                 strip_metadata: true
+               )
+
+      assert options[:Q] == 90
+      assert options[:lossless] == true
+      assert options[:"subsample-mode"] == :VIPS_FOREIGN_SUBSAMPLE_ON
+      assert options[:keep] == [:VIPS_FOREIGN_KEEP_NONE]
+    end
+
+    test "reject options that JPEG 2000 does not take", %{image: image} do
+      for option <- [
+            effort: 5,
+            compression: :hevc,
+            minimize_file_size: true,
+            icc_profile: :p3
+          ] do
+        assert {:error, %Image.Error{reason: :invalid_option}} =
+                 Write.validate_options(image, "test.jp2", [option])
+      end
+    end
+  end
+
+  describe "Image.write/3 as JPEG 2000" do
+    @describetag :jp2
+
+    setup do
+      {:ok, photo: Image.open!(image_path("Kip_small.jpg"))}
+    end
+
+    test "writes to a path, memory, a File.Stream and Image.stream!/2", %{photo: photo} do
+      Temp.track!()
+      dir = Temp.mkdir!()
+      path = Path.join(dir, "photo.jp2")
+      streamed_path = Path.join(dir, "streamed.jp2")
+
+      assert {:ok, _image} = Image.write(photo, path)
+      assert {:ok, memory} = Image.write(photo, :memory, suffix: ".jp2")
+      assert {:ok, _image} = Image.write(photo, File.stream!(streamed_path))
+
+      stream =
+        photo
+        |> Image.stream!(suffix: ".jp2")
+        |> Enum.to_list()
+        |> IO.iodata_to_binary()
+
+      for binary <- [File.read!(path), memory, File.read!(streamed_path), stream] do
+        assert <<0, 0, 0, 0x0C, "jP  ", _rest::binary>> = binary
+        assert {:ok, decoded} = Image.open(binary)
+        assert Image.shape(decoded) == Image.shape(photo)
+      end
+    end
+
+    test "a lossless image decodes to the same pixels, alpha included", %{photo: photo} do
+      transparent = Image.open!(image_path("penguin_with_alpha.png"))
+
+      for image <- [photo, transparent] do
+        assert {:ok, binary} = Image.write(image, :memory, suffix: ".jp2", lossy: false)
+        assert {:ok, decoded} = Image.open(binary)
+        assert Image.has_alpha?(decoded) == Image.has_alpha?(image)
+        assert {:ok, +0.0, _difference} = Image.compare(image, decoded)
+      end
+    end
+
+    test ":quality, :chroma_subsampling and :jp2 options change the encoding", %{photo: photo} do
+      {:ok, low} = Image.write(photo, :memory, suffix: ".jp2", quality: 20)
+      {:ok, high} = Image.write(photo, :memory, suffix: ".jp2", quality: 80)
+      {:ok, subsampled} = Image.write(photo, :memory, suffix: ".jp2", chroma_subsampling: :on)
+      {:ok, default} = Image.write(photo, :memory, suffix: ".jp2")
+      {:ok, grouped} = Image.write(photo, :memory, suffix: ".jp2", quality: 80, jp2: [quality: 20])
+
+      assert byte_size(low) < byte_size(high)
+      assert byte_size(subsampled) < byte_size(default)
+      assert grouped == low
+    end
+  end
 end

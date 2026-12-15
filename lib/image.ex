@@ -387,10 +387,10 @@ defmodule Image do
   # Decimal 7
   @ctrl_g <<0x07>>
 
-  # libvips' TIFF, HEIF and JPEG XL savers fail when writing to a stream
-  # (TIFF and HEIF seek back to finish their headers), so these are
-  # written to memory and streamed as one chunk.
-  @seeking_suffixes [".tif", ".tiff", ".heic", ".heif", ".jxl"]
+  # libvips' TIFF, HEIF, JPEG XL and JPEG 2000 savers fail when writing
+  # to a stream (TIFF and HEIF seek back to finish their headers), so
+  # these are written to memory and streamed as one chunk.
+  @seeking_suffixes [".tif", ".tiff", ".heic", ".heif", ".jxl", ".jp2"]
 
   # The settings of `cartoonify/2`, fitted to Cloudinary's e_cartoonify on
   # a 400 pixel wide photo, so that the same line strength and color
@@ -2255,6 +2255,24 @@ defmodule Image do
   saver does not embed a profile it is given. The image's own
   profile is embedded unless metadata is stripped.
 
+  #### JPEG 2000 images
+
+  A path ending in `.jp2`, or `suffix: ".jp2"`, writes a JP2
+  file. Writing JPEG 2000 needs a libvips built with OpenJPEG,
+  which the precompiled libvips is not; see `Image.encodes?/1`.
+  The libvips JPEG 2000 saver writes no metadata and no color
+  profile, so `:icc_profile` is not accepted.
+
+  * `:quality` is an integer in the range `1..100`. The
+    default is `48`.
+
+  * `:lossy` is a boolean. `false` writes a lossless image and
+    ignores `:quality`. The default is `true`.
+
+  * `:chroma_subsampling` is `:on`, `:off` or `:auto`, as for
+    JPEG images. The default is `:off`. `:auto` subsamples an
+    sRGB image without alpha written below `quality: 90`.
+
   ### TIFF options
 
   * `:pyramid` is a boolean indicating whether to write the
@@ -2289,7 +2307,7 @@ defmodule Image do
   the supplied options.
 
   The valid image type option keys are `:jpg`, `:png`,
-  `:gif`, `:tif`, `:webp`, `:heif`, `:avif` and `:jxl`.
+  `:gif`, `:tif`, `:webp`, `:heif`, `:avif`, `:jxl` and `:jp2`.
 
   This makes it easier to define a general purpose image
   processing pipeline that can still apply specific
