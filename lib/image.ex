@@ -1052,7 +1052,10 @@ defmodule Image do
 
   * `image_path_or_stream_or_binary` is the file system path to an image
     file or a `t:File.Stream.t/0` or any `t:Enumerable.t/0`. It
-    can also be any binary `.jpg`, `.png`, `.webp` or `.svg` image.
+    can also be the binary of a JPEG, PNG, WebP, GIF, TIFF, HEIF
+    (including HEIC and AVIF), JPEG XL, JPEG 2000 or SVG image,
+    recognised by its first bytes. Whether it can be decoded
+    depends on the libvips in use; see `Image.decodes?/1`.
 
   * `options` is a keyword list of options. The default is
     `[access: :random]` for all images except images
@@ -1348,6 +1351,26 @@ defmodule Image do
     open_binary(image, options)
   end
 
+  # JPEG XL codestream
+  defp open_source(<<0xFF, 0x0A, _::binary>> = image, options) do
+    open_binary(image, options)
+  end
+
+  # JPEG XL container
+  defp open_source(<<0, 0, 0, 0x0C, "JXL ", 0x0D, 0x0A, 0x87, 0x0A, _::binary>> = image, options) do
+    open_binary(image, options)
+  end
+
+  # JPEG 2000 codestream
+  defp open_source(<<0xFF, 0x4F, 0xFF, 0x51, _::binary>> = image, options) do
+    open_binary(image, options)
+  end
+
+  # JPEG 2000 container (JP2)
+  defp open_source(<<0, 0, 0, 0x0C, "jP  ", 0x0D, 0x0A, 0x87, 0x0A, _::binary>> = image, options) do
+    open_binary(image, options)
+  end
+
   # SVG starting with either svg or xml tag
   defp open_source(<<"<svg ", _::binary>> = image, options) do
     open_binary(image, options)
@@ -1488,7 +1511,10 @@ defmodule Image do
 
   * `image_path_or_stream_or_binary` is the file system path to an image
     file or a `t:File.Stream.t/0` or any `t:Enumerable.t/0`. It
-    can also be any binary `.jpg`, `.png`, `.webp` or `.svg` image.
+    can also be the binary of a JPEG, PNG, WebP, GIF, TIFF, HEIF
+    (including HEIC and AVIF), JPEG XL, JPEG 2000 or SVG image,
+    recognised by its first bytes. Whether it can be decoded
+    depends on the libvips in use; see `Image.decodes?/1`.
 
   * `options` is a keyword list of options. The default is
     `[access: :random]` for all images except images

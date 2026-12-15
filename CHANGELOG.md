@@ -1,5 +1,13 @@
 # Changelog
 
+## Image 1.3.0
+
+This is the changelog for Image version 1.3.0, not yet released. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)
+
+### Fixed
+
+* `Image.open/2` recognises a JPEG XL or JPEG 2000 binary, in codestream or container form, rather than taking it for a file path and returning `:enoent`.
+
 ## Image 1.2.0
 
 This is the changelog for Image version 1.2.0 released on December 14th, 2026. For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-image/image/tags)

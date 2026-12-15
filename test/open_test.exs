@@ -58,6 +58,38 @@ defmodule Image.OpenTest do
       assert {:ok, %Vimage{}} = Image.open(<<"GIF87a", rest::binary>>)
     end
 
+    # The signatures are recognised whatever libvips was built with; only
+    # decoding needs the codec. A binary that is not recognised is taken
+    # for a file path, which fails with :enoent.
+    test "a JPEG XL or JPEG 2000 binary is opened as image data, not as a path" do
+      for binary <- jpeg_xl_binaries() ++ jpeg_2000_binaries() do
+        case Image.open(binary) do
+          {:ok, %Vimage{}} -> :ok
+          {:error, %Image.Error{} = error} -> assert %{path: nil, operation: :open} = error
+        end
+      end
+    end
+
+    @tag :jxl
+    test "opens a JPEG XL codestream and a JPEG XL container" do
+      for binary <- jpeg_xl_binaries() do
+        assert {:ok, image} = Image.open(binary)
+        assert_sample_pixels(image)
+        assert {:ok, shrunk} = Image.open(binary, shrink: fn _header -> 2 end)
+        assert Image.shape(shrunk) == {16, 16, 3}
+      end
+    end
+
+    @tag :jp2
+    test "opens a JPEG 2000 codestream and a JP2 container" do
+      for binary <- jpeg_2000_binaries() do
+        assert {:ok, image} = Image.open(binary)
+        assert_sample_pixels(image)
+        assert {:ok, shrunk} = Image.open(binary, shrink: fn _header -> 2 end)
+        assert Image.shape(shrunk) == {16, 16, 3}
+      end
+    end
+
     test "opens an SVG binary with an <?xml prefix" do
       svg = """
       <?xml version="1.0" encoding="UTF-8"?>
@@ -272,6 +304,32 @@ defmodule Image.OpenTest do
     test "returns :invalid_argument" do
       assert {:error, %Image.Error{reason: :invalid_argument, operation: :open}} = Image.open(nil)
       assert {:error, %Image.Error{reason: :invalid_argument}} = Image.open(%{})
+    end
+  end
+
+  # Each is a 16x16 image of rgb(200, 120, 40): the codestream form and
+  # the container form of each format.
+  defp jpeg_xl_binaries do
+    [capability_sample("sample.jxl"), File.read!(image_path("jpeg_xl_container.jxl"))]
+  end
+
+  defp jpeg_2000_binaries do
+    [File.read!(image_path("jpeg_2000_codestream.j2k")), capability_sample("sample.jp2")]
+  end
+
+  defp capability_sample(file) do
+    :image
+    |> Application.app_dir(["priv", "capability", file])
+    |> File.read!()
+  end
+
+  # The JPEG XL samples are lossy, so each band may be a few levels off.
+  defp assert_sample_pixels(image) do
+    assert Image.shape(image) == {16, 16, 3}
+    assert {:ok, pixel} = Image.get_pixel(image, 8, 8)
+
+    for {actual, expected} <- Enum.zip(pixel, [200, 120, 40]) do
+      assert abs(actual - expected) <= 3, "pixel #{inspect(pixel)} is not rgb(200, 120, 40)"
     end
   end
 end
