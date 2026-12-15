@@ -731,4 +731,73 @@ defmodule Image.WriteTest do
       assert grouped == low
     end
   end
+
+  describe "Image.write/3 as HEIC" do
+    @describetag :heic
+
+    setup do
+      {:ok, photo: Image.open!(image_path("Kip_small.jpg"))}
+    end
+
+    test "writes HEVC to a path, memory, a File.Stream and Image.stream!/2", %{photo: photo} do
+      Temp.track!()
+      dir = Temp.mkdir!()
+      path = Path.join(dir, "photo.heic")
+      streamed_path = Path.join(dir, "streamed.heic")
+
+      assert {:ok, _image} = Image.write(photo, path)
+      assert {:ok, memory} = Image.write(photo, :memory, suffix: ".heic")
+      assert {:ok, _image} = Image.write(photo, File.stream!(streamed_path))
+
+      stream =
+        photo
+        |> Image.stream!(suffix: ".heic")
+        |> Enum.to_list()
+        |> IO.iodata_to_binary()
+
+      for binary <- [File.read!(path), memory, File.read!(streamed_path), stream] do
+        assert <<_size::bytes-4, "ftypheic", _rest::binary>> = binary
+        assert {:ok, decoded} = Image.open(binary)
+        assert Image.shape(decoded) == Image.shape(photo)
+        assert {:ok, "hevc"} = Vimage.header_value(decoded, "heif-compression")
+        assert {:ok, [_red, _green, _blue]} = Image.get_pixel(decoded, 150, 150)
+      end
+    end
+
+    test "keeps the alpha band" do
+      transparent = Image.open!(image_path("penguin_with_alpha.png"))
+
+      assert {:ok, binary} = Image.write(transparent, :memory, suffix: ".heic")
+      assert {:ok, decoded} = Image.open(binary)
+      assert Image.shape(decoded) == Image.shape(transparent)
+    end
+
+    test ":quality and :heif options change the encoding", %{photo: photo} do
+      {:ok, low} = Image.write(photo, :memory, suffix: ".heic", quality: 20)
+      {:ok, high} = Image.write(photo, :memory, suffix: ".heic", quality: 90)
+
+      {:ok, grouped} =
+        Image.write(photo, :memory, suffix: ".heic", quality: 90, heif: [quality: 20])
+
+      assert byte_size(low) < byte_size(high)
+      assert grouped == low
+    end
+
+    test "metadata is kept by default and removed by :strip_metadata", %{photo: photo} do
+      {:ok, kept} = Image.write(photo, :memory, suffix: ".heic")
+      {:ok, stripped} = Image.write(photo, :memory, suffix: ".heic", strip_metadata: true)
+
+      assert {:ok, _exif} = Image.exif(Image.open!(kept))
+      assert {:error, %Image.Error{reason: :no_exif}} = Image.exif(Image.open!(stripped))
+    end
+
+    test ":icc_profile embeds the profile it is given", %{photo: photo} do
+      {:ok, srgb} = Image.write(photo, :memory, suffix: ".heic", icc_profile: :srgb)
+      {:ok, p3} = Image.write(photo, :memory, suffix: ".heic", icc_profile: :p3)
+
+      assert {:ok, srgb_profile} = Vimage.header_value(Image.open!(srgb), "icc-profile-data")
+      assert {:ok, p3_profile} = Vimage.header_value(Image.open!(p3), "icc-profile-data")
+      assert srgb_profile != p3_profile
+    end
+  end
 end

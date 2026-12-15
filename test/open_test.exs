@@ -70,6 +70,31 @@ defmodule Image.OpenTest do
       end
     end
 
+    # A HEIC header opens without an HEVC decoder, so each test reads a
+    # pixel: only decoding shows the codec is there.
+    @tag :heic
+    test "opens a HEIC binary, path and stream" do
+      path = capability_path("sample.heic")
+
+      assert {:ok, from_binary} = Image.open(File.read!(path))
+      assert {:ok, from_path} = Image.open(path)
+      assert {:ok, from_stream} = Image.open(File.stream!(path, 64))
+
+      for image <- [from_binary, from_path, from_stream] do
+        assert_sample_pixels(image)
+      end
+    end
+
+    @tag :heic
+    test "opens HEIC files with the mif1 and heic brands" do
+      for {file, shape} <- [{"sample1.heic", {1440, 960, 3}}, {"aircraft.HEIC", {4032, 3024, 3}}] do
+        binary = File.read!(image_path(file))
+        assert {:ok, image} = Image.open(binary)
+        assert Image.shape(image) == shape
+        assert {:ok, [_red, _green, _blue]} = Image.get_pixel(image, 100, 100)
+      end
+    end
+
     @tag :jxl
     test "opens a JPEG XL codestream and a JPEG XL container" do
       for binary <- jpeg_xl_binaries() do
@@ -318,12 +343,17 @@ defmodule Image.OpenTest do
   end
 
   defp capability_sample(file) do
-    :image
-    |> Application.app_dir(["priv", "capability", file])
+    file
+    |> capability_path()
     |> File.read!()
   end
 
-  # The JPEG XL samples are lossy, so each band may be a few levels off.
+  defp capability_path(file) do
+    Application.app_dir(:image, ["priv", "capability", file])
+  end
+
+  # The HEIC and JPEG XL samples are lossy, so each band may be a few
+  # levels off.
   defp assert_sample_pixels(image) do
     assert Image.shape(image) == {16, 16, 3}
     assert {:ok, pixel} = Image.get_pixel(image, 8, 8)

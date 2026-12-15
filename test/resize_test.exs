@@ -11,6 +11,13 @@ defmodule Image.Resize.Test do
   end
 
   describe "thumbnail/3" do
+    @tag :heic
+    test "thumbnails a HEIC file from its path" do
+      assert {:ok, thumbnail} = Image.thumbnail(image_path("aircraft.HEIC"), 64)
+      assert Image.shape(thumbnail) == {64, 48, 3}
+      assert {:ok, [_red, _green, _blue]} = Image.get_pixel(thumbnail, 32, 24)
+    end
+
     test "Resize to fit", %{image: image} do
       validate_path = validate_path("resize/kamchatka_fit.png")
 

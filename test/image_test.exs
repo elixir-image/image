@@ -421,11 +421,6 @@ defmodule Image.Test do
     assert {:ok, +0.0, _} = Image.compare(image, joined)
   end
 
-  test "Opening an HEIC binary" do
-    heic = File.read!("./test/support/images/sample1.heic")
-    assert {:ok, _image} = Image.open(heic)
-  end
-
   # The HEIC/AVIF compression tests below probe libvips at compile
   # time. Encoders that the bundled libheif was not built with are
   # skipped automatically; this keeps the suite green on systems
