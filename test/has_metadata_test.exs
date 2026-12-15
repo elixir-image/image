@@ -26,11 +26,24 @@ defmodule Image.HasMetadataTest do
             {"jpeg-thumbnail-data", :VipsBlob, "thumbnail"},
             {"xmp-data", :VipsBlob, "<x:xmpmeta/>"},
             {"iptc-data", :VipsBlob, "iptc"},
-            {"png-comment-0-Author", :gchararray, "Someone"},
-            {"gif-comment", :gchararray, "Made by someone"}
+            {"png-comment-0-Author", :gchararray, "Someone"}
           ] do
         assert Image.has_metadata?(with_field(image, field, type, value)), field
       end
+    end
+
+    test "is true for a PNG file whose only metadata is a text chunk" do
+      <<signature::binary-8, length::32, "IHDR", header::binary-size(length), crc::32,
+        rest::binary>> = File.read!(image_path("penguin_with_alpha.png"))
+
+      text = "Author" <> <<0>> <> "Someone"
+      chunk = <<byte_size(text)::32, "tEXt", text::binary, :erlang.crc32("tEXt" <> text)::32>>
+
+      png =
+        <<signature::binary, length::32, "IHDR", header::binary, crc::32, chunk::binary,
+          rest::binary>>
+
+      assert Image.has_metadata?(Image.open!(png))
     end
 
     test "does not count what the image needs to be shown" do

@@ -353,7 +353,7 @@ defmodule Image do
   # it: what `has_metadata?/1` looks for. libvips holds each EXIF tag as
   # an "exif-ifd…" field and each PNG text chunk as a
   # "png-comment-<index>-<keyword>" field.
-  @describing_fields ["exif-data", "jpeg-thumbnail-data", "xmp-data", "iptc-data", "gif-comment"]
+  @describing_fields ["exif-data", "jpeg-thumbnail-data", "xmp-data", "iptc-data"]
   @describing_prefixes ["exif-ifd", "png-comment-"]
 
   # The frames of an animation and how long each is shown.
@@ -11427,8 +11427,7 @@ defmodule Image do
 
   @doc """
   Returns whether an image carries metadata that describes the
-  picture: EXIF (with its thumbnail), XMP, IPTC, PNG text chunks
-  or a GIF comment.
+  picture: EXIF (with its thumbnail), XMP, IPTC or PNG text chunks.
 
   These are what `Image.remove_metadata/2` and `strip_metadata: true`
   in `Image.write/3` remove and what can identify a person, a device
