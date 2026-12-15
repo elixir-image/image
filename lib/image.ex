@@ -387,10 +387,10 @@ defmodule Image do
   # Decimal 7
   @ctrl_g <<0x07>>
 
-  # libvips' TIFF and HEIF savers seek back to finish their headers, which
-  # a stream cannot do, so these are written to memory and streamed as one
-  # chunk.
-  @seeking_suffixes [".tif", ".tiff", ".heic", ".heif"]
+  # libvips' TIFF, HEIF and JPEG XL savers fail when writing to a stream
+  # (TIFF and HEIF seek back to finish their headers), so these are
+  # written to memory and streamed as one chunk.
+  @seeking_suffixes [".tif", ".tiff", ".heic", ".heif", ".jxl"]
 
   # The settings of `cartoonify/2`, fitted to Cloudinary's e_cartoonify on
   # a 400 pixel wide photo, so that the same line strength and color
@@ -2233,6 +2233,28 @@ defmodule Image do
     size of the `heif` file at the cost of additional time to
     save the image. All metadata will also be removed.
 
+  #### JPEG XL images
+
+  Writing JPEG XL needs a libvips built with libjxl, which the
+  precompiled libvips is not; see `Image.encodes?/1`.
+
+  * `:quality` is an integer in the range `1..100`. The
+    default is `75`.
+
+  * `:lossy` is a boolean. `false` writes a lossless image and
+    ignores `:quality`. The default is `true`.
+
+  * `:effort` is an integer to adjust the level of CPU
+    effort to reduce the file size. The value must be in the
+    range `1..10`, the default is `7`.
+
+  * `:minimize_file_size` removes all metadata, as
+    `:strip_metadata` does.
+
+  `:icc_profile` is not accepted, since the libvips JPEG XL
+  saver does not embed a profile it is given. The image's own
+  profile is embedded unless metadata is stripped.
+
   ### TIFF options
 
   * `:pyramid` is a boolean indicating whether to write the
@@ -2266,8 +2288,8 @@ defmodule Image do
   image type of `image_path` are merged into the rest of
   the supplied options.
 
-  The valid image type option keys are `:jpg`, `.png`,
-  `:gif`, `:tif`, `:webp`, `:heif` and `:avif`.
+  The valid image type option keys are `:jpg`, `:png`,
+  `:gif`, `:tif`, `:webp`, `:heif`, `:avif` and `:jxl`.
 
   This makes it easier to define a general purpose image
   processing pipeline that can still apply specific

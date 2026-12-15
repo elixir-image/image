@@ -20,6 +20,7 @@ defmodule Image.Options.Write do
     ".heif" => :heif,
     ".heic" => :heif,
     ".avif" => :avif,
+    ".jxl" => :jxl,
     ".gif" => :gif,
     ".webp" => :webp
   }
@@ -87,6 +88,7 @@ defmodule Image.Options.Write do
           | tiff_write_option()
           | webp_write_option()
           | heif_write_option()
+          | jxl_write_option()
           | gif_write_option()
         ]
 
@@ -125,6 +127,13 @@ defmodule Image.Options.Write do
           | {:effort, 1..10}
           | {:minimize_file_size, boolean()}
 
+  @typedoc "Options for writing a JPEG XL file with `Image.write/2`."
+  @type jxl_write_option ::
+          {:effort, 1..10}
+          | {:lossy, boolean()}
+          | {:strip_metadata, boolean()}
+          | {:minimize_file_size, boolean()}
+
   @typedoc "Options for writing a gif file with `Image.write/2`."
   @type gif_write_option ::
           {:interframe_maxerror, 0..32}
@@ -151,6 +160,8 @@ defmodule Image.Options.Write do
   defguardp is_heif(image_type) when image_type in [".heif", ".heic"]
 
   defguardp is_avif(image_type) when image_type == ".avif"
+
+  defguardp is_jxl(image_type) when image_type == ".jxl"
 
   defguardp is_gif(image_type) when image_type in [".gif", ".GIF"]
 
@@ -309,9 +320,9 @@ defmodule Image.Options.Write do
     {:cont, options}
   end
 
-  # For webp, apply min-size, strip, and mixed (allow mixed encoding which might reduce file size)
+  # For HEIF, AVIF and JPEG XL, strip the metadata.
   defp validate_option({:minimize_file_size, true}, options, image, image_type)
-       when is_heif(image_type) or is_avif(image_type) do
+       when is_heif(image_type) or is_avif(image_type) or is_jxl(image_type) do
     options =
       options
       |> Keyword.delete(:minimize_file_size)
@@ -327,7 +338,8 @@ defmodule Image.Options.Write do
   end
 
   defp validate_option({:minimize_file_size, false}, options, _image, image_type)
-       when is_png(image_type) or is_jpg(image_type) or is_webp(image_type) do
+       when is_png(image_type) or is_jpg(image_type) or is_webp(image_type) or
+              is_jxl(image_type) do
     options =
       options
       |> Keyword.delete(:minimize_file_size)
@@ -335,8 +347,10 @@ defmodule Image.Options.Write do
     {:cont, options}
   end
 
-  defp validate_option({:icc_profile, profile}, options, _image, _image_type)
-       when is_inbuilt(profile) or is_binary(profile) do
+  # libvips' JPEG XL saver ignores the `profile` option, so it is refused
+  # rather than silently dropped.
+  defp validate_option({:icc_profile, profile}, options, _image, image_type)
+       when not is_jxl(image_type) and (is_inbuilt(profile) or is_binary(profile)) do
     options =
       options
       |> Keyword.delete(:icc_profile)
@@ -387,7 +401,7 @@ defmodule Image.Options.Write do
   # `:lossy` is a friendly cross-format toggle that maps to the
   # right libvips knob per encoder:
   #
-  #   * WebP / AVIF — `lossless: !lossy` (toggles the lossless
+  #   * WebP / AVIF / JPEG XL — `lossless: !lossy` (toggles the lossless
   #     wire format).
   #   * PNG         — `palette: lossy` (palette-quantised PNG is
   #     "lossy PNG"; equivalent to libvips' lossy png mode).
@@ -405,7 +419,7 @@ defmodule Image.Options.Write do
   end
 
   defp validate_option({:lossy, lossy?}, options, _image, image_type)
-       when is_avif(image_type) and is_boolean(lossy?) do
+       when (is_avif(image_type) or is_jxl(image_type)) and is_boolean(lossy?) do
     options =
       options
       |> Keyword.delete(:lossy)
@@ -489,6 +503,11 @@ defmodule Image.Options.Write do
 
   # Range 1..10
   defp conform_effort(effort, image_type) when is_gif(image_type) do
+    effort
+  end
+
+  # Range 1..10
+  defp conform_effort(effort, image_type) when is_jxl(image_type) do
     effort
   end
 

@@ -557,4 +557,95 @@ defmodule Image.WriteTest do
                Image.stream(image, suffix: nil)
     end
   end
+
+  describe "JPEG XL options" do
+    test "map to jxlsave options", %{image: image} do
+      assert {:ok, options} =
+               Write.validate_options(image, "test.jxl", quality: 90, effort: 10, lossy: false)
+
+      assert options[:Q] == 90
+      assert options[:effort] == 10
+      assert options[:lossless] == true
+    end
+
+    test "minimize_file_size strips metadata", %{image: image} do
+      assert {:ok, options} = Write.validate_options(image, "test.jxl", minimize_file_size: true)
+
+      assert options[:keep] == [:VIPS_FOREIGN_KEEP_NONE]
+      refute Keyword.has_key?(options, :minimize_file_size)
+    end
+
+    test "reject options that JPEG XL does not take", %{image: image} do
+      for option <- [
+            effort: 0,
+            effort: 11,
+            compression: :hevc,
+            chroma_subsampling: :off,
+            icc_profile: :p3
+          ] do
+        assert {:error, %Image.Error{reason: :invalid_option}} =
+                 Write.validate_options(image, "test.jxl", [option])
+      end
+    end
+  end
+
+  describe "Image.write/3 as JPEG XL" do
+    @describetag :jxl
+
+    setup do
+      {:ok, photo: Image.open!(image_path("Kip_small.jpg"))}
+    end
+
+    test "writes to a path, memory, a File.Stream and Image.stream!/2", %{photo: photo} do
+      Temp.track!()
+      dir = Temp.mkdir!()
+      path = Path.join(dir, "photo.jxl")
+      streamed_path = Path.join(dir, "streamed.jxl")
+
+      assert {:ok, _image} = Image.write(photo, path)
+      assert {:ok, memory} = Image.write(photo, :memory, suffix: ".jxl")
+      assert {:ok, _image} = Image.write(photo, File.stream!(streamed_path))
+
+      stream =
+        photo
+        |> Image.stream!(suffix: ".jxl")
+        |> Enum.to_list()
+        |> IO.iodata_to_binary()
+
+      for binary <- [File.read!(path), memory, File.read!(streamed_path), stream] do
+        assert {:ok, decoded} = Image.open(binary)
+        assert Image.shape(decoded) == Image.shape(photo)
+      end
+    end
+
+    test "a lossless image decodes to the same pixels, alpha included", %{photo: photo} do
+      transparent = Image.open!(image_path("penguin_with_alpha.png"))
+
+      for image <- [photo, transparent] do
+        assert {:ok, binary} = Image.write(image, :memory, suffix: ".jxl", lossy: false)
+        assert {:ok, decoded} = Image.open(binary)
+        assert Image.has_alpha?(decoded) == Image.has_alpha?(image)
+        assert {:ok, +0.0, _difference} = Image.compare(image, decoded)
+      end
+    end
+
+    test ":quality and :jxl options change the encoding", %{photo: photo} do
+      {:ok, low} = Image.write(photo, :memory, suffix: ".jxl", quality: 30)
+      {:ok, high} = Image.write(photo, :memory, suffix: ".jxl", quality: 95)
+      {:ok, grouped} = Image.write(photo, :memory, suffix: ".jxl", quality: 95, jxl: [quality: 30])
+
+      assert byte_size(low) < byte_size(high)
+      assert grouped == low
+    end
+
+    test "metadata is kept by default and removed by :strip_metadata", %{photo: photo} do
+      {:ok, kept} = Image.write(photo, :memory, suffix: ".jxl")
+      {:ok, stripped} = Image.write(photo, :memory, suffix: ".jxl", strip_metadata: true)
+      {:ok, minimized} = Image.write(photo, :memory, suffix: ".jxl", minimize_file_size: true)
+
+      assert {:ok, _exif} = Image.exif(Image.open!(kept))
+      assert {:error, %Image.Error{reason: :no_exif}} = Image.exif(Image.open!(stripped))
+      assert {:error, %Image.Error{reason: :no_exif}} = Image.exif(Image.open!(minimized))
+    end
+  end
 end
