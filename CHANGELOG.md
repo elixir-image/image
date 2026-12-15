@@ -8,6 +8,8 @@ This is the changelog for Image version 1.3.0, not yet released. For older chang
 
 * `Image.write/3` writes JPEG XL (`.jxl`) with `:quality`, `:lossy`, `:effort` and `:minimize_file_size`, or a `:jxl` option group. It needs a libvips built with libjxl; see `Image.encodes?/1`.
 
+* `Image.display_size/1` returns the `{width, height}` at which an image is shown: swapped for EXIF orientations 5 to 8, and one page of an animation.
+
 * `Image.write/3` writes JPEG 2000 (`.jp2`) with `:quality`, `:lossy` and `:chroma_subsampling`, or a `:jp2` option group. It needs a libvips built with OpenJPEG.
 
 ### Fixed

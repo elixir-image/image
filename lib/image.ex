@@ -7120,6 +7120,71 @@ defmodule Image do
   end
 
   @doc """
+  Returns the width and height at which an image is displayed.
+
+  A browser or image viewer turns an image by its EXIF
+  orientation, so an image with orientation 5, 6, 7 or 8 is
+  shown with its width and height swapped. An animated image
+  opened with `pages: :all` is shown one page at a time.
+
+  ### Arguments
+
+  * `image` is any `t:Vix.Vips.Image.t/0`.
+
+  ### Returns
+
+  * `{width, height}` as displayed. An image with no
+    orientation, or an orientation outside `1..8`, is treated
+    as orientation 1.
+
+  ### Examples
+
+      iex> image = Image.open!("./test/support/images/Kip_small.jpg")
+      iex> Image.display_size(image)
+      {300, 328}
+
+      iex> image = Image.open!("./test/support/images/animated.webp", pages: :all)
+      iex> Image.display_size(image)
+      {400, 400}
+
+  """
+  @doc subject: "Image info", since: "1.3.0"
+
+  @spec display_size(image :: Vimage.t()) :: {width :: pos_integer(), height :: pos_integer()}
+
+  def display_size(%Vimage{} = image) do
+    width = width(image)
+    height = displayed_page_height(image)
+
+    if orientation(image) in 5..8 do
+      {height, width}
+    else
+      {width, height}
+    end
+  end
+
+  defp displayed_page_height(image) do
+    height = height(image)
+
+    case VipsImage.header_value(image, "page-height") do
+      {:ok, page_height}
+      when is_integer(page_height) and page_height > 0 and page_height < height and
+             rem(height, page_height) == 0 ->
+        page_height
+
+      _other ->
+        height
+    end
+  end
+
+  defp orientation(image) do
+    case VipsImage.header_value(image, "orientation") do
+      {:ok, orientation} when orientation in 1..8 -> orientation
+      _other -> 1
+    end
+  end
+
+  @doc """
   Returns the image colorspace.
 
   The colorspace is how `Image` understands

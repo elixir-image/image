@@ -37,6 +37,35 @@ defmodule Image.InfoTest do
     end
   end
 
+  describe "display_size/1" do
+    test "swaps width and height for orientations 5 to 8" do
+      image = Image.new!(20, 30, color: :white)
+
+      for orientation <- 1..4 do
+        assert Image.display_size(with_orientation(image, orientation)) == {20, 30}
+      end
+
+      for orientation <- 5..8 do
+        assert Image.display_size(with_orientation(image, orientation)) == {30, 20}
+      end
+    end
+
+    test "treats a missing or invalid orientation as 1" do
+      image = Image.new!(20, 30, color: :white)
+
+      assert Image.display_size(image) == {20, 30}
+      assert Image.display_size(with_orientation(image, 0)) == {20, 30}
+      assert Image.display_size(with_orientation(image, 9)) == {20, 30}
+    end
+
+    test "is the size of one page of an animation" do
+      animation = Image.open!(image_path("animated.webp"), pages: :all)
+
+      assert Image.shape(animation) == {400, 4800, 4}
+      assert Image.display_size(animation) == {400, 400}
+    end
+  end
+
   describe "bands/1" do
     test "returns 3 for an RGB image" do
       image = Image.new!(10, 10, color: :red)
@@ -187,5 +216,12 @@ defmodule Image.InfoTest do
         Image.put_concurrency(original)
       end
     end
+  end
+
+  defp with_orientation(image, orientation) do
+    {:ok, oriented} =
+      Image.mutate(image, &Vix.Vips.MutableImage.set(&1, "orientation", :gint, orientation))
+
+    oriented
   end
 end
