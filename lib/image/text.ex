@@ -33,6 +33,14 @@ defmodule Image.Text do
   </fontconfig>
   ```
 
+  `:font` may name several families separated by commas, such as
+  `"Inter, Vazirmatn"`. Pango draws each character in the first
+  family that has a glyph for it, so a Latin font can be paired with
+  one for Arabic or another script, each found through fontconfig.
+  The line heights `:max_lines` and `:height` are fitted to are
+  measured with the text's own characters, so a script that stands
+  taller is measured as it is drawn.
+
   On Linux, Pango uses fontconfig, so both work as they are. On
   macOS, Pango uses the system's CoreText backend by default, which
   never sees a font loaded through fontconfig: `:font_file` and
@@ -142,7 +150,9 @@ defmodule Image.Text do
   See also the options for `Image.Text.simple_text/2` which
   is ultimately called by this function.
 
-  * `:font` is any font recognised on the host system.
+  * `:font` is any font recognised on the host system, or a
+    comma-separated list of families (see "Fonts" in the module
+    documentation).
     The default is "Helvetica". The system command `fc-list`
     can typically be used to see what fonts are available.
 
@@ -361,7 +371,9 @@ defmodule Image.Text do
   See also the options for `Image.Text.simple_text/2` which
   is ultimately called by this function.
 
-  * `:font` is any font name recognised on the host system.
+  * `:font` is any font name recognised on the host system, or a
+    comma-separated list of families (see "Fonts" in the module
+    documentation).
     The default is "Helvetica". The system command `fc-list`
     can typically be used to see what fonts are available.
 
@@ -701,7 +713,9 @@ defmodule Image.Text do
   * `:letter_spacing` is the amount of space in pixels between each letter.
     Default is `:normal`.
 
-  * `:font` is any font recognised on the host system.
+  * `:font` is any font recognised on the host system, or a
+    comma-separated list of families (see "Fonts" in the module
+    documentation).
     The default is "Helvetica". The system command `fc-list`
     can typically be used to see what fonts are available.
 
@@ -865,7 +879,9 @@ defmodule Image.Text do
   * `:letter_spacing` is the amount of space in pixels between each letter.
     Default is `:normal`.
 
-  * `:font` is any font recognised on the host system.
+  * `:font` is any font recognised on the host system, or a
+    comma-separated list of families (see "Fonts" in the module
+    documentation).
     The default is "Helvetica". The system command `fc-list`
     can typically be used to see what fonts are available.
 

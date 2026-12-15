@@ -32,6 +32,17 @@ defmodule Image.TextTest do
                Image.Text.text("hello", font: "Helvetica", font_size: 20, font_weight: :bold)
     end
 
+    # Each character is drawn in the first family of the list that has it,
+    # and a family that is not found is passed over.
+    @tag :text
+    test "takes a comma-separated list of font families" do
+      draw = fn font -> Text.text!("Hello", font: font, font_size: 40) end
+
+      assert {:ok, +0.0, _} = Image.compare(draw.("No Such Family, Inter"), draw.("Inter"))
+      assert {:ok, +0.0, _} = Image.compare(draw.("Anton, Inter"), draw.("Anton"))
+      refute Image.shape(draw.("Anton, Inter")) == Image.shape(draw.("Inter, Anton"))
+    end
+
     test "renders text with a fill color" do
       assert {:ok, %Vimage{}} =
                Image.Text.text("hello", font_size: 20, text_fill_color: "red")
