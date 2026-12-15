@@ -219,9 +219,11 @@ if [ "$(uname -s)" = Darwin ] && command -v brew >/dev/null 2>&1; then
   done
 fi
 
-# The command line tool needs to find the libvips just built.
-export LD_LIBRARY_PATH="${prefix}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
-export DYLD_LIBRARY_PATH="${prefix}/lib${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}"
+# Everything installed into the prefix finds the rest of it through an
+# rpath, as Vix's NIF will: libvips finds a libultrahdr built here, and
+# the command line tool finds libvips. Verification sets no library
+# path, so it loads libraries exactly as the NIF does.
+export LDFLAGS="-Wl,-rpath,${prefix}/lib${LDFLAGS:+ ${LDFLAGS}}"
 
 write_environment() {
   cat > "${prefix}/env.sh" <<ENV
