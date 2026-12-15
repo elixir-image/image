@@ -54,6 +54,8 @@ mix test
 
 * **Gain maps** — the `:gain_map` tests run only when libvips was built with libuhdr, which the precompiled libvips is.
 
+* **HEIC, JPEG XL and JPEG 2000** — tests tagged `:heic`, `:jxl` or `:jp2` run only when libvips can both decode and encode the format, which the precompiled libvips cannot. They run against a libvips built from source, as described below.
+
 * **S3 streaming** — the `:s3` tests run only with `--include s3`, as described below.
 
 * **Optional dependencies** — tests tagged `:nx`, `:video` (xav), `:kino`, `:plug` or `:s3` (ExAws) run only when that dependency is loaded.

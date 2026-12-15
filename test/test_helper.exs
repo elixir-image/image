@@ -36,6 +36,24 @@ gain_map_excludes =
     [gain_map: true]
   end
 
+# Tests of HEIC, JPEG XL and JPEG 2000 are tagged with the format and run
+# only when the libvips in use can both decode and encode it. The
+# precompiled libvips shipped by `vix` has none of them; a libvips built
+# by scripts/build_libvips.sh has all three, and test/capability_test.exs
+# fails if it does not, so on that build these tests cannot be skipped.
+format_excludes =
+  for format <- [:heic, :jxl, :jp2],
+      not (Image.decodes?(format) and Image.encodes?(format)) do
+    {format, true}
+  end
+
+if match?([_ | _], format_excludes) do
+  IO.puts(
+    "Excluding tests of formats this libvips cannot decode and encode: " <>
+      inspect(Keyword.keys(format_excludes))
+  )
+end
+
 # The S3 streaming tests need an S3-compatible endpoint (see
 # guides/development.md), so they run only when asked for:
 #
@@ -62,7 +80,8 @@ if match?([_ | _], optional_excludes) do
 end
 
 ExUnit.configure(
-  exclude: text_excludes ++ gain_map_excludes ++ s3_excludes ++ optional_excludes,
+  exclude:
+    text_excludes ++ gain_map_excludes ++ format_excludes ++ s3_excludes ++ optional_excludes,
   timeout: 120_000
 )
 
